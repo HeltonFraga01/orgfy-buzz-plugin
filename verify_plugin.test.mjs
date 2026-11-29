@@ -2650,4 +2650,35 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(resVipFallback.selectedModel, "claude-sonnet-4-6", "quando VIP atual cai em definitivo, Iris deve migrar para outro modelo VIP (não gemini-2.5-flash)");
     assert.equal(irisSavesB.length, 1);
   });
+
+  test("v18.11: readBuzzLiveTelemetry agrupa múltiplos turnos enfileirados no mesmo agente+canal em 1 card (+N na fila)", () => {
+    const irisPk = "1fae49a2a9836feaeed54650c0314324e6c9c2bf7138ab17855fcaa399a0406b";
+    const orgfyCh = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
+    const baseTs = Date.now() - 22 * 60_000;
+    const localRows = Array.from({ length: 25 }, (_, i) => ({
+      agent: irisPk,
+      channelId: orgfyCh,
+      messageId: `msg-${i}`,
+      state: "working",
+      startedAt: baseTs + i * 30_000,
+      stoppable: true,
+    }));
+    const mockCtx = {
+      relay: {
+        snapshot: () => ({
+          status: "ready",
+          session: {
+            agentActivity: {
+              snapshot: () => ({ status: "ready", local: localRows, typing: [], turns: [] }),
+            },
+          },
+        }),
+      },
+    };
+    const snap = orgfyMod.readBuzzLiveTelemetry(mockCtx, new Map([[irisPk, "OrgFy Iris"]]));
+    assert.equal(snap.activeTurns.length, 1, "25 mensagens enfileiradas para o mesmo agente+canal devem renderizar 1 único card");
+    assert.equal(snap.activeTurns[0].queuedCount, 24);
+    assert.equal(snap.activeTurns[0].stepLabel, "Pensando... (+24 na fila)");
+    assert.equal(snap.activeTurns[0].startedAt, baseTs, "deve preservar o startedAt mais antigo da fila contínua");
+  });
 }

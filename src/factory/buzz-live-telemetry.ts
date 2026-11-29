@@ -17,6 +17,8 @@ export interface LiveAgentTurn {
   startedAt: number;
   error?: string;
   stoppable: boolean;
+  /** Quantidade de mensagens/turnos adicionais enfileirados para o mesmo agente+canal */
+  queuedCount?: number;
 }
 
 export interface BuzzLiveTelemetrySnapshot {
@@ -89,13 +91,47 @@ export function readBuzzLiveTelemetry(
     const dismissedErrorKeys = readDismissedErrorKeys();
     const byPubkey: Record<string, LiveAgentTurn> = {};
     const turnsByPubkey: Record<string, LiveAgentTurn[]> = {};
-    const seenSessionKey = new Set<string>();
+    const turnBySessionKey = new Map<string, LiveAgentTurn>();
     const turns: LiveAgentTurn[] = [];
 
+    const stateRank = (s: LiveAgentTurn["state"]): number =>
+      s === "working" ? 4 : s === "waiting" ? 3 : s === "error" ? 2 : 1;
+
+    const formatStepWithQueue = (baseLabel: string, queuedCount: number): string => {
+      const clean = baseLabel.replace(/\s*\(\+\d+\s+na fila\)$/, "");
+      return queuedCount > 0 ? `${clean} (+${queuedCount} na fila)` : clean;
+    };
+
     const pushTurn = (item: LiveAgentTurn) => {
-      const sk = `${item.agentPubkey}:${item.channelId}:${item.threadRootId || item.messageId || ""}`;
-      if (seenSessionKey.has(sk)) return;
-      seenSessionKey.add(sk);
+      // Agrupa por (agentPubkey, channelId, threadRootId) para evitar que N mensagens
+      // enfileiradas no mesmo canal virem N cards duplicados do mesmo agente em AGORA.
+      const sk = `${item.agentPubkey}:${item.channelId}:${item.threadRootId || ""}`;
+      const existing = turnBySessionKey.get(sk);
+      if (existing) {
+        const isDistinctMessage =
+          Boolean(item.messageId && existing.messageId && item.messageId !== existing.messageId);
+        if (isDistinctMessage) {
+          existing.queuedCount = (existing.queuedCount || 0) + 1;
+        }
+        // Preserva o início mais antigo do turno contínuo e promove metadados mais ricos
+        if (item.startedAt > 0 && (existing.startedAt <= 0 || item.startedAt < existing.startedAt)) {
+          existing.startedAt = item.startedAt;
+        }
+        if (stateRank(item.state) > stateRank(existing.state) || (item.toolName && !existing.toolName)) {
+          existing.state = item.state;
+          existing.toolName = item.toolName || existing.toolName;
+          existing.toolTarget = item.toolTarget || existing.toolTarget;
+          existing.stepLabel = formatStepWithQueue(item.stepLabel, existing.queuedCount || 0);
+        } else {
+          existing.stepLabel = formatStepWithQueue(existing.stepLabel, existing.queuedCount || 0);
+        }
+        if (item.stoppable && !existing.stoppable) {
+          existing.stoppable = true;
+          if (item.messageId) existing.messageId = item.messageId;
+        }
+        return;
+      }
+      turnBySessionKey.set(sk, item);
       turns.push(item);
       if (!turnsByPubkey[item.agentPubkey]) turnsByPubkey[item.agentPubkey] = [];
       turnsByPubkey[item.agentPubkey].push(item);

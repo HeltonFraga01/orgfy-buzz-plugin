@@ -1724,12 +1724,39 @@ function readBuzzLiveTelemetry(ctx, nameByPubkey) {
     const dismissedErrorKeys = readDismissedErrorKeys();
     const byPubkey = {};
     const turnsByPubkey = {};
-    const seenSessionKey = /* @__PURE__ */ new Set();
+    const turnBySessionKey = /* @__PURE__ */ new Map();
     const turns = [];
+    const stateRank = (s) => s === "working" ? 4 : s === "waiting" ? 3 : s === "error" ? 2 : 1;
+    const formatStepWithQueue = (baseLabel, queuedCount) => {
+      const clean = baseLabel.replace(/\s*\(\+\d+\s+na fila\)$/, "");
+      return queuedCount > 0 ? `${clean} (+${queuedCount} na fila)` : clean;
+    };
     const pushTurn = (item) => {
-      const sk = `${item.agentPubkey}:${item.channelId}:${item.threadRootId || item.messageId || ""}`;
-      if (seenSessionKey.has(sk)) return;
-      seenSessionKey.add(sk);
+      const sk = `${item.agentPubkey}:${item.channelId}:${item.threadRootId || ""}`;
+      const existing = turnBySessionKey.get(sk);
+      if (existing) {
+        const isDistinctMessage = Boolean(item.messageId && existing.messageId && item.messageId !== existing.messageId);
+        if (isDistinctMessage) {
+          existing.queuedCount = (existing.queuedCount || 0) + 1;
+        }
+        if (item.startedAt > 0 && (existing.startedAt <= 0 || item.startedAt < existing.startedAt)) {
+          existing.startedAt = item.startedAt;
+        }
+        if (stateRank(item.state) > stateRank(existing.state) || item.toolName && !existing.toolName) {
+          existing.state = item.state;
+          existing.toolName = item.toolName || existing.toolName;
+          existing.toolTarget = item.toolTarget || existing.toolTarget;
+          existing.stepLabel = formatStepWithQueue(item.stepLabel, existing.queuedCount || 0);
+        } else {
+          existing.stepLabel = formatStepWithQueue(existing.stepLabel, existing.queuedCount || 0);
+        }
+        if (item.stoppable && !existing.stoppable) {
+          existing.stoppable = true;
+          if (item.messageId) existing.messageId = item.messageId;
+        }
+        return;
+      }
+      turnBySessionKey.set(sk, item);
       turns.push(item);
       if (!turnsByPubkey[item.agentPubkey]) turnsByPubkey[item.agentPubkey] = [];
       turnsByPubkey[item.agentPubkey].push(item);
@@ -69438,7 +69465,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "647f5e8ac766f0f26dc6159cd66956fda9caf5f2f66fc695503c3b858d5d96f0"
+    sha256: "e6bc13d016010d4467d7e67cdb60d46e8a5f4c6119a898d5a57fc72b8211bfac"
   },
   {
     id: "orgfy-controle-write",
@@ -72889,6 +72916,7 @@ export {
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
   readBuzzFocusState,
+  readBuzzLiveTelemetry,
   reconcileAgentPresenceAndLocks,
   reconcileAgentsViaBuzzApi,
   registerBuzzNativeIntegrations,
