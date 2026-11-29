@@ -57579,20 +57579,35 @@ function makeExecutiveScreenTexture(kit, seats, p, slideIndex = 0, status, holdi
   g.strokeRect(28, listY, 510, 190);
   g.fillStyle = "#94a3b8";
   g.font = "700 12px ui-monospace, Menlo, monospace";
-  g.fillText("CADEIRAS DO CONSELHO", 46, listY + 26);
-  seats.slice(0, 5).forEach((s, idx) => {
-    const ry = listY + 52 + idx * 27;
+  g.fillText(`CADEIRAS DO CONSELHO (${seats.length})`, 46, listY + 26);
+  const useTwoCols = seats.length > 5;
+  const maxVisible = useTwoCols ? 10 : 5;
+  seats.slice(0, maxVisible).forEach((s, idx) => {
+    const col = useTwoCols ? Math.floor(idx / 5) : 0;
+    const row = useTwoCols ? idx % 5 : idx;
+    const baseX = 46 + col * 246;
+    const ry = listY + 52 + row * 27;
     const dotCol = s.status === "working" ? blue : s.status === "active" ? accent : "#6b7280";
     g.fillStyle = dotCol;
     g.beginPath();
-    g.arc(52, ry - 4, 4.5, 0, Math.PI * 2);
+    g.arc(baseX + 6, ry - 4, 4.2, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = "#f1f5f9";
-    g.font = "600 15px -apple-system, sans-serif";
-    g.fillText(s.label.slice(0, 24), 68, ry);
-    g.fillStyle = "#94a3b8";
-    g.font = "500 13px ui-monospace, Menlo, monospace";
-    g.fillText(s.role.slice(0, 22), 290, ry);
+    if (useTwoCols) {
+      const nameTxt = (s.agentName || s.role || s.label).slice(0, 17);
+      g.fillStyle = "#f1f5f9";
+      g.font = "600 13px -apple-system, sans-serif";
+      g.fillText(nameTxt, baseX + 18, ry);
+      g.fillStyle = "#94a3b8";
+      g.font = "500 11px ui-monospace, Menlo, monospace";
+      g.fillText(s.label.slice(0, 14), baseX + 138, ry);
+    } else {
+      g.fillStyle = "#f1f5f9";
+      g.font = "600 15px -apple-system, sans-serif";
+      g.fillText(s.label.slice(0, 24), baseX + 22, ry);
+      g.fillStyle = "#94a3b8";
+      g.font = "500 13px ui-monospace, Menlo, monospace";
+      g.fillText(s.role.slice(0, 22), baseX + 244, ry);
+    }
   });
   const chartX = 560;
   g.fillStyle = "rgba(255,255,255,0.025)";
@@ -58147,20 +58162,26 @@ function createBoardroom3DComponent(ctx) {
       const tableGroup = new Group();
       tableGroup.position.set(0, 0, 0.15);
       scene.add(tableGroup);
-      const tableFrame = new Mesh(kit.own(new BoxGeometry(5.68, 0.09, 2.38)), matSteel);
+      const totalSeats = Math.min(12, Math.max(1, seats.length));
+      const sideTotal = Math.max(0, totalSeats - 2);
+      const perSide = Math.max(3, Math.ceil(sideTotal / 2));
+      const tableLen = perSide >= 5 ? 7 : perSide === 4 ? 6.35 : 5.68;
+      const halfLen = tableLen / 2;
+      const tableFrame = new Mesh(kit.own(new BoxGeometry(tableLen, 0.09, 2.38)), matSteel);
       tableFrame.position.y = 0.78;
       tableFrame.castShadow = true;
       tableFrame.receiveShadow = true;
       tableGroup.add(tableFrame);
-      const tableTop = new Mesh(kit.own(new BoxGeometry(5.54, 0.07, 2.24)), matWood);
+      const tableTop = new Mesh(kit.own(new BoxGeometry(tableLen - 0.14, 0.07, 2.24)), matWood);
       tableTop.position.y = 0.855;
       tableTop.castShadow = true;
       tableTop.receiveShadow = true;
       tableGroup.add(tableTop);
-      const tray = new Mesh(kit.own(new BoxGeometry(3.8, 0.02, 0.24)), matSteel);
+      const trayLen = Math.max(3.8, tableLen - 1.88);
+      const tray = new Mesh(kit.own(new BoxGeometry(trayLen, 0.02, 0.24)), matSteel);
       tray.position.y = 0.895;
       tableGroup.add(tray);
-      const inlay = new Mesh(kit.own(new BoxGeometry(3.6, 0.015, 0.06)), matLane);
+      const inlay = new Mesh(kit.own(new BoxGeometry(trayLen - 0.2, 0.015, 0.06)), matLane);
       inlay.position.y = 0.908;
       tableGroup.add(inlay);
       const visionBoardTex = makeTableVisionBoardTexture(kit, seats, palette);
@@ -58179,7 +58200,8 @@ function createBoardroom3DComponent(ctx) {
       visionBoard.castShadow = true;
       visionBoard.receiveShadow = true;
       tableGroup.add(visionBoard);
-      for (const lx of [-1.75, 1.75]) {
+      const pillarOffset = Math.max(1.75, halfLen - 1.1);
+      for (const lx of [-pillarOffset, pillarOffset]) {
         const pillar = new Mesh(kit.own(new BoxGeometry(0.24, 0.72, 1.1)), matSteel);
         pillar.position.set(lx, 0.39, 0);
         pillar.castShadow = true;
@@ -58191,16 +58213,24 @@ function createBoardroom3DComponent(ctx) {
         foot.receiveShadow = true;
         tableGroup.add(foot);
       }
+      const headX = halfLen + 0.58;
+      const headDeskX = halfLen - 0.52;
+      const buildSideXs = (count) => {
+        if (count <= 1) return [0];
+        const span = Math.max(3.1, tableLen - 1.95);
+        return Array.from({ length: count }, (_, i) => -span / 2 + span * i / (count - 1));
+      };
+      const frontCount = Math.ceil(sideTotal / 2);
+      const backCount = Math.floor(sideTotal / 2);
+      const frontXs = buildSideXs(Math.max(1, frontCount));
+      const backXs = buildSideXs(Math.max(1, backCount));
       const seatSlots = [
-        { pos: [-3.42, 0, 0.15], rotY: Math.PI / 2, deskPos: [-2.32, 0.89, 0.15] },
-        // Cabeceira esquerda (CEO Holding)
-        { pos: [-1.55, 0, 1.78], rotY: Math.PI, deskPos: [-1.55, 0.89, 0.95] },
-        { pos: [0, 0, 1.78], rotY: Math.PI, deskPos: [0, 0.89, 0.95] },
-        { pos: [1.55, 0, 1.78], rotY: Math.PI, deskPos: [1.55, 0.89, 0.95] },
-        { pos: [-1.55, 0, -1.48], rotY: 0, deskPos: [-1.55, 0.89, -0.65] },
-        { pos: [0, 0, -1.48], rotY: 0, deskPos: [0, 0.89, -0.65] },
-        { pos: [1.55, 0, -1.48], rotY: 0, deskPos: [1.55, 0.89, -0.65] },
-        { pos: [3.42, 0, 0.15], rotY: -Math.PI / 2, deskPos: [2.32, 0.89, 0.15] }
+        { pos: [-headX, 0, 0.15], rotY: Math.PI / 2, deskPos: [-headDeskX, 0.89, 0.15] },
+        // Cabeceira esquerda (Bestie / CEO Holding)
+        ...frontXs.map((x) => ({ pos: [x, 0, 1.78], rotY: Math.PI, deskPos: [x, 0.89, 0.95] })),
+        ...backXs.map((x) => ({ pos: [x, 0, -1.48], rotY: 0, deskPos: [x, 0.89, -0.65] })),
+        { pos: [headX, 0, 0.15], rotY: -Math.PI / 2, deskPos: [headDeskX, 0.89, 0.15] }
+        // Cabeceira direita (Inteligência / Oráculo / 2º assento)
       ];
       const holoGroup = new Group();
       holoGroup.position.set(0, 1.62, 0.15);
@@ -70659,6 +70689,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const resolvePromptCandidates = React.useCallback((targetTenant, agentName) => {
       const low = agentName.trim().toLowerCase();
       const boardFiles = {
+        "conselho cfo": "00-conselho-cfo.md",
         "conselho cto": "01-conselho-cto.md",
         "conselho cro": "02-conselho-cro.md",
         "conselho cpo": "03-conselho-cpo.md",
@@ -71622,13 +71653,20 @@ Nota: ${evidence.note}`
     const tenantTotalAgentsCount = tenantAgents.length;
     const boardCount = status.backlog.length + status.inProgress.length;
     const boardroomSeats = React.useMemo(() => {
-      var _a2, _b2, _c2;
+      var _a2, _b2, _c2, _d2, _e2, _f3;
       const boardAreas = (holding == null ? void 0 : holding.conselho) || [];
-      const resolveCrew = (name) => liveCrew.find((c) => c.name.toLowerCase() === name.toLowerCase()) || null;
+      const resolveCrew = (name, pubkey) => {
+        const pkLow = (pubkey || "").trim().toLowerCase();
+        return (pkLow ? liveCrew.find((c) => {
+          var _a3;
+          return ((_a3 = c.pubkey) == null ? void 0 : _a3.toLowerCase()) === pkLow;
+        }) : null) || liveCrew.find((c) => c.name.toLowerCase() === name.toLowerCase()) || null;
+      };
       const irisName = ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris";
-      const irisCrew = resolveCrew(irisName);
-      const irisPk = ((_b2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _b2.pubkey) || (irisCrew == null ? void 0 : irisCrew.pubkey) || "";
-      return [
+      const irisCrew = resolveCrew(irisName, (_b2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _b2.pubkey);
+      const irisPk = (((_c2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _c2.pubkey) || (irisCrew == null ? void 0 : irisCrew.pubkey) || "").trim();
+      const irisPkLow = irisPk.toLowerCase();
+      const seatsList = [
         {
           id: "bestie-iris",
           label: irisName,
@@ -71636,27 +71674,76 @@ Nota: ${evidence.note}`
           agentName: irisName,
           agentKey: (irisCrew == null ? void 0 : irisCrew.key) || "orgfy-iris",
           pubkey: irisPk,
-          status: irisPk && ((_c2 = telemetry.byPubkey) == null ? void 0 : _c2[irisPk.toLowerCase()]) ? "working" : "active",
+          status: irisPkLow && ((_d2 = telemetry.byPubkey) == null ? void 0 : _d2[irisPkLow]) ? "working" : "active",
           onClick: () => handleOpenAgentDmInBuzz({ key: irisCrew == null ? void 0 : irisCrew.key, name: irisName, pubkey: irisPk })
-        },
-        ...boardAreas.map((area) => {
-          var _a3;
-          const crewMatch = resolveCrew(area.responsavel);
-          const pk = area.pubkey || (crewMatch == null ? void 0 : crewMatch.pubkey) || "";
-          const isWorking = Boolean(pk && ((_a3 = telemetry.byPubkey) == null ? void 0 : _a3[pk.toLowerCase()]));
-          return {
-            id: area.id,
-            label: area.area,
-            role: area.responsavel,
-            agentName: area.responsavel,
-            agentKey: (crewMatch == null ? void 0 : crewMatch.key) || area.id,
-            pubkey: pk,
-            status: area.status !== "ativo" ? "planned" : isWorking ? "working" : "active",
-            onClick: pk ? () => handleOpenAgentDmInBuzz({ key: crewMatch == null ? void 0 : crewMatch.key, name: area.responsavel, pubkey: pk }) : void 0
-          };
-        })
+        }
       ];
-    }, [holding, liveCrew, telemetry, handleOpenAgentDmInBuzz]);
+      const seatByPubkey = /* @__PURE__ */ new Map();
+      const seatByName = /* @__PURE__ */ new Map();
+      if (irisPkLow) seatByPubkey.set(irisPkLow, seatsList[0]);
+      seatByName.set(irisName.toLowerCase(), seatsList[0]);
+      for (const area of boardAreas) {
+        const crewMatch = resolveCrew(area.responsavel, area.pubkey);
+        const pk = String(area.pubkey || (crewMatch == null ? void 0 : crewMatch.pubkey) || "").trim();
+        const pkLow = pk.toLowerCase();
+        const nameLow = String(area.responsavel || "").trim().toLowerCase();
+        const existing = pkLow && seatByPubkey.get(pkLow) || nameLow && seatByName.get(nameLow) || null;
+        if (existing) {
+          const sigla = area.sigla || area.area;
+          if (sigla && !existing.role.toLowerCase().includes(String(sigla).toLowerCase())) {
+            existing.role = `${existing.role} · ${sigla}`;
+          }
+          continue;
+        }
+        const isWorking = Boolean(pkLow && ((_e2 = telemetry.byPubkey) == null ? void 0 : _e2[pkLow]));
+        const seatItem = {
+          id: area.id,
+          label: area.area,
+          role: area.responsavel,
+          agentName: area.responsavel,
+          agentKey: (crewMatch == null ? void 0 : crewMatch.key) || area.id,
+          pubkey: pk,
+          status: area.status !== "ativo" ? "planned" : isWorking ? "working" : "active",
+          onClick: pk ? () => handleOpenAgentDmInBuzz({ key: crewMatch == null ? void 0 : crewMatch.key, name: area.responsavel, pubkey: pk }) : void 0
+        };
+        seatsList.push(seatItem);
+        if (pkLow) seatByPubkey.set(pkLow, seatItem);
+        if (nameLow) seatByName.set(nameLow, seatItem);
+      }
+      if (isBoardTenant && liveChannelAgents.length > 0) {
+        const inferCouncilGuestArea = (agentName) => {
+          const low = agentName.toLowerCase();
+          if (/or[aá]culo|scout|pesquisa/i.test(low)) return "Inteligência & Pesquisa";
+          if (/bento\s+arquiteto/i.test(low)) return "Arquitetura Convidada";
+          if (/bento/i.test(low)) return "Operações · COO Convidado";
+          if (/cfo|finan/i.test(low)) return "Financeiro & FinOps (EVM)";
+          if (/hugo|segur/i.test(low)) return "Segurança Convidada";
+          return "Conselho · Convidado";
+        };
+        for (const member of liveChannelAgents) {
+          const pk = String(member.pubkey || "").trim();
+          const pkLow = pk.toLowerCase();
+          const nameLow = String(member.name || "").trim().toLowerCase();
+          if (!nameLow) continue;
+          if (pkLow && seatByPubkey.has(pkLow) || seatByName.has(nameLow)) continue;
+          const isWorking = Boolean(pkLow && ((_f3 = telemetry.byPubkey) == null ? void 0 : _f3[pkLow]));
+          const seatItem = {
+            id: `board-live-${member.key || nameLow.replace(/[^a-z0-9]+/g, "-")}`,
+            label: inferCouncilGuestArea(member.name),
+            role: member.name,
+            agentName: member.name,
+            agentKey: member.key || nameLow,
+            pubkey: pk,
+            status: isWorking ? "working" : "active",
+            onClick: pk ? () => handleOpenAgentDmInBuzz({ key: member.key, name: member.name, pubkey: pk }) : void 0
+          };
+          seatsList.push(seatItem);
+          if (pkLow) seatByPubkey.set(pkLow, seatItem);
+          seatByName.set(nameLow, seatItem);
+        }
+      }
+      return seatsList;
+    }, [holding, liveCrew, liveChannelAgents, isBoardTenant, telemetry, handleOpenAgentDmInBuzz]);
     const projectTabs = [
       { id: "overview", label: isBoardTenant ? "Visão Geral & Pipeline de Gestão" : PT_BR.nav.overview },
       { id: "board", label: isBoardTenant ? "Pautas do Conselho" : "Fábrica · Board", badge: String(boardCount) },

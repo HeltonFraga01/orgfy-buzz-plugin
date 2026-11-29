@@ -1210,6 +1210,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const resolvePromptCandidates = React.useCallback((targetTenant: string, agentName: string): Array<{ abs: string; label: string }> => {
       const low = agentName.trim().toLowerCase();
       const boardFiles: Record<string, string> = {
+        "conselho cfo": "00-conselho-cfo.md",
         "conselho cto": "01-conselho-cto.md",
         "conselho cro": "02-conselho-cro.md",
         "conselho cpo": "03-conselho-cpo.md",
@@ -2278,14 +2279,34 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const tenantTotalAgentsCount = tenantAgents.length;
     const boardCount = status.backlog.length + status.inProgress.length;
 
-    // Assentos da Sala de Reunião 3D do Conselho (OrgFy Iris Bestie + 6 Comitês funcionais de board.json)
+    // Assentos da Sala de Reunião 3D do Conselho:
+    // 1) Deduplica por pubkey (evita 2 bonequinhos da OrgFy Iris quando acumula Bestie + CFO);
+    // 2) Inclui dinamicamente membros vivos do #Conselho-Canal (ex.: OrgFy Oráculo, convidados).
     const boardroomSeats = React.useMemo(() => {
       const boardAreas = holding?.conselho || [];
-      const resolveCrew = (name: string) => liveCrew.find((c) => c.name.toLowerCase() === name.toLowerCase()) || null;
+      const resolveCrew = (name: string, pubkey?: string) => {
+        const pkLow = (pubkey || "").trim().toLowerCase();
+        return (
+          (pkLow ? liveCrew.find((c) => c.pubkey?.toLowerCase() === pkLow) : null) ||
+          liveCrew.find((c) => c.name.toLowerCase() === name.toLowerCase()) ||
+          null
+        );
+      };
       const irisName = holding?.ceoHolding?.nome || "OrgFy Iris";
-      const irisCrew = resolveCrew(irisName);
-      const irisPk = holding?.ceoHolding?.pubkey || irisCrew?.pubkey || "";
-      return [
+      const irisCrew = resolveCrew(irisName, holding?.ceoHolding?.pubkey);
+      const irisPk = (holding?.ceoHolding?.pubkey || irisCrew?.pubkey || "").trim();
+      const irisPkLow = irisPk.toLowerCase();
+
+      const seatsList: Array<{
+        id: string;
+        label: string;
+        role: string;
+        agentName: string;
+        agentKey: string;
+        pubkey: string;
+        status: "active" | "working" | "planned";
+        onClick?: () => void;
+      }> = [
         {
           id: "bestie-iris",
           label: irisName,
@@ -2293,26 +2314,82 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           agentName: irisName,
           agentKey: irisCrew?.key || "orgfy-iris",
           pubkey: irisPk,
-          status: (irisPk && telemetry.byPubkey?.[irisPk.toLowerCase()] ? "working" : "active") as "active" | "working" | "planned",
+          status: (irisPkLow && telemetry.byPubkey?.[irisPkLow] ? "working" : "active") as "active" | "working" | "planned",
           onClick: () => handleOpenAgentDmInBuzz({ key: irisCrew?.key, name: irisName, pubkey: irisPk }),
         },
-        ...boardAreas.map((area) => {
-          const crewMatch = resolveCrew(area.responsavel);
-          const pk = (area as any).pubkey || crewMatch?.pubkey || "";
-          const isWorking = Boolean(pk && telemetry.byPubkey?.[pk.toLowerCase()]);
-          return {
-            id: area.id,
-            label: area.area,
-            role: area.responsavel,
-            agentName: area.responsavel,
-            agentKey: crewMatch?.key || area.id,
-            pubkey: pk,
-            status: (area.status !== "ativo" ? "planned" : isWorking ? "working" : "active") as "active" | "working" | "planned",
-            onClick: pk ? () => handleOpenAgentDmInBuzz({ key: crewMatch?.key, name: area.responsavel, pubkey: pk }) : undefined,
-          };
-        }),
       ];
-    }, [holding, liveCrew, telemetry, handleOpenAgentDmInBuzz]);
+
+      const seatByPubkey = new Map<string, (typeof seatsList)[number]>();
+      const seatByName = new Map<string, (typeof seatsList)[number]>();
+      if (irisPkLow) seatByPubkey.set(irisPkLow, seatsList[0]);
+      seatByName.set(irisName.toLowerCase(), seatsList[0]);
+
+      for (const area of boardAreas) {
+        const crewMatch = resolveCrew(area.responsavel, (area as any).pubkey);
+        const pk = String((area as any).pubkey || crewMatch?.pubkey || "").trim();
+        const pkLow = pk.toLowerCase();
+        const nameLow = String(area.responsavel || "").trim().toLowerCase();
+        const existing = (pkLow && seatByPubkey.get(pkLow)) || (nameLow && seatByName.get(nameLow)) || null;
+        if (existing) {
+          // Mescla papel acumulado no mesmo assento em vez de duplicar o bonequinho na mesa
+          const sigla = (area as any).sigla || area.area;
+          if (sigla && !existing.role.toLowerCase().includes(String(sigla).toLowerCase())) {
+            existing.role = `${existing.role} · ${sigla}`;
+          }
+          continue;
+        }
+        const isWorking = Boolean(pkLow && telemetry.byPubkey?.[pkLow]);
+        const seatItem = {
+          id: area.id,
+          label: area.area,
+          role: area.responsavel,
+          agentName: area.responsavel,
+          agentKey: crewMatch?.key || area.id,
+          pubkey: pk,
+          status: (area.status !== "ativo" ? "planned" : isWorking ? "working" : "active") as "active" | "working" | "planned",
+          onClick: pk ? () => handleOpenAgentDmInBuzz({ key: crewMatch?.key, name: area.responsavel, pubkey: pk }) : undefined,
+        };
+        seatsList.push(seatItem);
+        if (pkLow) seatByPubkey.set(pkLow, seatItem);
+        if (nameLow) seatByName.set(nameLow, seatItem);
+      }
+
+      // Inclui automaticamente agentes vivos do #Conselho-Canal (ex.: OrgFy Oráculo) que ainda não têm cadeira no board.json
+      if (isBoardTenant && liveChannelAgents.length > 0) {
+        const inferCouncilGuestArea = (agentName: string): string => {
+          const low = agentName.toLowerCase();
+          if (/or[aá]culo|scout|pesquisa/i.test(low)) return "Inteligência & Pesquisa";
+          if (/bento\s+arquiteto/i.test(low)) return "Arquitetura Convidada";
+          if (/bento/i.test(low)) return "Operações · COO Convidado";
+          if (/cfo|finan/i.test(low)) return "Financeiro & FinOps (EVM)";
+          if (/hugo|segur/i.test(low)) return "Segurança Convidada";
+          return "Conselho · Convidado";
+        };
+        for (const member of liveChannelAgents) {
+          const pk = String(member.pubkey || "").trim();
+          const pkLow = pk.toLowerCase();
+          const nameLow = String(member.name || "").trim().toLowerCase();
+          if (!nameLow) continue;
+          if ((pkLow && seatByPubkey.has(pkLow)) || seatByName.has(nameLow)) continue;
+          const isWorking = Boolean(pkLow && telemetry.byPubkey?.[pkLow]);
+          const seatItem = {
+            id: `board-live-${member.key || nameLow.replace(/[^a-z0-9]+/g, "-")}`,
+            label: inferCouncilGuestArea(member.name),
+            role: member.name,
+            agentName: member.name,
+            agentKey: member.key || nameLow,
+            pubkey: pk,
+            status: (isWorking ? "working" : "active") as "active" | "working" | "planned",
+            onClick: pk ? () => handleOpenAgentDmInBuzz({ key: member.key, name: member.name, pubkey: pk }) : undefined,
+          };
+          seatsList.push(seatItem);
+          if (pkLow) seatByPubkey.set(pkLow, seatItem);
+          seatByName.set(nameLow, seatItem);
+        }
+      }
+
+      return seatsList;
+    }, [holding, liveCrew, liveChannelAgents, isBoardTenant, telemetry, handleOpenAgentDmInBuzz]);
 
     const renderNavBtn = (id: FactoryTab, label: string, badge?: string, tone?: "warn" | "danger") =>
       h(

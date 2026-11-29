@@ -234,23 +234,37 @@ function makeExecutiveScreenTexture(
 
   g.fillStyle = "#94a3b8";
   g.font = "700 12px ui-monospace, Menlo, monospace";
-  g.fillText("CADEIRAS DO CONSELHO", 46, listY + 26);
+  g.fillText(`CADEIRAS DO CONSELHO (${seats.length})`, 46, listY + 26);
 
-  seats.slice(0, 5).forEach((s, idx) => {
-    const ry = listY + 52 + idx * 27;
+  const useTwoCols = seats.length > 5;
+  const maxVisible = useTwoCols ? 10 : 5;
+  seats.slice(0, maxVisible).forEach((s, idx) => {
+    const col = useTwoCols ? Math.floor(idx / 5) : 0;
+    const row = useTwoCols ? idx % 5 : idx;
+    const baseX = 46 + col * 246;
+    const ry = listY + 52 + row * 27;
     const dotCol = s.status === "working" ? blue : s.status === "active" ? accent : "#6b7280";
     g.fillStyle = dotCol;
     g.beginPath();
-    g.arc(52, ry - 4, 4.5, 0, Math.PI * 2);
+    g.arc(baseX + 6, ry - 4, 4.2, 0, Math.PI * 2);
     g.fill();
 
-    g.fillStyle = "#f1f5f9";
-    g.font = "600 15px -apple-system, sans-serif";
-    g.fillText(s.label.slice(0, 24), 68, ry);
-
-    g.fillStyle = "#94a3b8";
-    g.font = "500 13px ui-monospace, Menlo, monospace";
-    g.fillText(s.role.slice(0, 22), 290, ry);
+    if (useTwoCols) {
+      const nameTxt = (s.agentName || s.role || s.label).slice(0, 17);
+      g.fillStyle = "#f1f5f9";
+      g.font = "600 13px -apple-system, sans-serif";
+      g.fillText(nameTxt, baseX + 18, ry);
+      g.fillStyle = "#94a3b8";
+      g.font = "500 11px ui-monospace, Menlo, monospace";
+      g.fillText(s.label.slice(0, 14), baseX + 138, ry);
+    } else {
+      g.fillStyle = "#f1f5f9";
+      g.font = "600 15px -apple-system, sans-serif";
+      g.fillText(s.label.slice(0, 24), baseX + 22, ry);
+      g.fillStyle = "#94a3b8";
+      g.font = "500 13px ui-monospace, Menlo, monospace";
+      g.fillText(s.role.slice(0, 22), baseX + 244, ry);
+    }
   });
 
   // Mini gráfico de ritmo / confiança da holding à direita
@@ -1065,25 +1079,33 @@ export function createBoardroom3DComponent(ctx: Context) {
       tableGroup.position.set(0, 0, 0.15);
       scene.add(tableGroup);
 
+      // Comprimento dinâmico da mesa: acomoda de 4 até 12 conselheiros/convidados sem cortar assentos
+      const totalSeats = Math.min(12, Math.max(1, seats.length));
+      const sideTotal = Math.max(0, totalSeats - 2);
+      const perSide = Math.max(3, Math.ceil(sideTotal / 2));
+      const tableLen = perSide >= 5 ? 7.0 : perSide === 4 ? 6.35 : 5.68;
+      const halfLen = tableLen / 2;
+
       // Tampo de madeira quente (igual às bancadas do Andar 3D) com borda em aço
-      const tableFrame = new THREE.Mesh(kit.own(new THREE.BoxGeometry(5.68, 0.09, 2.38)), matSteel);
+      const tableFrame = new THREE.Mesh(kit.own(new THREE.BoxGeometry(tableLen, 0.09, 2.38)), matSteel);
       tableFrame.position.y = 0.78;
       tableFrame.castShadow = true;
       tableFrame.receiveShadow = true;
       tableGroup.add(tableFrame);
 
-      const tableTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(5.54, 0.07, 2.24)), matWood);
+      const tableTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(tableLen - 0.14, 0.07, 2.24)), matWood);
       tableTop.position.y = 0.855;
       tableTop.castShadow = true;
       tableTop.receiveShadow = true;
       tableGroup.add(tableTop);
 
       // Canaleta central metálica + filete fino no acento do Buzz
-      const tray = new THREE.Mesh(kit.own(new THREE.BoxGeometry(3.8, 0.02, 0.24)), matSteel);
+      const trayLen = Math.max(3.8, tableLen - 1.88);
+      const tray = new THREE.Mesh(kit.own(new THREE.BoxGeometry(trayLen, 0.02, 0.24)), matSteel);
       tray.position.y = 0.895;
       tableGroup.add(tray);
 
-      const inlay = new THREE.Mesh(kit.own(new THREE.BoxGeometry(3.6, 0.015, 0.06)), matLane);
+      const inlay = new THREE.Mesh(kit.own(new THREE.BoxGeometry(trayLen - 0.2, 0.015, 0.06)), matLane);
       inlay.position.y = 0.908;
       tableGroup.add(inlay);
 
@@ -1106,7 +1128,8 @@ export function createBoardroom3DComponent(ctx: Context) {
       tableGroup.add(visionBoard);
 
       // Pedestais duplos em aço + sapatas cromadas
-      for (const lx of [-1.75, 1.75]) {
+      const pillarOffset = Math.max(1.75, halfLen - 1.1);
+      for (const lx of [-pillarOffset, pillarOffset]) {
         const pillar = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.24, 0.72, 1.1)), matSteel);
         pillar.position.set(lx, 0.39, 0);
         pillar.castShadow = true;
@@ -1120,21 +1143,27 @@ export function createBoardroom3DComponent(ctx: Context) {
         tableGroup.add(foot);
       }
 
-      // ── 5. ASSENTOS COM CADEIRAS EXECUTIVAS, NOTEBOOKS E BONEQUINHOS CODEDEN ──
-      // Cada coordenada define posição do assento, rotação (olhando para a mesa) e posição do laptop na mesa
+      // ── 5. ASSENTOS DINÂMICOS (até 12 cadeiras: 2 cabeceiras + 3..5 por lateral) ──
+      const headX = halfLen + 0.58;
+      const headDeskX = halfLen - 0.52;
+      const buildSideXs = (count: number): number[] => {
+        if (count <= 1) return [0];
+        const span = Math.max(3.1, tableLen - 1.95);
+        return Array.from({ length: count }, (_, i) => -span / 2 + (span * i) / (count - 1));
+      };
+      const frontCount = Math.ceil(sideTotal / 2);
+      const backCount = Math.floor(sideTotal / 2);
+      const frontXs = buildSideXs(Math.max(1, frontCount));
+      const backXs = buildSideXs(Math.max(1, backCount));
       const seatSlots: Array<{
         pos: [number, number, number];
         rotY: number;
         deskPos: [number, number, number];
       }> = [
-        { pos: [-3.42, 0, 0.15], rotY: Math.PI / 2, deskPos: [-2.32, 0.89, 0.15] }, // Cabeceira esquerda (CEO Holding)
-        { pos: [-1.55, 0, 1.78], rotY: Math.PI, deskPos: [-1.55, 0.89, 0.95] },
-        { pos: [0.0, 0, 1.78], rotY: Math.PI, deskPos: [0.0, 0.89, 0.95] },
-        { pos: [1.55, 0, 1.78], rotY: Math.PI, deskPos: [1.55, 0.89, 0.95] },
-        { pos: [-1.55, 0, -1.48], rotY: 0, deskPos: [-1.55, 0.89, -0.65] },
-        { pos: [0.0, 0, -1.48], rotY: 0, deskPos: [0.0, 0.89, -0.65] },
-        { pos: [1.55, 0, -1.48], rotY: 0, deskPos: [1.55, 0.89, -0.65] },
-        { pos: [3.42, 0, 0.15], rotY: -Math.PI / 2, deskPos: [2.32, 0.89, 0.15] },
+        { pos: [-headX, 0, 0.15], rotY: Math.PI / 2, deskPos: [-headDeskX, 0.89, 0.15] }, // Cabeceira esquerda (Bestie / CEO Holding)
+        ...frontXs.map((x) => ({ pos: [x, 0, 1.78] as [number, number, number], rotY: Math.PI, deskPos: [x, 0.89, 0.95] as [number, number, number] })),
+        ...backXs.map((x) => ({ pos: [x, 0, -1.48] as [number, number, number], rotY: 0, deskPos: [x, 0.89, -0.65] as [number, number, number] })),
+        { pos: [headX, 0, 0.15], rotY: -Math.PI / 2, deskPos: [headDeskX, 0.89, 0.15] }, // Cabeceira direita (Inteligência / Oráculo / 2º assento)
       ];
 
       // ── HOLOGRAMA CENTRAL DE REUNIÃO SOBRE A MESA ──
