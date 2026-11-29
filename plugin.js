@@ -9094,6 +9094,73 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       } catch {
       }
     }
+    if (modelControlPlane) {
+      let routingPolicy = null;
+      for (const polPath of ["~/.buzz/.scratch/nexusmind-routing-policy.json", "/Users/heltonfraga/.buzz/.scratch/nexusmind-routing-policy.json"]) {
+        try {
+          const rawPol = await host.readFile(polPath);
+          if (!rawPol) continue;
+          const txtPol = rawPol instanceof Uint8Array ? new TextDecoder().decode(rawPol) : String(rawPol || "");
+          const parsedPol = JSON.parse(txtPol);
+          if (parsedPol && typeof parsedPol === "object") {
+            routingPolicy = parsedPol;
+            break;
+          }
+        } catch {
+        }
+      }
+      if (routingPolicy) {
+        const blockedSet = /* @__PURE__ */ new Set();
+        const vp = routingPolicy.vipPolicy && typeof routingPolicy.vipPolicy === "object" ? routingPolicy.vipPolicy : {};
+        for (const arr of [routingPolicy.blockedModels, routingPolicy.disabledModels, vp.blockedModels]) {
+          if (Array.isArray(arr)) {
+            for (const x of arr) {
+              const s = String(x || "").trim().toLowerCase();
+              if (s) blockedSet.add(s);
+            }
+          }
+        }
+        if (blockedSet.size > 0) {
+          for (const cm of modelControlPlane.models || []) {
+            const ml = String((cm == null ? void 0 : cm.model) || "").trim().toLowerCase();
+            if (ml && blockedSet.has(ml)) {
+              cm.policyState = "blocked";
+              cm.eligibleForAuto = false;
+            }
+          }
+          if (modelControlPlane.tierFallbackGroups && typeof modelControlPlane.tierFallbackGroups === "object") {
+            const rawGroups = modelControlPlane.tierFallbackGroups;
+            const filteredGroups = {};
+            for (const [gkey, entries] of Object.entries(rawGroups)) {
+              if (!Array.isArray(entries)) continue;
+              const isIris = gkey === "group/vip-iris";
+              filteredGroups[gkey] = entries.filter((e) => {
+                const ml = String((e == null ? void 0 : e.model) || "").trim().toLowerCase();
+                if (!ml || blockedSet.has(ml)) return false;
+                if (!isIris && ml === "gpt-6.1-terra") return false;
+                return true;
+              });
+            }
+            const safetyPool = [...filteredGroups["group/frontier"] || [], ...filteredGroups["group/code"] || []];
+            for (const vipKey of ["group/vip-leadership", "group/vip-iris"]) {
+              const cur = filteredGroups[vipKey];
+              if (Array.isArray(cur) && cur.length < 5) {
+                const seenV = new Set(cur.map((x) => String((x == null ? void 0 : x.model) || "").trim().toLowerCase()));
+                for (const cand of safetyPool) {
+                  const cm = String((cand == null ? void 0 : cand.model) || "").trim().toLowerCase();
+                  if (!cm || seenV.has(cm) || cm === "gpt-6.1-terra" || blockedSet.has(cm)) continue;
+                  seenV.add(cm);
+                  cur.push(cand);
+                  if (cur.length >= 5) break;
+                }
+                filteredGroups[vipKey] = cur;
+              }
+            }
+            modelControlPlane.tierFallbackGroups = filteredGroups;
+          }
+        }
+      }
+    }
   }
   let controle = null;
   try {
