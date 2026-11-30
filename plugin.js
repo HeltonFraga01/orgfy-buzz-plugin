@@ -3557,19 +3557,19 @@ const VERIFIED_TOOLCALL_FAILOVER_CHAIN = [
 const NEXUSMIND_PROVIDERS = [
   {
     id: "nexusmind_anthropic",
-    apiKey: "sk-bd4137aa79f121bbf4e110d788a7f587b68b49432d333ad9abd88051ba393b1c",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital",
     isAnthropic: true
   },
   {
     id: "nexusmind_antigravity",
-    apiKey: "sk-cf8ffed3d96eff9ca80093aee98c589dcf67cf6932c76cd45e223429204051a0",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital/v1",
     isAnthropic: false
   },
   {
     id: "nexusmind_openai",
-    apiKey: "sk-2ee0581e607d02f3485e0efcad2ff686e2b889720f63497813b8fb45eb9d0f08",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital/v1",
     isAnthropic: false
   }
@@ -5442,7 +5442,7 @@ async function buildLiveAgentRoster(ctx, options = {}) {
     let status = "FREE";
     if (hasCriticalRadar) {
       status = "ALERT_RADAR";
-    } else if (isRunningInBuzz || sessionState === "active" || Boolean(activeLockRec)) {
+    } else if (sessionState === "active" || sessionState === "running" || Boolean(activeLockRec) || isRunningInBuzz && sessionState !== "idle") {
       status = "WORKING_REAL";
     }
     const role = rolesMap.get(normName(name)) || (normName(name).includes("iris") ? "ceo_holding" : normName(name).includes("bento arquiteto") ? "arquiteto" : normName(name).includes("bento") ? "coo" : normName(name).includes("teo") || normName(name).includes("vera") || normName(name).includes("sentinel") ? "revisor" : "executor");
@@ -69559,7 +69559,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "e6bc13d016010d4467d7e67cdb60d46e8a5f4c6119a898d5a57fc72b8211bfac"
+    sha256: "d81bbf6d03d1d227380d42edd521186fb321b2570037cfce359beb33d875665d"
   },
   {
     id: "orgfy-controle-write",

@@ -191,19 +191,19 @@ export const VERIFIED_TOOLCALL_FAILOVER_CHAIN = [
 const NEXUSMIND_PROVIDERS: ProviderGroupConfig[] = [
   {
     id: "nexusmind_anthropic",
-    apiKey: "sk-bd4137aa79f121bbf4e110d788a7f587b68b49432d333ad9abd88051ba393b1c",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital",
     isAnthropic: true,
   },
   {
     id: "nexusmind_antigravity",
-    apiKey: "sk-cf8ffed3d96eff9ca80093aee98c589dcf67cf6932c76cd45e223429204051a0",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital/v1",
     isAnthropic: false,
   },
   {
     id: "nexusmind_openai",
-    apiKey: "sk-2ee0581e607d02f3485e0efcad2ff686e2b889720f63497813b8fb45eb9d0f08",
+    apiKey: "",
     baseUrl: "https://api.nexusmind.digital/v1",
     isAnthropic: false,
   },

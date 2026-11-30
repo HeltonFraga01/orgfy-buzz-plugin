@@ -1560,6 +1560,14 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     }
   });
 
+
+  test("SEC-02: plugin.js não contém chaves sk- hardcoded", () => {
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    const leaks = bundle.match(/sk-[A-Za-z0-9_-]{20,}/g) || [];
+    const realLeaks = leaks.filter((k) => !/^sk-(test|fake|dummy|placeholder|example)-/i.test(k));
+    assert.deepEqual(realLeaks, [], `Chaves sk- literais encontradas no bundle plugin.js: ${realLeaks.length}`);
+  });
+
   test("plugin.js não contém spawn de osascript nem toggle da UI antiga Control Room clássico", () => {
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     assert.ok(!bundle.includes('spawn("osascript"'), "plugin.js não deve chamar host.spawn('osascript')");

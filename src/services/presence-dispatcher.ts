@@ -427,7 +427,7 @@ export async function buildLiveAgentRoster(
     let status: LiveRosterAgent["status"] = "FREE";
     if (hasCriticalRadar) {
       status = "ALERT_RADAR";
-    } else if (isRunningInBuzz || sessionState === "active" || Boolean(activeLockRec)) {
+    } else if (sessionState === "active" || sessionState === "running" || Boolean(activeLockRec) || (isRunningInBuzz && sessionState !== "idle")) {
       status = "WORKING_REAL";
     }
 
