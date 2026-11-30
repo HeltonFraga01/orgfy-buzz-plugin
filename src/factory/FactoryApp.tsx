@@ -1635,27 +1635,56 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           resolveActiveChannelId(tenant) ||
           buzzCatalog.allChannels[0]?.id ||
           "";
-        if (/^[0-9a-f]{64}$/.test(pubkey) && (ctx as any)?.navigation?.open) {
-          const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
-          const rootId = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId) : "";
-          const scope = resolveBuzzScope();
-          if (targetChannel && scope) {
+        if (!/^[0-9a-f]{64}$/.test(pubkey)) {
+          notify(`Pubkey de ${agentName} indisponível para abrir a atividade.`);
+          return;
+        }
+        const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
+        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : undefined;
+        const scope = resolveBuzzScope();
+
+        // 1) Tenta abrir o painel Activity direto na barra lateral atual sem sair da Fábrica 3D
+        const panelsApi = (ctx as any)?.panels;
+        if (targetChannel && typeof panelsApi?.requestOpen === "function") {
+          try {
+            const opened =
+              panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel, ...(validRootId ? { rootId: validRootId } : {}) }) ||
+              (validRootId ? panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel }) : false);
+            if (opened) {
+              notify(`Atividade de ${agentName} aberta na lateral.`);
+              return;
+            }
+          } catch {}
+        }
+
+        // 2) Abre via navigation.open na conversa com detail.target = tab=activity (com rootId hex64 validado; fallback sem rootId)
+        if (targetChannel && scope && typeof (ctx as any)?.navigation?.open === "function") {
+          const attempts = validRootId
+            ? [
+                { target: activityTarget, rootId: validRootId },
+                { target: activityTarget },
+              ]
+            : [{ target: activityTarget }];
+          for (const detail of attempts) {
             try {
               const res = await (ctx as any).navigation.open({
                 version: 1,
                 kind: "conversation",
                 scope,
                 channelId: targetChannel,
-                detail: { target: activityTarget, ...(rootId ? { rootId } : {}) },
+                detail,
               });
               if (!res || res.status === "opened") {
-                notify(`Atividade de ${agentName} aberta na lateral do Buzz.`);
+                notify(`Atividade de ${agentName} aberta no Buzz.`);
                 return;
               }
             } catch {}
           }
-          await handleOpenNativeAgentProfile(target);
         }
+
+        // 3) Fallback: abre o perfil nativo do agente
+        await handleOpenNativeAgentProfile(target);
       },
       [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify, handleOpenNativeAgentProfile]
     );

@@ -71336,28 +71336,48 @@ function createFactoryAppComponent(ctx, opts = {}) {
         }) : void 0;
         const agentName = (resolved && "name" in resolved ? resolved.name : "") || (crewByPk == null ? void 0 : crewByPk.name) || (crewByKey == null ? void 0 : crewByKey.name) || "Agente";
         const targetChannel = (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") || resolveActiveChannelId(tenant) || ((_c2 = buzzCatalog.allChannels[0]) == null ? void 0 : _c2.id) || "";
-        if (/^[0-9a-f]{64}$/.test(pubkey) && ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open)) {
-          const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
-          const rootId = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId) : "";
-          const scope = resolveBuzzScope();
-          if (targetChannel && scope) {
+        if (!/^[0-9a-f]{64}$/.test(pubkey)) {
+          notify2(`Pubkey de ${agentName} indisponível para abrir a atividade.`);
+          return;
+        }
+        const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
+        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : void 0;
+        const scope = resolveBuzzScope();
+        const panelsApi = ctx == null ? void 0 : ctx.panels;
+        if (targetChannel && typeof (panelsApi == null ? void 0 : panelsApi.requestOpen) === "function") {
+          try {
+            const opened = panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel, ...validRootId ? { rootId: validRootId } : {} }) || (validRootId ? panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel }) : false);
+            if (opened) {
+              notify2(`Atividade de ${agentName} aberta na lateral.`);
+              return;
+            }
+          } catch {
+          }
+        }
+        if (targetChannel && scope && typeof ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open) === "function") {
+          const attempts = validRootId ? [
+            { target: activityTarget, rootId: validRootId },
+            { target: activityTarget }
+          ] : [{ target: activityTarget }];
+          for (const detail of attempts) {
             try {
               const res = await ctx.navigation.open({
                 version: 1,
                 kind: "conversation",
                 scope,
                 channelId: targetChannel,
-                detail: { target: activityTarget, ...rootId ? { rootId } : {} }
+                detail
               });
               if (!res || res.status === "opened") {
-                notify2(`Atividade de ${agentName} aberta na lateral do Buzz.`);
+                notify2(`Atividade de ${agentName} aberta no Buzz.`);
                 return;
               }
             } catch {
             }
           }
-          await handleOpenNativeAgentProfile(target);
         }
+        await handleOpenNativeAgentProfile(target);
       },
       [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify2, handleOpenNativeAgentProfile]
     );
