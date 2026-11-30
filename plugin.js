@@ -755,14 +755,13 @@ async function executeDespachar(ctx, options) {
     if (options.onOutput) options.onOutput(chunk);
   };
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/despachar`,
     "--empresa",
     options.empresa,
     options.issueId,
     options.executor,
     options.revisor
   ];
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}
+  appendChunk(`[EXEC] python3 ferramentas/esteira/despachar ${pyArgs.join(" ")}
 `);
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn)) {
     appendChunk("[ERRO] ctx.host.spawn indisponível para despachar " + options.issueId + ".\n");
@@ -778,7 +777,7 @@ async function executeDespachar(ctx, options) {
       appendChunk(chunk);
     };
     try {
-      const proc = await ctx.host.spawn("python", {
+      const proc = await ctx.host.spawn("orgfy-despachar", {
         args: pyArgs,
         cwd: ORGFY_ABS_PATH,
         onStdout: appendAttempt,
@@ -822,7 +821,6 @@ async function executeGate(ctx, options) {
     if (options.onOutput) options.onOutput(chunk);
   };
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/gate`,
     "--empresa",
     options.empresa,
     options.prId,
@@ -832,7 +830,7 @@ async function executeGate(ctx, options) {
     pyArgs.push(options.motivo);
   }
   pyArgs.push("--revisor", options.revisor);
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}
+  appendChunk(`[EXEC] python3 ferramentas/esteira/gate ${pyArgs.join(" ")}
 `);
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn)) {
     appendChunk(`[ERRO] ctx.host.spawn indisponível para executar Gate em ${options.prId}.
@@ -840,7 +838,7 @@ async function executeGate(ctx, options) {
     return { code: 1, output: combinedOutput };
   }
   try {
-    const proc = await ctx.host.spawn("python", {
+    const proc = await ctx.host.spawn("orgfy-gate", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
       onStdout: appendChunk,
@@ -866,19 +864,18 @@ async function executePorteiroSync(ctx, options) {
     if (options.onOutput) options.onOutput(chunk);
   };
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/porteiro.py`,
     "--empresa",
     options.empresa,
     "--uma-vez"
   ];
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}
+  appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}
 `);
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn)) {
     appendChunk("[ERRO] ctx.host.spawn indisponível para sincronizar Porteiro.\n");
     return { code: 1, output: combinedOutput };
   }
   try {
-    const proc = await ctx.host.spawn("python", {
+    const proc = await ctx.host.spawn("orgfy-porteiro", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
       onStdout: appendChunk,

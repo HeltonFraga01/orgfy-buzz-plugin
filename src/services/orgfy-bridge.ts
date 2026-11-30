@@ -1027,14 +1027,13 @@ export async function executeDespachar(
   };
 
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/despachar`,
     "--empresa",
     options.empresa,
     options.issueId,
     options.executor,
     options.revisor,
   ];
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}\n`);
+  appendChunk(`[EXEC] python3 ferramentas/esteira/despachar ${pyArgs.join(" ")}\n`);
 
   if (!ctx?.host?.spawn) {
     appendChunk("[ERRO] ctx.host.spawn indisponível para despachar " + options.issueId + ".\n");
@@ -1054,7 +1053,7 @@ export async function executeDespachar(
       appendChunk(chunk);
     };
     try {
-      const proc = await ctx.host.spawn("python", {
+      const proc = await ctx.host.spawn("orgfy-despachar", {
         args: pyArgs,
         cwd: ORGFY_ABS_PATH,
         onStdout: appendAttempt,
@@ -1109,7 +1108,6 @@ export async function executeGate(
   };
 
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/gate`,
     "--empresa",
     options.empresa,
     options.prId,
@@ -1120,7 +1118,7 @@ export async function executeGate(
   }
   pyArgs.push("--revisor", options.revisor);
 
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}\n`);
+  appendChunk(`[EXEC] python3 ferramentas/esteira/gate ${pyArgs.join(" ")}\n`);
 
   if (!ctx?.host?.spawn) {
     appendChunk(`[ERRO] ctx.host.spawn indisponível para executar Gate em ${options.prId}.\n`);
@@ -1128,7 +1126,7 @@ export async function executeGate(
   }
 
   try {
-    const proc = await ctx.host.spawn("python", {
+    const proc = await ctx.host.spawn("orgfy-gate", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
       onStdout: appendChunk,
@@ -1162,12 +1160,11 @@ export async function executePorteiroSync(
   };
 
   const pyArgs = [
-    `${ORGFY_ABS_PATH}/ferramentas/esteira/porteiro.py`,
     "--empresa",
     options.empresa,
     "--uma-vez",
   ];
-  appendChunk(`[EXEC] python3 ${pyArgs.join(" ")}\n`);
+  appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}\n`);
 
   if (!ctx?.host?.spawn) {
     appendChunk("[ERRO] ctx.host.spawn indisponível para sincronizar Porteiro.\n");
@@ -1175,7 +1172,7 @@ export async function executePorteiroSync(
   }
 
   try {
-    const proc = await ctx.host.spawn("python", {
+    const proc = await ctx.host.spawn("orgfy-porteiro", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
       onStdout: appendChunk,
