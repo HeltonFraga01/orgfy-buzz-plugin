@@ -69559,7 +69559,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "d81bbf6d03d1d227380d42edd521186fb321b2570037cfce359beb33d875665d"
+    sha256: "d2378409191cf26a7207b791460a7a4b3525025b964c2ff1865c623eb0d0461e"
   },
   {
     id: "orgfy-controle-write",
