@@ -55750,7 +55750,7 @@ function formatBubbleClock(tsMs) {
 function createFloor3DComponent(ctx) {
   const React = ctx.react;
   const h = React.createElement;
-  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenTurnInSideChat }) {
+  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenAgentActivity, onOpenTurnInSideChat }) {
     var _a, _b, _c, _d;
     const hostRef = React.useRef(null);
     const stageRef = React.useRef(null);
@@ -56299,6 +56299,43 @@ function createFloor3DComponent(ctx) {
             const isErr = b.kind === "error";
             const borderColor = isDone ? "rgba(16, 185, 129, 0.72)" : isErr ? "rgba(239, 68, 68, 0.72)" : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
+            const handleOpenActivity = (e, channelOverride) => {
+              var _a2, _b2, _c2;
+              e.stopPropagation();
+              const ch = channelOverride || ((_a2 = b.turn) == null ? void 0 : _a2.channelId) || "";
+              if (onOpenAgentActivity) {
+                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch });
+                return;
+              }
+              const pk = String(b.agentPubkey || "").trim().toLowerCase();
+              if (/^[0-9a-f]{64}$/.test(pk) && ((_b2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _b2.open) && ch) {
+                const scope = (ctx == null ? void 0 : ctx.scope) || ((_c2 = ctx == null ? void 0 : ctx.community) == null ? void 0 : _c2.scope);
+                void ctx.navigation.open({
+                  version: 1,
+                  kind: "conversation",
+                  ...scope ? { scope } : {},
+                  channelId: ch,
+                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` }
+                });
+              } else if (onOpenAgentProfile) {
+                onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
+              }
+            };
+            const chatIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
+            );
+            const activityIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
+              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
+              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
+              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
+            );
             const handleOpenResponse = (e) => {
               e.stopPropagation();
               if (isDone) {
@@ -56406,7 +56443,14 @@ function createFloor3DComponent(ctx) {
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
-                        flex: 1
+                        flex: 1,
+                        cursor: onOpenAgentProfile ? "pointer" : "inherit"
+                      },
+                      title: onOpenAgentProfile ? `Abrir perfil de ${b.agentName}` : b.agentName,
+                      onClick: (ev) => {
+                        if (!onOpenAgentProfile) return;
+                        ev.stopPropagation();
+                        onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
                       }
                     },
                     b.agentName
@@ -56556,21 +56600,57 @@ function createFloor3DComponent(ctx) {
                   },
                   h("span", { className: "of-mono" }, "Buzz ao vivo"),
                   h(
-                    "button",
-                    {
-                      type: "button",
-                      onClick: handleOpenResponse,
-                      style: {
-                        border: "none",
-                        background: "transparent",
-                        color: accentColor,
-                        cursor: "pointer",
-                        padding: 0,
-                        fontSize: "10px",
-                        fontWeight: 600
-                      }
-                    },
-                    "Ver chat ↗"
+                    "div",
+                    { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        title: `Ver chat de ${b.agentName}`,
+                        "aria-label": `Ver chat de ${b.agentName}`,
+                        "data-floor3d-open-chat": b.agentKey,
+                        onClick: handleOpenResponse,
+                        style: {
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          background: "rgba(255,255,255,0.05)",
+                          color: accentColor,
+                          cursor: "pointer",
+                          padding: "3px 5px",
+                          borderRadius: "6px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1
+                        }
+                      },
+                      chatIconSvg
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        title: `Ver atividade do runner (${b.agentName})`,
+                        "aria-label": `Ver atividade de ${b.agentName}`,
+                        "data-floor3d-open-activity": b.agentKey,
+                        onClick: (ev) => {
+                          var _a2;
+                          return handleOpenActivity(ev, (_a2 = b.turn) == null ? void 0 : _a2.channelId);
+                        },
+                        style: {
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          background: "rgba(255,255,255,0.05)",
+                          color: "var(--foreground)",
+                          cursor: "pointer",
+                          padding: "3px 5px",
+                          borderRadius: "6px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1
+                        }
+                      },
+                      activityIconSvg
+                    )
                   )
                 )
               ),
@@ -58694,6 +58774,43 @@ function createBoardroom3DComponent(ctx) {
             const isErr = !isDone && turn.state === "error";
             const borderColor = isDone ? "rgba(16, 185, 129, 0.72)" : isErr ? "rgba(239, 68, 68, 0.72)" : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
+            const handleOpenActivity = (ev) => {
+              var _a2, _b2;
+              ev.stopPropagation();
+              const ch = turn.channelId || "";
+              if (props.onOpenAgentActivity) {
+                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch });
+                return;
+              }
+              const pk = String(e.pubkey || "").trim().toLowerCase();
+              if (/^[0-9a-f]{64}$/.test(pk) && ((_a2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a2.open) && ch) {
+                const scope = (ctx == null ? void 0 : ctx.scope) || ((_b2 = ctx == null ? void 0 : ctx.community) == null ? void 0 : _b2.scope);
+                void ctx.navigation.open({
+                  version: 1,
+                  kind: "conversation",
+                  ...scope ? { scope } : {},
+                  channelId: ch,
+                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` }
+                });
+              } else if (props.onOpenAgentProfile) {
+                props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
+              }
+            };
+            const chatIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
+            );
+            const activityIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
+              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
+              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
+              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
+            );
             const handleOpenResponse = (ev) => {
               ev.stopPropagation();
               if (isDone && e.pubkey) {
@@ -58757,7 +58874,19 @@ function createBoardroom3DComponent(ctx) {
                       flexShrink: 0
                     }
                   }),
-                  h("span", { style: { fontSize: "11px", fontWeight: 700, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, e.displayName),
+                  h(
+                    "span",
+                    {
+                      style: { fontSize: "11px", fontWeight: 700, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, cursor: props.onOpenAgentProfile ? "pointer" : "inherit" },
+                      title: props.onOpenAgentProfile ? `Abrir perfil de ${e.displayName}` : e.displayName,
+                      onClick: (ev) => {
+                        if (!props.onOpenAgentProfile) return;
+                        ev.stopPropagation();
+                        props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
+                      }
+                    },
+                    e.displayName
+                  ),
                   h("span", { className: "of-mono", style: { fontSize: "9.5px", color: accentColor, flexShrink: 0 } }, isDone ? "Respondeu" : fmtBoardroomClock(turn.startedAt))
                 ),
                 h(
@@ -58765,16 +58894,70 @@ function createBoardroom3DComponent(ctx) {
                   { style: { fontSize: "11px", color: isErr ? "#fca5a5" : "rgba(229, 231, 235, 0.88)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: turn.stepLabel },
                   isDone ? "Resposta pronta no chat do Buzz" : turn.stepLabel || "Pensando..."
                 ),
-                h(
+                isDone ? h(
                   "button",
                   {
                     type: "button",
                     className: "of-btn",
-                    "data-variant": isDone ? "primary" : "ghost",
+                    "data-variant": "primary",
                     onClick: handleOpenResponse,
                     style: { width: "100%", justifyContent: "center", padding: "3px 8px", fontSize: "10px", fontWeight: 600 }
                   },
-                  isDone ? "Abrir resposta ↗" : "Ver chat ↗"
+                  "Abrir resposta ↗"
+                ) : h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "9.5px", color: "var(--muted-foreground)" } },
+                  h("span", { className: "of-mono" }, "Buzz ao vivo"),
+                  h(
+                    "div",
+                    { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        title: `Ver chat de ${e.displayName}`,
+                        "aria-label": `Ver chat de ${e.displayName}`,
+                        "data-boardroom-open-chat": e.agentKey,
+                        onClick: handleOpenResponse,
+                        style: {
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          background: "rgba(255,255,255,0.05)",
+                          color: accentColor,
+                          cursor: "pointer",
+                          padding: "3px 5px",
+                          borderRadius: "6px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1
+                        }
+                      },
+                      chatIconSvg
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        title: `Ver atividade do runner (${e.displayName})`,
+                        "aria-label": `Ver atividade de ${e.displayName}`,
+                        "data-boardroom-open-activity": e.agentKey,
+                        onClick: handleOpenActivity,
+                        style: {
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          background: "rgba(255,255,255,0.05)",
+                          color: "var(--foreground)",
+                          cursor: "pointer",
+                          padding: "3px 5px",
+                          borderRadius: "6px",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          lineHeight: 1
+                        }
+                      },
+                      activityIconSvg
+                    )
+                  )
                 )
               ),
               h("div", {
@@ -71049,6 +71232,44 @@ function createFactoryAppComponent(ctx, opts = {}) {
       },
       [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify2]
     );
+    const handleOpenNativeAgentActivity = React.useCallback(
+      async (target) => {
+        var _a2, _b2, _c2, _d2;
+        const resolved = typeof target === "string" ? liveCrew.find((a) => a.key === target) || tenantAgents.find((a) => a.agentKey === target) : target;
+        const resolvedKey = resolved && "key" in resolved ? resolved.key : resolved && "agentKey" in resolved ? resolved.agentKey : void 0;
+        const crewByKey = resolvedKey ? liveCrew.find((a) => a.key === resolvedKey) : void 0;
+        const rawPubkey = (resolved && "pubkey" in resolved ? resolved.pubkey : "") || (crewByKey == null ? void 0 : crewByKey.pubkey) || (resolved && "name" in resolved && resolved.name ? ((_a2 = liveCrew.find((a) => a.name.toLowerCase() === String(resolved.name).toLowerCase())) == null ? void 0 : _a2.pubkey) || ((_b2 = tenantAgents.find((a) => a.name.toLowerCase() === String(resolved.name).toLowerCase())) == null ? void 0 : _b2.pubkey) || "" : "") || "";
+        const pubkey = String(rawPubkey).trim().toLowerCase();
+        const crewByPk = pubkey ? liveCrew.find((a) => {
+          var _a3;
+          return ((_a3 = a.pubkey) == null ? void 0 : _a3.toLowerCase()) === pubkey;
+        }) : void 0;
+        const agentName = (resolved && "name" in resolved ? resolved.name : "") || (crewByPk == null ? void 0 : crewByPk.name) || (crewByKey == null ? void 0 : crewByKey.name) || "Agente";
+        const targetChannel = (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") || resolveActiveChannelId(tenant) || ((_c2 = buzzCatalog.allChannels[0]) == null ? void 0 : _c2.id) || "";
+        if (/^[0-9a-f]{64}$/.test(pubkey) && ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open)) {
+          const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+          const scope = resolveBuzzScope();
+          if (targetChannel && scope) {
+            try {
+              const res = await ctx.navigation.open({
+                version: 1,
+                kind: "conversation",
+                scope,
+                channelId: targetChannel,
+                detail: { target: activityTarget }
+              });
+              if (!res || res.status === "opened") {
+                notify2(`Atividade de ${agentName} aberta na lateral do Buzz.`);
+                return;
+              }
+            } catch {
+            }
+          }
+          await handleOpenNativeAgentProfile(target);
+        }
+      },
+      [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify2, handleOpenNativeAgentProfile]
+    );
     const wakeAgentInBuzz = React.useCallback(
       async (opts2) => {
         const fallbackCanal = resolveActiveChannelId(tenant);
@@ -72006,6 +72227,7 @@ Nota: ${evidence.note}`
                 onInterruptTurn: handleInterruptTurn,
                 onOpenAgentDm: handleOpenAgentDmInBuzz,
                 onOpenAgentProfile: handleOpenNativeAgentProfile,
+                onOpenAgentActivity: handleOpenNativeAgentActivity,
                 onNavigateTab: (t) => setTab(t),
                 loading,
                 confirmKill,
@@ -72048,6 +72270,7 @@ Nota: ${evidence.note}`
                 onSelectItem: setSelectedItem,
                 onOpenAgentDm: handleOpenAgentDmInBuzz,
                 onOpenAgentProfileNative: handleOpenNativeAgentProfile,
+                onOpenAgentActivity: handleOpenNativeAgentActivity,
                 onOpenTurnInSideChat: handleOpenTurnInSideChat,
                 onRunScout: handleRunScoutNow,
                 runningScout,
@@ -72215,6 +72438,7 @@ Nota: ${evidence.note}`
                 mcpCategory,
                 setMcpCategory,
                 onOpenAgentProfile: handleOpenNativeAgentProfile,
+                onOpenAgentActivity: handleOpenNativeAgentActivity,
                 onMigrateSingleAgentModel: async (agentKey, target) => {
                   await handleSaveAgentProfile(agentKey, { provider: target.provider, model: target.model });
                 },

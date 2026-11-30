@@ -36,6 +36,7 @@ export interface Boardroom3DProps {
   telemetry?: BuzzLiveTelemetrySnapshot;
   onOpenAgentDm?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
   onOpenTurnInSideChat?: (turn: LiveAgentTurn) => void;
 }
 
@@ -1695,6 +1696,42 @@ export function createBoardroom3DComponent(ctx: Context) {
               ? "rgba(239, 68, 68, 0.72)"
               : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
+            const handleOpenActivity = (ev: any) => {
+              ev.stopPropagation();
+              const ch = turn.channelId || "";
+              if (props.onOpenAgentActivity) {
+                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch });
+                return;
+              }
+              const pk = String(e.pubkey || "").trim().toLowerCase();
+              if (/^[0-9a-f]{64}$/.test(pk) && (ctx as any)?.navigation?.open && ch) {
+                const scope = (ctx as any)?.scope || (ctx as any)?.community?.scope;
+                void (ctx as any).navigation.open({
+                  version: 1,
+                  kind: "conversation",
+                  ...(scope ? { scope } : {}),
+                  channelId: ch,
+                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` },
+                });
+              } else if (props.onOpenAgentProfile) {
+                props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
+              }
+            };
+            const chatIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
+            );
+            const activityIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
+              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
+              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
+              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
+            );
             const handleOpenResponse = (ev: any) => {
               ev.stopPropagation();
               if (isDone && e.pubkey) {
@@ -1759,7 +1796,19 @@ export function createBoardroom3DComponent(ctx: Context) {
                       flexShrink: 0,
                     },
                   }),
-                  h("span", { style: { fontSize: "11px", fontWeight: 700, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, e.displayName),
+                  h(
+                    "span",
+                    {
+                      style: { fontSize: "11px", fontWeight: 700, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, cursor: props.onOpenAgentProfile ? "pointer" : "inherit" },
+                      title: props.onOpenAgentProfile ? `Abrir perfil de ${e.displayName}` : e.displayName,
+                      onClick: (ev: any) => {
+                        if (!props.onOpenAgentProfile) return;
+                        ev.stopPropagation();
+                        props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
+                      },
+                    },
+                    e.displayName
+                  ),
                   h("span", { className: "of-mono", style: { fontSize: "9.5px", color: accentColor, flexShrink: 0 } }, isDone ? "Respondeu" : fmtBoardroomClock(turn.startedAt))
                 ),
                 h(
@@ -1767,17 +1816,73 @@ export function createBoardroom3DComponent(ctx: Context) {
                   { style: { fontSize: "11px", color: isErr ? "#fca5a5" : "rgba(229, 231, 235, 0.88)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: turn.stepLabel },
                   isDone ? "Resposta pronta no chat do Buzz" : turn.stepLabel || "Pensando..."
                 ),
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "of-btn",
-                    "data-variant": isDone ? "primary" : "ghost",
-                    onClick: handleOpenResponse,
-                    style: { width: "100%", justifyContent: "center", padding: "3px 8px", fontSize: "10px", fontWeight: 600 },
-                  },
-                  isDone ? "Abrir resposta ↗" : "Ver chat ↗"
-                )
+                isDone
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "primary",
+                        onClick: handleOpenResponse,
+                        style: { width: "100%", justifyContent: "center", padding: "3px 8px", fontSize: "10px", fontWeight: 600 },
+                      },
+                      "Abrir resposta ↗"
+                    )
+                  : h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "9.5px", color: "var(--muted-foreground)" } },
+                      h("span", { className: "of-mono" }, "Buzz ao vivo"),
+                      h(
+                        "div",
+                        { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver chat de ${e.displayName}`,
+                            "aria-label": `Ver chat de ${e.displayName}`,
+                            "data-boardroom-open-chat": e.agentKey,
+                            onClick: handleOpenResponse,
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: accentColor,
+                              cursor: "pointer",
+                              padding: "3px 5px",
+                              borderRadius: "6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1,
+                            },
+                          },
+                          chatIconSvg
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver atividade do runner (${e.displayName})`,
+                            "aria-label": `Ver atividade de ${e.displayName}`,
+                            "data-boardroom-open-activity": e.agentKey,
+                            onClick: handleOpenActivity,
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: "var(--foreground)",
+                              cursor: "pointer",
+                              padding: "3px 5px",
+                              borderRadius: "6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1,
+                            },
+                          },
+                          activityIconSvg
+                        )
+                      )
+                    )
               ),
               h("div", {
                 style: {

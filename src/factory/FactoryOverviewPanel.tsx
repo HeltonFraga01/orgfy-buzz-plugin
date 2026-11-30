@@ -22,6 +22,7 @@ export interface FactoryOverviewProps {
   onInterruptTurn?: (turn: LiveAgentTurn) => void;
   onOpenAgentDm?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
   onNavigateTab?: (tab: "costs" | "automations" | "agents" | "board" | "floor" | "vision" | "settings") => void;
   loading: boolean;
   confirmKill: boolean;

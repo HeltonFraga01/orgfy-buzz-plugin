@@ -419,6 +419,7 @@ export interface Floor3DProps {
   onSelectItem: (item: OrgfyWorkItem) => void;
   onOpenAgentDm?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
   onOpenTurnInSideChat?: (turn: LiveAgentTurn) => void;
 }
 
@@ -470,7 +471,7 @@ export function createFloor3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
 
-  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenTurnInSideChat }: Floor3DProps) {
+  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenAgentActivity, onOpenTurnInSideChat }: Floor3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
     const stageRef = React.useRef<FloorStage | null>(null);
     const seatingRef = React.useRef<Seating>(NO_SEATING);
@@ -1085,6 +1086,42 @@ export function createFloor3DComponent(ctx: Context) {
               ? "rgba(239, 68, 68, 0.72)"
               : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
+            const handleOpenActivity = (e: any, channelOverride?: string) => {
+              e.stopPropagation();
+              const ch = channelOverride || b.turn?.channelId || "";
+              if (onOpenAgentActivity) {
+                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch });
+                return;
+              }
+              const pk = String(b.agentPubkey || "").trim().toLowerCase();
+              if (/^[0-9a-f]{64}$/.test(pk) && (ctx as any)?.navigation?.open && ch) {
+                const scope = (ctx as any)?.scope || (ctx as any)?.community?.scope;
+                void (ctx as any).navigation.open({
+                  version: 1,
+                  kind: "conversation",
+                  ...(scope ? { scope } : {}),
+                  channelId: ch,
+                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` },
+                });
+              } else if (onOpenAgentProfile) {
+                onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
+              }
+            };
+            const chatIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
+            );
+            const activityIconSvg = h(
+              "svg",
+              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
+              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
+              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
+              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
+              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
+            );
             const handleOpenResponse = (e: any) => {
               e.stopPropagation();
               if (isDone) {
@@ -1197,6 +1234,13 @@ export function createFloor3DComponent(ctx: Context) {
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
                         flex: 1,
+                        cursor: onOpenAgentProfile ? "pointer" : "inherit",
+                      },
+                      title: onOpenAgentProfile ? `Abrir perfil de ${b.agentName}` : b.agentName,
+                      onClick: (ev: any) => {
+                        if (!onOpenAgentProfile) return;
+                        ev.stopPropagation();
+                        onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
                       },
                     },
                     b.agentName
@@ -1353,21 +1397,54 @@ export function createFloor3DComponent(ctx: Context) {
                       },
                       h("span", { className: "of-mono" }, "Buzz ao vivo"),
                       h(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: handleOpenResponse,
-                          style: {
-                            border: "none",
-                            background: "transparent",
-                            color: accentColor,
-                            cursor: "pointer",
-                            padding: 0,
-                            fontSize: "10px",
-                            fontWeight: 600,
+                        "div",
+                        { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver chat de ${b.agentName}`,
+                            "aria-label": `Ver chat de ${b.agentName}`,
+                            "data-floor3d-open-chat": b.agentKey,
+                            onClick: handleOpenResponse,
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: accentColor,
+                              cursor: "pointer",
+                              padding: "3px 5px",
+                              borderRadius: "6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1,
+                            },
                           },
-                        },
-                        "Ver chat ↗"
+                          chatIconSvg
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver atividade do runner (${b.agentName})`,
+                            "aria-label": `Ver atividade de ${b.agentName}`,
+                            "data-floor3d-open-activity": b.agentKey,
+                            onClick: (ev: any) => handleOpenActivity(ev, b.turn?.channelId),
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: "var(--foreground)",
+                              cursor: "pointer",
+                              padding: "3px 5px",
+                              borderRadius: "6px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1,
+                            },
+                          },
+                          activityIconSvg
+                        )
                       )
                     )
               ),

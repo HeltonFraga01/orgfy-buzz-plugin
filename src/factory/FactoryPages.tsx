@@ -24,6 +24,7 @@ import { renderFactoryUsageAndCostPage, type UsageDimension, type UsageMetric } 
 import { renderFactoryInboxPage } from "./FactoryInboxPage";
 
 export interface FactorySecondaryPagesProps {
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
   h: any;
   tab: "holding" | "inbox" | "costs" | "automations" | "agents" | "vision" | "settings";
   tenant: string;

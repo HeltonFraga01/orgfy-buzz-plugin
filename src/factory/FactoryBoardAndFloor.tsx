@@ -20,6 +20,7 @@ export interface LiveCrewAgent {
 }
 
 export interface BoardAndFloorProps {
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
   h: any;
   tenant: string;
   status: FactoryStatusPayload;

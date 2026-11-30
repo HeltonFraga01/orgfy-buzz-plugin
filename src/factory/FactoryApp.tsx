@@ -1602,6 +1602,63 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify]
     );
 
+    const handleOpenNativeAgentActivity = React.useCallback(
+      async (
+        target: string | { key?: string; pubkey?: string; name?: string; channelId?: string }
+      ) => {
+        const resolved =
+          typeof target === "string"
+            ? liveCrew.find((a) => a.key === target) ||
+              tenantAgents.find((a) => a.agentKey === target)
+            : target;
+        const resolvedKey =
+          resolved && "key" in resolved
+            ? resolved.key
+            : resolved && "agentKey" in resolved
+            ? (resolved as any).agentKey
+            : undefined;
+        const crewByKey = resolvedKey ? liveCrew.find((a) => a.key === resolvedKey) : undefined;
+        const rawPubkey =
+          (resolved && "pubkey" in resolved ? resolved.pubkey : "") ||
+          crewByKey?.pubkey ||
+          (resolved && "name" in resolved && resolved.name
+            ? liveCrew.find((a) => a.name.toLowerCase() === String(resolved.name).toLowerCase())?.pubkey ||
+              tenantAgents.find((a) => a.name.toLowerCase() === String(resolved.name).toLowerCase())?.pubkey ||
+              ""
+            : "") ||
+          "";
+        const pubkey = String(rawPubkey).trim().toLowerCase();
+        const crewByPk = pubkey ? liveCrew.find((a) => a.pubkey?.toLowerCase() === pubkey) : undefined;
+        const agentName = (resolved && "name" in resolved ? resolved.name : "") || crewByPk?.name || crewByKey?.name || "Agente";
+        const targetChannel =
+          (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") ||
+          resolveActiveChannelId(tenant) ||
+          buzzCatalog.allChannels[0]?.id ||
+          "";
+        if (/^[0-9a-f]{64}$/.test(pubkey) && (ctx as any)?.navigation?.open) {
+          const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+          const scope = resolveBuzzScope();
+          if (targetChannel && scope) {
+            try {
+              const res = await (ctx as any).navigation.open({
+                version: 1,
+                kind: "conversation",
+                scope,
+                channelId: targetChannel,
+                detail: { target: activityTarget },
+              });
+              if (!res || res.status === "opened") {
+                notify(`Atividade de ${agentName} aberta na lateral do Buzz.`);
+                return;
+              }
+            } catch {}
+          }
+          await handleOpenNativeAgentProfile(target);
+        }
+      },
+      [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify, handleOpenNativeAgentProfile]
+    );
+
     // Helper oficial de entrega no Buzz: posta mensagem real Kind 9 com NIP-27 (nostr:npub1... + tag p)
     // e garantia de disparo via ctx.agents.wake quando ensureWake=true ou quando o agente não é membro ainda.
     const wakeAgentInBuzz = React.useCallback(
@@ -2694,6 +2751,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     onInterruptTurn: handleInterruptTurn,
                     onOpenAgentDm: handleOpenAgentDmInBuzz,
                     onOpenAgentProfile: handleOpenNativeAgentProfile,
+                    onOpenAgentActivity: handleOpenNativeAgentActivity,
                     onNavigateTab: (t) => setTab(t),
                     loading,
                     confirmKill,
@@ -2740,6 +2798,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     onSelectItem: setSelectedItem,
                     onOpenAgentDm: handleOpenAgentDmInBuzz,
                     onOpenAgentProfileNative: handleOpenNativeAgentProfile,
+                    onOpenAgentActivity: handleOpenNativeAgentActivity,
                     onOpenTurnInSideChat: handleOpenTurnInSideChat,
                     onRunScout: handleRunScoutNow,
                     runningScout,
@@ -2910,6 +2969,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     mcpCategory,
                     setMcpCategory,
                     onOpenAgentProfile: handleOpenNativeAgentProfile,
+                    onOpenAgentActivity: handleOpenNativeAgentActivity,
                     onMigrateSingleAgentModel: async (agentKey: string, target: { provider: string; model: string }) => {
                       await handleSaveAgentProfile(agentKey, { provider: target.provider, model: target.model });
                     },
