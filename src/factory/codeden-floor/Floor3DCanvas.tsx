@@ -419,7 +419,7 @@ export interface Floor3DProps {
   onSelectItem: (item: OrgfyWorkItem) => void;
   onOpenAgentDm?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
-  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => void;
   onOpenTurnInSideChat?: (turn: LiveAgentTurn) => void;
 }
 
@@ -1090,7 +1090,7 @@ export function createFloor3DComponent(ctx: Context) {
               e.stopPropagation();
               const ch = channelOverride || b.turn?.channelId || "";
               if (onOpenAgentActivity) {
-                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch });
+                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch, rootId: b.turn?.threadRootId || b.turn?.messageId || undefined });
                 return;
               }
               const pk = String(b.agentPubkey || "").trim().toLowerCase();

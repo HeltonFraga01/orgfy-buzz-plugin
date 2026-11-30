@@ -20,7 +20,7 @@ export interface LiveCrewAgent {
 }
 
 export interface BoardAndFloorProps {
-  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => void;
   h: any;
   tenant: string;
   status: FactoryStatusPayload;
@@ -231,41 +231,33 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
               )
             )
           ),
-        !props.isBoardTenant &&
-          h(
-            "div",
-            { className: "of-segmented", role: "radiogroup", "aria-label": "Modo de visualização" },
-            h(
-              "button",
-              {
-                type: "button",
-                className: "of-seg-btn",
-                "data-active": viewMode === "board" ? "true" : "false",
-                onClick: () => onChangeViewMode("board"),
-              },
-              "Board"
-            ),
-            h(
-              "button",
-              {
-                type: "button",
-                className: "of-seg-btn",
-                "data-active": viewMode === "floor" ? "true" : "false",
-                onClick: () => onChangeViewMode("floor"),
-              },
-              "Andar"
-            )
-          ),
+
         props.onToggleKillSwitch &&
           h(
             "button",
             {
               type: "button",
-              className: "of-btn",
-              "data-variant": status.killSwitch ? "primary" : "danger",
+              className: "of-icon-circle-btn",
+              "data-kill-switch-btn": "true",
+              title: status.killSwitch ? "Retomar operação da fábrica" : "Kill switch (pausar fábrica)",
+              "aria-label": status.killSwitch ? "Retomar operação da fábrica" : "Kill switch",
               onClick: () => props.onToggleKillSwitch!(!status.killSwitch),
+              style: status.killSwitch
+                ? { borderColor: "rgba(34, 197, 94, 0.55)", color: "#4ade80", background: "rgba(34, 197, 94, 0.14)" }
+                : { borderColor: "rgba(239, 68, 68, 0.5)", color: "#f87171", background: "rgba(239, 68, 68, 0.12)" },
             },
-            status.killSwitch ? "Retomar" : "Kill switch"
+            status.killSwitch
+              ? h(
+                  "svg",
+                  { width: 13, height: 13, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" },
+                  h("polygon", { points: "6,4 20,12 6,20" })
+                )
+              : h(
+                  "svg",
+                  { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+                  h("path", { d: "M18.36 6.64a9 9 0 1 1-12.73 0" }),
+                  h("line", { x1: "12", y1: "2", x2: "12", y2: "12" })
+                )
           ),
         props.onRunScout &&
           h(
@@ -463,6 +455,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
         )
       : storeyFocus === "tower" && props.HoldingTower3D
         ? h(props.HoldingTower3D, {
+          boardroomSeats: props.boardroomSeats,
             holding: props.holding,
             status,
             liveCrew,

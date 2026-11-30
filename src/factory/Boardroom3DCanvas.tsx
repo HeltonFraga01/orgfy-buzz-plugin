@@ -36,7 +36,7 @@ export interface Boardroom3DProps {
   telemetry?: BuzzLiveTelemetrySnapshot;
   onOpenAgentDm?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
-  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string }) => void;
+  onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => void;
   onOpenTurnInSideChat?: (turn: LiveAgentTurn) => void;
 }
 
@@ -1379,6 +1379,7 @@ export function createBoardroom3DComponent(ctx: Context) {
       const headVec = new THREE.Vector3();
       const animate = () => {
         rafId = requestAnimationFrame(animate);
+      if (typeof document !== "undefined" && document.hidden) return;
         const t = clock.getElapsedTime();
         const cw = container.clientWidth || width;
         const ch = container.clientHeight || height;
@@ -1700,7 +1701,7 @@ export function createBoardroom3DComponent(ctx: Context) {
               ev.stopPropagation();
               const ch = turn.channelId || "";
               if (props.onOpenAgentActivity) {
-                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch });
+                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch, rootId: turn.threadRootId || turn.messageId || undefined });
                 return;
               }
               const pk = String(e.pubkey || "").trim().toLowerCase();

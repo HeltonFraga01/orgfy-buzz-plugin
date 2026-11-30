@@ -1604,7 +1604,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
 
     const handleOpenNativeAgentActivity = React.useCallback(
       async (
-        target: string | { key?: string; pubkey?: string; name?: string; channelId?: string }
+        target: string | { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }
       ) => {
         const resolved =
           typeof target === "string"
@@ -1637,6 +1637,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           "";
         if (/^[0-9a-f]{64}$/.test(pubkey) && (ctx as any)?.navigation?.open) {
           const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+          const rootId = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId) : "";
           const scope = resolveBuzzScope();
           if (targetChannel && scope) {
             try {
@@ -1645,7 +1646,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                 kind: "conversation",
                 scope,
                 channelId: targetChannel,
-                detail: { target: activityTarget },
+                detail: { target: activityTarget, ...(rootId ? { rootId } : {}) },
               });
               if (!res || res.status === "opened") {
                 notify(`Atividade de ${agentName} aberta na lateral do Buzz.`);
