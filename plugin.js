@@ -56313,12 +56313,13 @@ function createFloor3DComponent(ctx) {
             const isErr = b.kind === "error";
             const borderColor = isDone ? "rgba(16, 185, 129, 0.72)" : isErr ? "rgba(239, 68, 68, 0.72)" : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
-            const handleOpenActivity = (e, channelOverride) => {
+            const handleOpenActivity = (e, channelOverride, rootIdOverride) => {
               var _a2, _b2, _c2, _d2, _e;
               e.stopPropagation();
               const ch = channelOverride || ((_a2 = b.turn) == null ? void 0 : _a2.channelId) || "";
+              const rid = rootIdOverride || ((_b2 = b.turn) == null ? void 0 : _b2.threadRootId) || ((_c2 = b.turn) == null ? void 0 : _c2.messageId) || void 0;
               if (onOpenAgentActivity) {
-                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch, rootId: ((_b2 = b.turn) == null ? void 0 : _b2.threadRootId) || ((_c2 = b.turn) == null ? void 0 : _c2.messageId) || void 0 });
+                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch, rootId: rid });
                 return;
               }
               const pk = String(b.agentPubkey || "").trim().toLowerCase();
@@ -56544,26 +56545,56 @@ function createFloor3DComponent(ctx) {
                       ),
                       h("span", { className: "of-mono of-muted", style: { fontSize: "9px", flexShrink: 0 } }, formatBubbleClock(t.startedAt)),
                       h(
-                        "button",
-                        {
-                          type: "button",
-                          onClick: (ev) => {
-                            ev.stopPropagation();
-                            if (t.channelId && onOpenTurnInSideChat) onOpenTurnInSideChat(t);
-                            else if (onOpenAgentDm) onOpenAgentDm({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
+                        "div",
+                        { style: { display: "inline-flex", alignItems: "center", gap: "3px", flexShrink: 0 } },
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver chat desta sessão (${b.agentName})`,
+                            "aria-label": `Ver chat desta sessão (${b.agentName})`,
+                            onClick: (ev) => {
+                              ev.stopPropagation();
+                              if (t.channelId && onOpenTurnInSideChat) onOpenTurnInSideChat(t);
+                              else if (onOpenAgentDm) onOpenAgentDm({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
+                            },
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: accentColor,
+                              cursor: "pointer",
+                              padding: "2px 4px",
+                              borderRadius: "5px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1
+                            }
                           },
-                          style: {
-                            border: "none",
-                            background: "transparent",
-                            color: accentColor,
-                            cursor: "pointer",
-                            padding: 0,
-                            fontSize: "9.5px",
-                            fontWeight: 600,
-                            flexShrink: 0
-                          }
-                        },
-                        "Ver ↗"
+                          chatIconSvg
+                        ),
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            title: `Ver atividade desta sessão (${b.agentName})`,
+                            "aria-label": `Ver atividade desta sessão (${b.agentName})`,
+                            onClick: (ev) => handleOpenActivity(ev, t.channelId, t.threadRootId || t.messageId || void 0),
+                            style: {
+                              border: "1px solid rgba(255,255,255,0.12)",
+                              background: "rgba(255,255,255,0.05)",
+                              color: "var(--foreground)",
+                              cursor: "pointer",
+                              padding: "2px 4px",
+                              borderRadius: "5px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              lineHeight: 1
+                            }
+                          },
+                          activityIconSvg
+                        )
                       )
                     )
                   ),
