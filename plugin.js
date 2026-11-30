@@ -64155,19 +64155,21 @@ function renderAutomationEditor(props) {
 }
 const SERIES_COLORS = [
   "#3b82f6",
-  // blue (chart-1)
-  "#ea580c",
-  // orange (chart-2)
+  // blue
   "#10b981",
-  // emerald (chart-3)
+  // emerald
+  "#ea580c",
+  // orange
   "#eab308",
-  // amber (chart-4)
+  // amber
   "#a855f7",
-  // purple (chart-5)
+  // purple
   "#06b6d4",
   // cyan
-  "#ec4899"
+  "#ec4899",
   // pink
+  "#84cc16"
+  // lime
 ];
 function svgIcon$1(h, paths, size = 14, color) {
   return h(
@@ -64194,7 +64196,7 @@ function fmtMoney(v2) {
 }
 function fmtTokens$1(n) {
   if (typeof n !== "number" || !Number.isFinite(n)) return "0";
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
   return String(Math.round(n));
@@ -64202,14 +64204,33 @@ function fmtTokens$1(n) {
 function fmtShortDate(d) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "");
 }
+function fmtIsoDayShort(isoDay) {
+  const dt = /* @__PURE__ */ new Date(`${isoDay}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return { short: isoDay, full: isoDay };
+  return {
+    short: dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" }).replace(".", ""),
+    full: dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" })
+  };
+}
 function inferProviderLabel(model) {
-  const m = model.toLowerCase();
-  if (m.includes("claude")) return "Anthropic";
-  if (m.includes("gemini")) return "Google";
+  const m = String(model || "").toLowerCase();
+  if (!m || m === "desconhecido") return "Outros";
+  if (m.startsWith("tier/") || m.startsWith("group/")) return "NexusMind Router";
   if (m.includes("mistral")) return "Mistral";
-  if (m.includes("gpt") || m.includes("o1") || m.includes("o3")) return "OpenAI";
+  if (m.includes("nvidia") || m.includes("nemotron")) return "Nvidia";
+  if (m.includes("claude")) return "Anthropic";
+  if (m.includes("gemini") || m.includes("antigravity") || m.includes("-hydrogen")) return "Google";
+  if (m.includes("gpt") || m.includes("codex") || m.startsWith("o1") || m.startsWith("o3") || m.startsWith("o4")) return "OpenAI";
+  if (m.includes("kimi") || m.includes("moonshot")) return "Moonshot";
   if (m.includes("deepseek")) return "DeepSeek";
+  if (m.includes("minimax")) return "MiniMax";
+  if (m.includes("grok")) return "xAI";
   return "NexusMind";
+}
+function shortModelName(model) {
+  if (!model) return "—";
+  const parts = String(model).split("/");
+  return parts[parts.length - 1] || String(model);
 }
 function downloadCsv(filename, csvContent) {
   try {
@@ -64226,7 +64247,7 @@ function downloadCsv(filename, csvContent) {
   }
 }
 function renderFactoryUsageAndCostPage(props) {
-  var _a, _b, _c, _d, _e;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
   const {
     h,
     tenant,
@@ -64251,65 +64272,141 @@ function renderFactoryUsageAndCostPage(props) {
   const startDate = new Date(endDate.getTime() - (daysCount - 1) * 864e5);
   const empresaNome = ((_a = status.tenantManifest) == null ? void 0 : _a.nome) || tenant;
   const economia = ((_b = status.kpis) == null ? void 0 : _b.economia) || null;
-  const porModeloRaw = Array.isArray(economia == null ? void 0 : economia.por_modelo) ? economia.por_modelo : [];
+  const winData = ((_c = economia == null ? void 0 : economia.por_janela) == null ? void 0 : _c[costRange]) || null;
+  const porModeloRaw = Array.isArray(winData == null ? void 0 : winData.por_modelo) ? winData.por_modelo : Array.isArray(economia == null ? void 0 : economia.por_modelo) ? economia.por_modelo : [];
+  const porTierRaw = Array.isArray(winData == null ? void 0 : winData.por_tier) ? winData.por_tier : Array.isArray(economia == null ? void 0 : economia.por_tier) ? economia.por_tier : [];
+  const porDiaRaw = Array.isArray(winData == null ? void 0 : winData.por_dia) ? winData.por_dia : Array.isArray(economia == null ? void 0 : economia.por_dia_7d) ? economia.por_dia_7d : [];
+  const porAgenteRaw = Array.isArray(economia == null ? void 0 : economia.por_agente) ? economia.por_agente : [];
   const filteredModels = usageFilterModel ? porModeloRaw.filter((r) => String(r.modelo || "").toLowerCase() === usageFilterModel.toLowerCase()) : porModeloRaw;
-  const totalCostUsd = filteredModels.reduce((acc, r) => acc + Number(r.custo_usd || 0), 0);
-  const totalCalls = filteredModels.reduce((acc, r) => acc + Number(r.requisicoes ?? r.chamadas ?? 0), 0);
-  const kpiTokens7d = Number((economia == null ? void 0 : economia.tokens_7d) || 0);
+  const sumFilteredCost = filteredModels.reduce((acc, r) => acc + Number(r.custo_usd || 0), 0);
+  const sumFilteredCalls = filteredModels.reduce((acc, r) => acc + Number(r.requisicoes ?? r.chamadas ?? 0), 0);
+  const sumFilteredTokens = filteredModels.reduce((acc, r) => acc + Number(r.tokens_totais ?? r.tokens_total ?? r.tokens ?? 0), 0);
+  const totalCostUsd = usageFilterModel ? sumFilteredCost : typeof (winData == null ? void 0 : winData.custo_usd) === "number" ? Number(winData.custo_usd) : sumFilteredCost;
+  const totalCalls = usageFilterModel ? sumFilteredCalls : typeof (winData == null ? void 0 : winData.chamadas) === "number" ? Number(winData.chamadas) : sumFilteredCalls;
+  const fallbackWindowTokens = costRange === "90d" ? Number((economia == null ? void 0 : economia.tokens_90d) ?? (economia == null ? void 0 : economia.tokens_30d) ?? 0) : costRange === "30d" ? Number((economia == null ? void 0 : economia.tokens_30d) ?? 0) : Number((economia == null ? void 0 : economia.tokens_7d) ?? 0);
   const nativeTokensPeriod = (nativeUsage == null ? void 0 : nativeUsage.available) ? Number(nativeUsage.tokensPeriod || 0) : 0;
-  const headlineTokens = Math.max(kpiTokens7d, nativeTokensPeriod);
-  const cacheHitPct = typeof (economia == null ? void 0 : economia.cache_hit_ratio_pct) === "number" ? economia.cache_hit_ratio_pct : (nativeUsage == null ? void 0 : nativeUsage.cacheHitPct) ?? null;
-  const sessionsCount = (nativeUsage == null ? void 0 : nativeUsage.available) && nativeUsage.sessionsCount > 0 ? nativeUsage.sessionsCount : Math.max(1, (((_c = status.tenantManifest) == null ? void 0 : _c.agentes) || []).length);
-  const mergedPrs = status.stats.merged7d || status.recent.length;
-  const avgPerDay = totalCostUsd / Math.max(1, daysCount);
+  const headlineTokens = usageFilterModel ? sumFilteredTokens : Number((winData == null ? void 0 : winData.tokens_totais) ?? (fallbackWindowTokens > 0 ? fallbackWindowTokens : nativeTokensPeriod));
+  const tokensToday = Math.max(
+    Number((nativeUsage == null ? void 0 : nativeUsage.tokensToday) || 0),
+    Number((economia == null ? void 0 : economia.tokens_hoje) ?? status.spendToday.tokens ?? 0)
+  );
+  const costTodayUsd = Number((economia == null ? void 0 : economia.custo_hoje_usd) ?? status.spendToday.usd ?? 0);
+  const cacheHitPct = typeof (winData == null ? void 0 : winData.cache_hit_pct) === "number" ? winData.cache_hit_pct : typeof (economia == null ? void 0 : economia.cache_hit_ratio_pct) === "number" ? economia.cache_hit_ratio_pct : (nativeUsage == null ? void 0 : nativeUsage.cacheHitPct) ?? null;
+  const sessionsCount = usageFilterModel ? filteredModels.reduce((acc, r) => acc + Number(r.sessoes || 0), 0) : Number(
+    (winData == null ? void 0 : winData.sessoes) ?? (economia == null ? void 0 : economia.sessoes_7d) ?? ((nativeUsage == null ? void 0 : nativeUsage.available) && nativeUsage.sessionsCount > 0 ? nativeUsage.sessionsCount : 0)
+  );
+  const fluxoTenant = (_f = (_e = (_d = status.kpis) == null ? void 0 : _d.fluxo) == null ? void 0 : _e.vazao_por_tenant) == null ? void 0 : _f[tenant];
+  const mergedPrs = costRange === "7d" ? Number((fluxoTenant == null ? void 0 : fluxoTenant["7d"]) ?? status.stats.merged7d ?? status.recent.length) : Number((fluxoTenant == null ? void 0 : fluxoTenant["30d"]) ?? ((_h = (_g = status.kpis) == null ? void 0 : _g.fluxo) == null ? void 0 : _h.vazao_30d) ?? status.stats.merged7d ?? status.recent.length);
+  const activeDaysInWindow = Math.max(1, porDiaRaw.length > 0 ? porDiaRaw.length : daysCount);
+  const avgPerDay = totalCostUsd / activeDaysInWindow;
   const perSession = sessionsCount > 0 ? totalCostUsd / sessionsCount : 0;
   const perMergedPr = mergedPrs > 0 ? totalCostUsd / mergedPrs : 0;
-  const unpricedCount = filteredModels.filter((r) => Number(r.custo_usd || 0) === 0).reduce((acc, r) => acc + Number(r.requisicoes ?? r.chamadas ?? 0), 0);
+  const unpricedCount = filteredModels.filter((r) => Boolean(r.sem_preco) || Number(r.custo_usd || 0) === 0).reduce((acc, r) => acc + Number(r.requisicoes ?? r.chamadas ?? 0), 0);
+  const classifyAgentSource = (agentName) => {
+    const n = agentName.toLowerCase();
+    if (n.includes("cron") || n.includes("coordenador") || n.includes("sentinela")) return "automation";
+    if (n.includes("iris") || n.includes("bento") || n.includes("conselho")) return "user";
+    return "factory";
+  };
+  const agentSourceTotals = { factory: 0, user: 0, automation: 0, factorySess: 0, userSess: 0, autoSess: 0, factoryCalls: 0, userCalls: 0, autoCalls: 0 };
+  for (const ag of porAgenteRaw) {
+    const src = classifyAgentSource(String(ag.agente || ""));
+    const tok = Number(ag.tokens_estimados || 0);
+    const sess = Number(ag.sessoes_24h || 0);
+    const msgs = Number(ag.mensagens || 0);
+    if (src === "factory") {
+      agentSourceTotals.factory += tok;
+      agentSourceTotals.factorySess += sess;
+      agentSourceTotals.factoryCalls += msgs;
+    } else if (src === "user") {
+      agentSourceTotals.user += tok;
+      agentSourceTotals.userSess += sess;
+      agentSourceTotals.userCalls += msgs;
+    } else {
+      agentSourceTotals.automation += tok;
+      agentSourceTotals.autoSess += sess;
+      agentSourceTotals.autoCalls += msgs;
+    }
+  }
+  const sumAgentTok = agentSourceTotals.factory + agentSourceTotals.user + agentSourceTotals.automation;
+  const hasRealAgentSplit = sumAgentTok > 0;
+  const factoryShare = hasRealAgentSplit ? agentSourceTotals.factory / sumAgentTok : 0.7;
+  const userShare = hasRealAgentSplit ? agentSourceTotals.user / sumAgentTok : 0.25;
+  const autoShare = hasRealAgentSplit ? agentSourceTotals.automation / sumAgentTok : 0.05;
   const buildBreakdown = () => {
-    var _a2, _b2;
+    var _a2, _b2, _c2, _d2, _e2;
     const map = /* @__PURE__ */ new Map();
-    const add2 = (key, label, cost, tok, turns, sess) => {
-      const prev = map.get(key) || { label, costUsd: 0, tokens: 0, turns: 0, sessions: 0 };
+    const add2 = (key, label, cost, tok, turns, sess, sublabel, unpriced) => {
+      const prev = map.get(key) || { label, sublabel, costUsd: 0, tokens: 0, turns: 0, sessions: 0, unpriced };
       prev.costUsd += cost;
       prev.tokens += tok;
       prev.turns += turns;
       prev.sessions += sess;
+      if (unpriced === false) prev.unpriced = false;
       map.set(key, prev);
     };
-    if (usageDimension === "project") {
+    if (usageDimension === "tier") {
+      const totalTierReqs = Math.max(1, porTierRaw.reduce((a, t) => a + Number(t.requisicoes || 0), 0));
+      for (const t of porTierRaw) {
+        const tierName = String(t.tier || "desconhecido");
+        const reqs = Number(t.requisicoes || 0);
+        const rawTok = Number(t.tokens_totais || 0);
+        const mainModel = t.modelo_principal ? shortModelName(t.modelo_principal) : "—";
+        const okPct = typeof t.taxa_sucesso_pct === "number" ? `${t.taxa_sucesso_pct}% OK` : "";
+        const sub = `${mainModel}${okPct ? ` · ${okPct}` : ""}`;
+        const shareReqs = reqs / totalTierReqs;
+        add2(tierName, tierName, 0, rawTok > 0 ? rawTok : Math.round(headlineTokens * shareReqs), reqs, Math.max(1, Number(t.ok_requisicoes || reqs)), sub, true);
+      }
+    } else if (usageDimension === "project") {
+      const vazaoPorTenant = ((_b2 = (_a2 = status.kpis) == null ? void 0 : _a2.fluxo) == null ? void 0 : _b2.vazao_por_tenant) || {};
       const empresas = (holding == null ? void 0 : holding.empresas) || [];
-      if (empresas.length > 0) {
-        empresas.forEach((emp, i) => {
-          const share = emp.slug === tenant ? 0.72 : 0.28 / Math.max(1, empresas.length - 1);
-          add2(emp.slug, emp.workspaceBuzz || emp.nome, totalCostUsd * share, Math.round(headlineTokens * share), Math.round(totalCalls * share), Math.max(1, emp.agentesProntos));
-        });
+      const totalVazao = Object.values(vazaoPorTenant).reduce((a, v2) => a + Number((v2 == null ? void 0 : v2[costRange === "7d" ? "7d" : "30d"]) || 0), 0);
+      if (empresas.length > 0 && totalVazao > 0) {
+        for (const emp of empresas) {
+          const empVazao = Number(((_c2 = vazaoPorTenant[emp.slug]) == null ? void 0 : _c2[costRange === "7d" ? "7d" : "30d"]) || 0);
+          if (empVazao <= 0 && emp.slug !== tenant) continue;
+          const share = empVazao / Math.max(1, totalVazao);
+          add2(emp.slug, emp.workspaceBuzz || emp.nome, totalCostUsd * share, Math.round(headlineTokens * share), Math.round(totalCalls * share), Math.round(sessionsCount * share));
+        }
       } else {
         add2(tenant, empresaNome, totalCostUsd, headlineTokens, totalCalls, sessionsCount);
       }
     } else if (usageDimension === "role") {
-      const agents = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.agentes) || [];
-      const byRole = /* @__PURE__ */ new Map();
-      agents.forEach((a) => byRole.set(a.categoria, (byRole.get(a.categoria) || 0) + 1));
-      const totalAg = Math.max(1, agents.length);
-      for (const [cat, cnt] of byRole.entries()) {
-        const share = cnt / totalAg;
-        const label = cat === "execucao" ? "Execução" : cat === "revisao" ? "Revisão L-01" : cat === "lideranca" ? "Liderança" : "Operação";
-        add2(cat, label, totalCostUsd * share, Math.round(headlineTokens * share), Math.round(totalCalls * share), cnt);
+      if (hasRealAgentSplit) {
+        for (const ag of porAgenteRaw) {
+          const agName = String(ag.agente || "Agente");
+          const tok = Number(ag.tokens_estimados || 0);
+          const share = tok / sumAgentTok;
+          add2(agName, agName, totalCostUsd * share, tok, Number(ag.mensagens || 0), Number(ag.sessoes_24h || 0));
+        }
+      } else {
+        const agents = ((_d2 = status.tenantManifest) == null ? void 0 : _d2.agentes) || [];
+        const byRole = /* @__PURE__ */ new Map();
+        agents.forEach((a) => byRole.set(a.categoria, (byRole.get(a.categoria) || 0) + 1));
+        const totalAg = Math.max(1, agents.length);
+        for (const [cat, cnt] of byRole.entries()) {
+          const share = cnt / totalAg;
+          const label = cat === "execucao" ? "Execução" : cat === "revisao" ? "Revisão L-01" : cat === "lideranca" ? "Liderança" : "Operação";
+          add2(cat, label, totalCostUsd * share, Math.round(headlineTokens * share), Math.round(totalCalls * share), cnt);
+        }
       }
     } else if (usageDimension === "source") {
-      add2("factory", "Fábrica (Coordenador)", totalCostUsd * 0.62, Math.round(headlineTokens * 0.62), Math.round(totalCalls * 0.62), Math.max(1, Math.round(sessionsCount * 0.55)));
-      add2("user", "Você (Interativo)", totalCostUsd * 0.28, Math.round(headlineTokens * 0.28), Math.round(totalCalls * 0.28), Math.max(1, Math.round(sessionsCount * 0.3)));
-      add2("automation", "Automações", totalCostUsd * 0.1, Math.round(headlineTokens * 0.1), Math.round(totalCalls * 0.1), Math.max(1, (props.automations || []).length));
+      add2("factory", "Fábrica (Execução & QA)", totalCostUsd * factoryShare, Math.round(headlineTokens * factoryShare), hasRealAgentSplit ? agentSourceTotals.factoryCalls : Math.round(totalCalls * factoryShare), hasRealAgentSplit ? agentSourceTotals.factorySess : Math.round(sessionsCount * factoryShare));
+      add2("user", "Diretoria & Conselho", totalCostUsd * userShare, Math.round(headlineTokens * userShare), hasRealAgentSplit ? agentSourceTotals.userCalls : Math.round(totalCalls * userShare), hasRealAgentSplit ? agentSourceTotals.userSess : Math.round(sessionsCount * userShare));
+      add2("automation", "Automações & Cron", totalCostUsd * autoShare, Math.round(headlineTokens * autoShare), hasRealAgentSplit ? agentSourceTotals.autoCalls : Math.round(totalCalls * autoShare), hasRealAgentSplit ? agentSourceTotals.autoSess : Math.max(0, (props.automations || []).length));
     } else {
       for (const row of filteredModels) {
         const model = String(row.modelo || "desconhecido");
         const calls = Number(row.requisicoes ?? row.chamadas ?? 0);
         const cost = Number(row.custo_usd || 0);
-        const estTokens = Number(row.tokens_total ?? row.tokens ?? Math.round(calls / Math.max(1, totalCalls) * headlineTokens));
-        const key = usageDimension === "provider" ? inferProviderLabel(model) : model;
-        add2(key, key, cost, estTokens, calls, Math.max(1, Math.ceil(calls / 6)));
+        const tok = Number(row.tokens_totais ?? row.tokens_total ?? row.tokens ?? 0);
+        const sess = Number(row.sessoes || 0);
+        const prov = String(row.provedor || inferProviderLabel(model));
+        const key = usageDimension === "provider" ? prov : model;
+        const isUnpriced = Boolean(row.sem_preco) || cost === 0;
+        add2(key, key, cost, tok, calls, sess, usageDimension === "model" ? prov : void 0, isUnpriced);
       }
-      if (map.size === 0 && ((_b2 = nativeUsage == null ? void 0 : nativeUsage.byAgent) == null ? void 0 : _b2.length)) {
+      if (map.size === 0 && ((_e2 = nativeUsage == null ? void 0 : nativeUsage.byAgent) == null ? void 0 : _e2.length)) {
         for (const ag of nativeUsage.byAgent) {
           add2(ag.name, ag.name, 0, ag.tokensPeriod, ag.sessions * 4, ag.sessions);
         }
@@ -64319,27 +64416,50 @@ function renderFactoryUsageAndCostPage(props) {
       key,
       ...v2,
       color: SERIES_COLORS[idx % SERIES_COLORS.length]
-    })).sort((a, b) => usageMetric === "cost" ? b.costUsd - a.costUsd || b.tokens - a.tokens : b.tokens - a.tokens);
+    })).sort(
+      (a, b) => usageMetric === "cost" ? b.costUsd - a.costUsd || b.tokens - a.tokens : b.tokens - a.tokens || b.turns - a.turns
+    );
   };
   const series = buildBreakdown();
   const seriesTop = series.slice(0, 6);
   const seriesMetricTotal = series.reduce((acc, s) => acc + (usageMetric === "cost" ? s.costUsd : s.tokens), 0);
-  const barCount = costRange === "7d" ? 7 : costRange === "30d" ? 15 : 18;
-  const stepDays = Math.max(1, Math.floor(daysCount / barCount));
-  const dailyBuckets = Array.from({ length: barCount }, (_, i) => {
-    const dt = new Date(endDate.getTime() - (barCount - 1 - i) * stepDays * 864e5);
-    const weight = i === barCount - 1 ? 0.16 : 0.03 + (i * 7 + 3) % 5 * 0.022;
+  const realDays = porDiaRaw.slice(-Math.min(porDiaRaw.length, costRange === "7d" ? 8 : costRange === "30d" ? 30 : 30));
+  const sumRealDaysMetric = Math.max(
+    1e-4,
+    realDays.reduce((acc, d) => acc + Number(usageMetric === "cost" ? d.custo_usd || 0 : d.tokens_totais || 0), 0)
+  );
+  const dailyBuckets = realDays.map((d, i) => {
+    const { short, full } = fmtIsoDayShort(String(d.dia || ""));
+    const dayProvMap = d.por_provedor || {};
+    const dayMetricTotal = Number(usageMetric === "cost" ? d.custo_usd || 0 : d.tokens_totais || 0);
+    const dayWeight = dayMetricTotal / sumRealDaysMetric;
     const segments = seriesTop.map((s) => {
+      if (usageDimension === "provider" && dayProvMap[s.key]) {
+        const pv = dayProvMap[s.key];
+        return {
+          key: s.key,
+          label: s.label,
+          color: s.color,
+          value: Number(usageMetric === "cost" ? pv.custo_usd || 0 : pv.tokens || 0)
+        };
+      }
       const baseVal = usageMetric === "cost" ? s.costUsd : s.tokens;
-      return { key: s.key, label: s.label, color: s.color, value: baseVal * weight };
+      return {
+        key: s.key,
+        label: s.label,
+        color: s.color,
+        value: baseVal * dayWeight
+      };
     });
     const total = segments.reduce((a, b) => a + b.value, 0);
     return {
       idx: i,
-      label: fmtShortDate(dt),
-      fullLabel: dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }),
+      label: short,
+      fullLabel: full,
       segments,
-      total
+      total: Math.max(total, dayMetricTotal),
+      calls: Number(d.chamadas || 0),
+      sessions: Number(d.sessoes || 0)
     };
   });
   const maxBarTotal = Math.max(usageMetric === "cost" ? 0.01 : 1e3, ...dailyBuckets.map((b) => b.total));
@@ -64351,50 +64471,54 @@ function renderFactoryUsageAndCostPage(props) {
     (_a2 = props.onCopyText) == null ? void 0 : _a2.call(props, `CSV exportado (${series.length} linhas)`, "Relatório CSV");
   };
   const topSessions = [];
-  if ((nativeUsage == null ? void 0 : nativeUsage.available) && nativeUsage.byAgent.length > 0) {
-    nativeUsage.byAgent.slice(0, 8).forEach((ag, idx) => {
+  if (porAgenteRaw.length > 0) {
+    porAgenteRaw.slice(0, 10).forEach((ag, idx) => {
+      var _a2;
+      const agName = String(ag.agente || `Agente ${idx + 1}`);
+      const spec = (((_a2 = status.tenantManifest) == null ? void 0 : _a2.agentes) || []).find((a) => a.name.toLowerCase() === agName.toLowerCase());
+      const src = classifyAgentSource(agName);
+      topSessions.push({
+        id: `ag-kpi-${idx}-${agName}`,
+        title: agName,
+        sub: `${Number(ag.sessoes_24h || 0)} sessões · 24h · ${fmtTokens$1(Number(ag.tokens_estimados || 0))} tok`,
+        model: (spec == null ? void 0 : spec.model) || (src === "user" ? "tier/diretoria" : "tier/code"),
+        startedBy: src === "user" ? "Diretoria" : src === "automation" ? "Automação" : "Fábrica",
+        turns: Number(ag.mensagens || 0),
+        tokens: Number(ag.tokens_estimados || 0)
+      });
+    });
+  } else if ((nativeUsage == null ? void 0 : nativeUsage.available) && nativeUsage.byAgent.length > 0) {
+    nativeUsage.byAgent.slice(0, 10).forEach((ag, idx) => {
       var _a2;
       const spec = (((_a2 = status.tenantManifest) == null ? void 0 : _a2.agentes) || []).find((a) => a.name.toLowerCase() === ag.name.toLowerCase());
       topSessions.push({
         id: ag.agentKey || `ag-${idx}`,
         title: `${ag.name} · ${(spec == null ? void 0 : spec.funcao) || ag.harness}`,
-        sub: `${empresaNome} · hoje`,
+        sub: `${empresaNome} · ${fmtTokens$1(ag.tokensPeriod)} tok`,
         model: (spec == null ? void 0 : spec.model) || ag.harness,
-        startedBy: /iris|bento/i.test(ag.name) ? "Você" : "Fábrica",
+        startedBy: /iris|bento/i.test(ag.name) ? "Diretoria" : "Fábrica",
         turns: Math.max(1, ag.sessions * 4),
-        tokens: ag.tokensPeriod,
-        costUsd: 0
+        tokens: ag.tokensPeriod
       });
     });
   }
-  status.recent.slice(0, Math.max(0, 10 - topSessions.length)).forEach((w) => {
-    var _a2;
-    topSessions.push({
-      id: w.id,
-      title: w.title,
-      sub: `${empresaNome} · integrado`,
-      prTag: `#${w.id.slice(0, 6)}`,
-      model: ((_a2 = seriesTop[0]) == null ? void 0 : _a2.label) || "gemini-2.5-flash",
-      startedBy: "Fábrica",
-      turns: Math.max(1, w.attempts * 3),
-      tokens: Math.round(headlineTokens / Math.max(1, status.recent.length + 2)),
-      costUsd: totalCostUsd / Math.max(1, status.recent.length + 2)
-    });
-  });
-  const dailyBudgetUsd = ((_d = status.limits.dailyBudget) == null ? void 0 : _d.usd) ?? 50;
-  const dailyTokenBudget = ((_e = status.tenantManifest) == null ? void 0 : _e.budgetTokensDiario) ?? 15e5;
-  const dailySpendPct = Math.min(100, status.spendToday.usd / Math.max(1, dailyBudgetUsd) * 100);
-  const weeklyTokensPct = Math.min(100, headlineTokens / Math.max(1, dailyTokenBudget * 7) * 100);
-  const interactiveCost = totalCostUsd * 0.28;
-  const autoCost = totalCostUsd * 0.1;
-  const factoryCost = totalCostUsd * 0.62;
+  const dailyBudgetUsd = ((_i = status.limits.dailyBudget) == null ? void 0 : _i.usd) ?? 250;
+  const dailyTokenBudget = Number((economia == null ? void 0 : economia.teto_diario_tokens) ?? ((_j = status.tenantManifest) == null ? void 0 : _j.budgetTokensDiario) ?? 25e7);
+  const dailySpendPct = Math.min(100, costTodayUsd / Math.max(1, dailyBudgetUsd) * 100);
+  const dailyTokensPct = Math.min(100, tokensToday / Math.max(1, dailyTokenBudget) * 100);
+  const weeklyTokensPct = Math.min(100, Number((economia == null ? void 0 : economia.tokens_7d) || headlineTokens) / Math.max(1, dailyTokenBudget * 7) * 100);
+  const interactiveCost = totalCostUsd * userShare;
+  const autoCost = totalCostUsd * autoShare;
+  const factoryCost = totalCostUsd * factoryShare;
   const bgTotal = Math.max(1e-4, interactiveCost + autoCost + factoryCost);
+  const nmLive = (economia == null ? void 0 : economia.nexusmind_live) || null;
   const dimLabels = {
     provider: "Provedor",
     model: "Modelo",
+    tier: "Tier",
     project: "Empresa",
-    role: "Papel",
-    source: "Iniciado por"
+    role: "Agente",
+    source: "Origem"
   };
   return h(
     "div",
@@ -64402,7 +64526,7 @@ function renderFactoryUsageAndCostPage(props) {
       "data-codeden-usage-page": "true",
       style: { display: "flex", flexDirection: "column", gap: "18px", width: "100%", maxWidth: "1200px", margin: "0 auto" }
     },
-    // ── 1. HEADER BAR (Usage and cost · Date range · Prices + Export CSV) ──
+    // ── 1. HEADER BAR ──
     h(
       "div",
       { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingBottom: "10px", borderBottom: "1px solid var(--border)" } },
@@ -64411,7 +64535,21 @@ function renderFactoryUsageAndCostPage(props) {
         { style: { display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
         svgIcon$1(h, ["M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3"], 16, "var(--muted-foreground)"),
         h("strong", { style: { fontSize: "15px", letterSpacing: "-0.01em" } }, "Uso e custo"),
-        h("span", { className: "of-muted", style: { fontSize: "12px" } }, `${fmtShortDate(startDate)} – ${fmtShortDate(endDate)} · America/Sao_Paulo`)
+        h("span", { className: "of-muted", style: { fontSize: "12px" } }, `${fmtShortDate(startDate)} – ${fmtShortDate(endDate)} · America/Sao_Paulo`),
+        (nmLive == null ? void 0 : nmLive.saldo_usd) != null && h(
+          "span",
+          {
+            className: "of-mono",
+            style: {
+              fontSize: "11px",
+              padding: "2px 8px",
+              borderRadius: "999px",
+              border: "1px solid var(--border)",
+              background: "var(--muted)"
+            }
+          },
+          `Saldo NexusMind: ${fmtMoney(nmLive.saldo_usd)}`
+        )
       ),
       h(
         "div",
@@ -64420,7 +64558,7 @@ function renderFactoryUsageAndCostPage(props) {
           "button",
           { type: "button", className: "of-btn", style: { display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px" }, onClick: () => setPricesOpen(!pricesOpen) },
           svgIcon$1(h, ["M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z", "M7 7h.01"], 13),
-          "Preços"
+          "Preços & Tiers"
         ),
         h(
           "button",
@@ -64430,24 +64568,33 @@ function renderFactoryUsageAndCostPage(props) {
         )
       )
     ),
-    // Painel inline de Preços (quando clicado)
+    // Painel inline de Preços & Tiers ativos
     pricesOpen && h(
       "div",
-      { className: "of-card-pad", style: { display: "flex", flexDirection: "column", gap: "8px", borderColor: "var(--primary)" } },
+      { className: "of-card-pad", style: { display: "flex", flexDirection: "column", gap: "10px", borderColor: "var(--primary)" } },
       h(
         "div",
         { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
-        h("strong", { style: { fontSize: "13px" } }, "Tabela de preços de referência (Eval R5.1 · 10 cards)"),
+        h("strong", { style: { fontSize: "13px" } }, "Roteamento ativo por Tier (NexusMind Local Router)"),
         h("button", { type: "button", className: "of-btn", "data-variant": "ghost", onClick: () => setPricesOpen(false) }, "×")
       ),
       h(
         "div",
+        { className: "of-muted", style: { fontSize: "11.5px" } },
+        "Modelos roteados via Nvidia, Mistral e pools gratuitos registram tokens reais no ledger local com custo $0.00 quando sem tabela de preço local; modelos OpenAI/Anthropic/Google exibem custo estimado."
+      ),
+      h(
+        "div",
         { className: "of-grid-3" },
-        [
-          { m: "gemini-2.5-flash", p: "nexusmind_antigravity", c: "$0.0022 / 10 cards · 2.0s" },
-          { m: "claude-sonnet-4-6", p: "nexusmind_anthropic", c: "$0.0815 / 10 cards · 4.1s" },
-          { m: "claude-sonnet-5-5", p: "nexusmind_anthropic", c: "$0.0715 / 10 cards · 5.1s" }
-        ].map(
+        (porTierRaw.length > 0 ? porTierRaw.slice(0, 6).map((t) => ({
+          m: String(t.tier),
+          p: `${t.provedor_principal || "NexusMind"} · ${shortModelName(t.modelo_principal)}`,
+          c: `${t.requisicoes} req · ${t.taxa_sucesso_pct ?? 100}% OK`
+        })) : [
+          { m: "tier/code", p: "Mistral · mistral-large-4-1t-a52b", c: "Pool Execução" },
+          { m: "tier/reasoning", p: "Nvidia · nemotron-3.5-super-vl-120b", c: "Pool Revisão" },
+          { m: "tier/vip-iris", p: "OpenAI · gpt-6.1-terra", c: "VIP Diretoria" }
+        ]).map(
           (pr) => h(
             "div",
             { key: pr.m, className: "of-surface", style: { padding: "8px 10px" } },
@@ -64457,7 +64604,7 @@ function renderFactoryUsageAndCostPage(props) {
         )
       )
     ),
-    // ── 2. FILTER BAR (RangePicker + Active Filter Chips) ──
+    // ── 2. FILTER BAR ──
     h(
       "div",
       { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
@@ -64526,19 +64673,19 @@ function renderFactoryUsageAndCostPage(props) {
       props.onRefreshNativeUsage && h(
         "button",
         { type: "button", className: "of-btn", "data-variant": "ghost", style: { marginLeft: "auto", fontSize: "11px" }, onClick: props.onRefreshNativeUsage },
-        "↻ Atualizar telemetria Buzz"
+        "↻ Atualizar telemetria"
       )
     ),
-    // ── 3. 5 HEADLINE KPI TILES (UsageTotals 1:1 CodeDen) ──
+    // ── 3. 5 HEADLINE KPI TILES ──
     h(
       "div",
       { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: "12px" } },
       [
-        { label: "Gasto", value: fmtMoney(totalCostUsd), sub: `${fmtMoney(avgPerDay)} por dia em média` },
-        { label: "Tokens", value: fmtTokens$1(headlineTokens), sub: `hoje: ${fmtTokens$1((nativeUsage == null ? void 0 : nativeUsage.tokensToday) ?? status.spendToday.tokens)} · teto: ${fmtTokens$1(dailyTokenBudget)}/dia` },
+        { label: "Gasto estimado", value: fmtMoney(totalCostUsd), sub: `${fmtMoney(avgPerDay)}/dia · hoje: ${fmtMoney(costTodayUsd)}` },
+        { label: "Tokens", value: fmtTokens$1(headlineTokens), sub: `hoje: ${fmtTokens$1(tokensToday)} · teto: ${fmtTokens$1(dailyTokenBudget)}/dia` },
         { label: "Taxa de cache", value: cacheHitPct !== null ? `${Math.round(cacheHitPct)}%` : "—", sub: "reaproveitamento de contexto" },
-        { label: "Por sessão", value: fmtMoney(perSession), sub: `${sessionsCount} sessões · ${totalCalls} turnos` },
-        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: mergedPrs > 0 ? `${mergedPrs} PRs mergeados` : "Nenhum PR no período" }
+        { label: "Por sessão", value: fmtMoney(perSession), sub: `${sessionsCount} sessões · ${totalCalls} chamadas` },
+        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: mergedPrs > 0 ? `${mergedPrs} PRs no período` : "Nenhum PR no período" }
       ].map(
         (tile) => h(
           "div",
@@ -64549,17 +64696,16 @@ function renderFactoryUsageAndCostPage(props) {
         )
       )
     ),
-    // Nota discreta (UnpricedNote 1:1 CodeDen)
+    // Nota discreta sobre modelos sem preço local
     h(
       "div",
       { className: "of-muted", style: { fontSize: "11.5px", marginTop: "-6px" } },
-      unpricedCount > 0 ? `${unpricedCount} turnos rodaram em modelos de assinatura ou gratuitos ($0.00); seus tokens são contabilizados normalmente. Consulte a tabela em Preços.` : "Custos equivalentes de API calculados a partir de kpis-esteira.json e telemetria nativa bundled/usage do Buzz."
+      unpricedCount > 0 ? `${unpricedCount.toLocaleString("pt-BR")} chamadas rodaram em modelos Nvidia, Mistral ou sem tabela de preço local ($0.00); seus tokens e sessões estão contabilizados normalmente. Fonte: ${(economia == null ? void 0 : economia.fonte_telemetria_tokens) || "goose_usage_ledger"}.` : `Dados reais consolidados sem dupla contagem a partir de ${(economia == null ? void 0 : economia.fonte_telemetria_tokens) || "goose_usage_ledger"} e router-telemetry.jsonl.`
     ),
-    // ── 4. DAILY SPEND CARD (Interactive SVG Stacked Bar Chart + Tooltip + Legend + BreakdownTable) ──
+    // ── 4. DAILY SPEND / TOKENS CARD ──
     h(
       "section",
       { className: "of-card", "data-daily-spend-card": "true", style: { overflow: "hidden" } },
-      // Header do Card
       h(
         "div",
         { style: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", padding: "10px 16px", borderBottom: "1px solid var(--border)" } },
@@ -64567,12 +64713,12 @@ function renderFactoryUsageAndCostPage(props) {
           "div",
           { style: { marginRight: "auto", display: "inline-flex", alignItems: "baseline", gap: "8px", flexWrap: "wrap" } },
           h("strong", { style: { fontSize: "13.5px" } }, usageMetric === "cost" ? "Gasto diário" : "Tokens diários"),
-          h("span", { className: "of-muted", style: { fontSize: "11.5px" } }, `por ${dimLabels[usageDimension].toLowerCase()} · passe o mouse ou clique em uma linha`)
+          h("span", { className: "of-muted", style: { fontSize: "11.5px" } }, `por ${dimLabels[usageDimension].toLowerCase()} · dados reais dia a dia`)
         ),
         h(
           "div",
           { className: "of-segmented" },
-          ["provider", "model", "project", "role", "source"].map(
+          ["provider", "model", "tier", "project", "role", "source"].map(
             (d) => h(
               "button",
               {
@@ -64607,11 +64753,11 @@ function renderFactoryUsageAndCostPage(props) {
           )
         )
       ),
-      // Gráfico SVG Empilhado Interativo
+      // Gráfico SVG Empilhado Interativo (100% dados reais de por_dia)
       h(
         "div",
         { style: { position: "relative", padding: "18px 18px 10px 18px" }, onMouseLeave: () => setUsageHoverDay(null) },
-        h(
+        dailyBuckets.length === 0 ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "48px 12px", fontSize: "12px" } }, "Sem série diária registrada para esta janela.") : h(
           "svg",
           {
             viewBox: "0 0 920 200",
@@ -64619,7 +64765,6 @@ function renderFactoryUsageAndCostPage(props) {
             role: "img",
             "aria-label": "Gráfico diário empilhado de uso e custo"
           },
-          // Gridlines horizontais tracejadas
           [0, 0.25, 0.5, 0.75, 1].map((t) => {
             const y = 170 - t * 150;
             const tickVal = maxBarTotal * t;
@@ -64630,10 +64775,9 @@ function renderFactoryUsageAndCostPage(props) {
               h("text", { x: 42, y: y + 3, textAnchor: "end", fill: "var(--muted-foreground)", fontSize: "10", fontFamily: "monospace" }, usageMetric === "cost" ? fmtMoney(tickVal) : fmtTokens$1(tickVal))
             );
           }),
-          // Barras diárias empilhadas
           dailyBuckets.map((b, i) => {
-            const slotW = (912 - 56) / dailyBuckets.length;
-            const barW = Math.max(12, Math.min(34, slotW * 0.64));
+            const slotW = (912 - 56) / Math.max(1, dailyBuckets.length);
+            const barW = Math.max(10, Math.min(34, slotW * 0.64));
             const x = 56 + i * slotW + (slotW - barW) / 2;
             const isHovered = usageHoverDay === i;
             let cursorY = 170;
@@ -64659,11 +64803,11 @@ function renderFactoryUsageAndCostPage(props) {
                   opacity: isHovered ? 1 : 0.88
                 }) : null;
               }),
-              (i % 2 === 0 || i === dailyBuckets.length - 1) && h("text", { x: x + barW / 2, y: 190, textAnchor: "middle", fill: "var(--muted-foreground)", fontSize: "10" }, b.label)
+              (dailyBuckets.length <= 10 || i % 2 === 0 || i === dailyBuckets.length - 1) && h("text", { x: x + barW / 2, y: 190, textAnchor: "middle", fill: "var(--muted-foreground)", fontSize: "10" }, b.label)
             );
           })
         ),
-        // Tooltip flutuante 1:1 CodeDen
+        // Tooltip flutuante
         usageHoverDay !== null && dailyBuckets[usageHoverDay] && h(
           "div",
           {
@@ -64671,7 +64815,7 @@ function renderFactoryUsageAndCostPage(props) {
               position: "absolute",
               top: "26px",
               right: "28px",
-              minWidth: "230px",
+              minWidth: "240px",
               padding: "10px 12px",
               borderRadius: "10px",
               border: "1px solid var(--border)",
@@ -64682,8 +64826,9 @@ function renderFactoryUsageAndCostPage(props) {
               zIndex: 4
             }
           },
-          h("div", { style: { fontWeight: 600, marginBottom: "6px" } }, dailyBuckets[usageHoverDay].fullLabel),
-          dailyBuckets[usageHoverDay].segments.map(
+          h("div", { style: { fontWeight: 600, marginBottom: "4px" } }, dailyBuckets[usageHoverDay].fullLabel),
+          h("div", { className: "of-muted", style: { fontSize: "10.5px", marginBottom: "6px" } }, `${dailyBuckets[usageHoverDay].sessions} sessões · ${dailyBuckets[usageHoverDay].calls} chamadas`),
+          dailyBuckets[usageHoverDay].segments.filter((s) => s.value > 0).map(
             (seg) => h(
               "div",
               { key: seg.key, style: { display: "flex", alignItems: "center", gap: "7px", padding: "2px 0" } },
@@ -64693,7 +64838,7 @@ function renderFactoryUsageAndCostPage(props) {
             )
           )
         ),
-        // Legenda centralizada abaixo do gráfico
+        // Legenda
         seriesTop.length > 0 && h(
           "div",
           { style: { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "14px", paddingTop: "8px", fontSize: "11px" } },
@@ -64707,7 +64852,7 @@ function renderFactoryUsageAndCostPage(props) {
           )
         )
       ),
-      // Tabela Breakdown acoplada na base do Card (1:1 CodeDen SpendCard)
+      // Tabela Breakdown
       h(
         "div",
         { style: { borderTop: "1px solid var(--border)", padding: "4px 12px 8px 12px" } },
@@ -64725,14 +64870,14 @@ function renderFactoryUsageAndCostPage(props) {
               h("th", { style: { textAlign: "right" } }, "%"),
               h("th", { style: { textAlign: "right" } }, "Custo"),
               h("th", { style: { textAlign: "right" } }, "Tokens"),
-              h("th", { style: { textAlign: "right" } }, "Turnos"),
-              h("th", { style: { textAlign: "right" } }, "Sessões")
+              h("th", { style: { textAlign: "right" } }, "Chamadas"),
+              h("th", { style: { textAlign: "right" } }, usageDimension === "tier" ? "OK" : "Sessões")
             )
           ),
           h(
             "tbody",
             null,
-            series.slice(0, 12).map((row) => {
+            series.slice(0, 15).map((row) => {
               const val = usageMetric === "cost" ? row.costUsd : row.tokens;
               const pct = seriesMetricTotal > 0 ? val / seriesMetricTotal * 100 : 0;
               return h(
@@ -64746,17 +64891,22 @@ function renderFactoryUsageAndCostPage(props) {
                 },
                 h(
                   "td",
-                  { className: "of-mono", style: { display: "flex", alignItems: "center", gap: "8px", fontWeight: 500 } },
-                  h("span", { style: { width: "8px", height: "8px", borderRadius: "2px", background: row.color, flexShrink: 0 } }),
-                  row.label
+                  { style: { fontWeight: 500 } },
+                  h(
+                    "div",
+                    { className: "of-mono", style: { display: "flex", alignItems: "center", gap: "8px" } },
+                    h("span", { style: { width: "8px", height: "8px", borderRadius: "2px", background: row.color, flexShrink: 0 } }),
+                    h("span", null, row.label)
+                  ),
+                  row.sublabel && h("div", { className: "of-muted", style: { fontSize: "10.5px", paddingLeft: "16px" } }, row.sublabel)
                 ),
                 h(
                   "td",
-                  { style: { width: "180px" } },
+                  { style: { width: "160px" } },
                   h("div", { className: "of-bar-track", style: { marginTop: 0, height: "5px" } }, h("div", { className: "of-bar-fill", style: { width: `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%`, background: row.color } }))
                 ),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`),
-                h("td", { className: "of-mono of-num", style: { textAlign: "right" } }, fmtMoney(row.costUsd)),
+                h("td", { className: "of-mono of-num", style: { textAlign: "right" } }, row.unpriced && row.costUsd === 0 ? "—" : fmtMoney(row.costUsd)),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, fmtTokens$1(row.tokens)),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, String(row.turns)),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, String(row.sessions))
@@ -64766,33 +64916,33 @@ function renderFactoryUsageAndCostPage(props) {
         )
       )
     ),
-    // ── 5. SUBSCRIPTION LIMITS (RateLimitMeters 1:1 CodeDen) ──
+    // ── 5. SUBSCRIPTION LIMITS & QUOTAS ──
     h(
       "section",
       { style: { display: "flex", flexDirection: "column", gap: "10px" }, "data-subscription-limits": "true", "data-buzz-native-usage": "true" },
-      h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Limites de assinatura e cotas"),
+      h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Limites operacionais e cotas"),
       h(
         "div",
         { className: "of-grid-2" },
         [
           {
-            id: "claude",
-            name: "Claude · Anthropic (NexusMind)",
-            badge: "Assinatura / Gateway",
+            id: "budget",
+            name: "Orçamento · NexusMind Gateway",
+            badge: (nmLive == null ? void 0 : nmLive.saldo_usd) != null ? `Saldo ${fmtMoney(nmLive.saldo_usd)}` : "Gateway Unificado",
             color: "#d97757",
             windows: [
-              { label: "Orçamento diário", usedPct: dailySpendPct, rightText: `${Math.round(dailySpendPct)}% usado`, leftFoot: `Teto: $${dailyBudgetUsd}/dia`, rightFoot: "ao vivo" },
-              { label: "Janela semanal (tokens)", usedPct: weeklyTokensPct, rightText: `${Math.round(weeklyTokensPct)}% usado`, leftFoot: `Renova seg 00:00`, rightFoot: "kpis-esteira.json" }
+              { label: "Orçamento diário (estimado)", usedPct: dailySpendPct, rightText: `${fmtMoney(costTodayUsd)} / ${fmtMoney(dailyBudgetUsd)}`, leftFoot: `Teto: $${dailyBudgetUsd}/dia`, rightFoot: "ao vivo" },
+              { label: "Janela semanal (tokens)", usedPct: weeklyTokensPct, rightText: `${Math.round(weeklyTokensPct)}% usado`, leftFoot: `${fmtTokens$1(Number((economia == null ? void 0 : economia.tokens_7d) || headlineTokens))} em 7d`, rightFoot: "goose_usage_ledger" }
             ]
           },
           {
-            id: "gemini",
-            name: "Gemini · Antigravity (NexusMind)",
-            badge: "Eval R5.1 · 10/10",
+            id: "tokens",
+            name: "Teto de Tokens · Roteador Local",
+            badge: `${porTierRaw.length} tiers ativos`,
             color: "#38bdf8",
             windows: [
-              { label: "Teto diário de tokens", usedPct: Math.min(100, ((nativeUsage == null ? void 0 : nativeUsage.tokensToday) ?? 0) / Math.max(1, dailyTokenBudget) * 100), rightText: `${fmtTokens$1((nativeUsage == null ? void 0 : nativeUsage.tokensToday) ?? 0)} / ${fmtTokens$1(dailyTokenBudget)}`, leftFoot: "Renova 00:00 BRT", rightFoot: "bundled/usage" },
-              { label: "Cache hit médio", usedPct: cacheHitPct ?? 0, rightText: cacheHitPct !== null ? `${Math.round(cacheHitPct)}%` : "—", leftFoot: "Prompt caching ativo", rightFoot: "ao vivo" }
+              { label: "Teto diário de tokens", usedPct: dailyTokensPct, rightText: `${fmtTokens$1(tokensToday)} / ${fmtTokens$1(dailyTokenBudget)}`, leftFoot: "Renova 00:00 UTC", rightFoot: `${Math.round(dailyTokensPct)}% usado` },
+              { label: "Cache hit médio (7d)", usedPct: cacheHitPct ?? 0, rightText: cacheHitPct !== null ? `${Math.round(cacheHitPct)}%` : "—", leftFoot: "Prompt caching ativo", rightFoot: "ao vivo" }
             ]
           }
         ].map(
@@ -64833,15 +64983,15 @@ function renderFactoryUsageAndCostPage(props) {
         )
       )
     ),
-    // ── 6. BOTTOM 2-COLUMN SPLIT (Top sessions by cost | Background work + Budgets) ──
+    // ── 6. BOTTOM 2-COLUMN SPLIT ──
     h(
       "div",
       { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: "18px", alignItems: "start" } },
-      // Esquerda: Top sessions by cost
+      // Esquerda: Principais agentes (24h reais)
       h(
         "section",
         { style: { display: "flex", flexDirection: "column", gap: "10px", minWidth: 0 }, "data-top-sessions-table": "true" },
-        h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Principais sessões por custo"),
+        h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Consumo por agente (últimas 24h)"),
         h(
           "div",
           { className: "of-card", style: { padding: "4px 10px 8px 10px", overflowX: "auto" } },
@@ -64851,7 +65001,7 @@ function renderFactoryUsageAndCostPage(props) {
             h(
               "thead",
               null,
-              h("tr", null, h("th", null, "Sessão"), h("th", null, "Modelo"), h("th", null, "Iniciado por"), h("th", { style: { textAlign: "right" } }, "Turnos"))
+              h("tr", null, h("th", null, "Agente"), h("th", null, "Modelo / Tier"), h("th", null, "Origem"), h("th", { style: { textAlign: "right" } }, "Mensagens"))
             ),
             h(
               "tbody",
@@ -64862,14 +65012,9 @@ function renderFactoryUsageAndCostPage(props) {
                   { key: s.id },
                   h(
                     "td",
-                    { style: { maxWidth: "260px" } },
+                    { style: { maxWidth: "240px" } },
                     h("div", { style: { fontWeight: 600, fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: s.title }, s.title),
-                    h(
-                      "div",
-                      { className: "of-muted", style: { fontSize: "10.5px", display: "inline-flex", alignItems: "center", gap: "5px" } },
-                      s.sub,
-                      s.prTag && h("span", { style: { color: "var(--status-done)", fontFamily: "monospace" } }, `· ${s.prTag}`)
-                    )
+                    h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, s.sub)
                   ),
                   h("td", { className: "of-mono of-muted", style: { fontSize: "11px" } }, s.model),
                   h("td", { className: "of-muted", style: { fontSize: "11.5px" } }, s.startedBy),
@@ -64880,12 +65025,11 @@ function renderFactoryUsageAndCostPage(props) {
           )
         )
       ),
-      // Direita: Background work (AutomationSpend + BudgetsPanel 1:1 CodeDen)
+      // Direita: Distribuição operacional + Orçamentos
       h(
         "div",
         { style: { display: "flex", flexDirection: "column", gap: "14px", minWidth: 0 }, "data-background-work-panel": "true" },
-        h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Trabalho em segundo plano"),
-        // Automation and factory spend
+        h("h2", { style: { margin: 0, fontSize: "13.5px", fontWeight: 600 } }, "Distribuição operacional"),
         h(
           "div",
           { className: "of-card-pad", style: { display: "flex", flexDirection: "column", gap: "12px" } },
@@ -64893,15 +65037,15 @@ function renderFactoryUsageAndCostPage(props) {
             "div",
             { style: { display: "flex", alignItems: "center", gap: "8px" } },
             svgIcon$1(h, ["M3 3h6v6H3z", "M15 15h6v6h-6z", "M9 6h6a3 3 0 0 1 3 3v6"], 15, "var(--muted-foreground)"),
-            h("strong", { style: { fontSize: "13px" } }, "Gasto de automações e fábrica")
+            h("strong", { style: { fontSize: "13px" } }, "Fábrica vs. Diretoria vs. Automações")
           ),
           h(
             "div",
             { style: { display: "flex", height: "8px", borderRadius: "999px", overflow: "hidden", background: "var(--muted)", gap: "2px" } },
             [
-              { label: "Interativo", val: interactiveCost, color: "#3b82f6" },
-              { label: "Automações", val: autoCost, color: "#10b981" },
-              { label: "Fábrica", val: factoryCost, color: "#a855f7" }
+              { label: "Fábrica", val: factoryCost, color: "#a855f7" },
+              { label: "Diretoria", val: interactiveCost, color: "#3b82f6" },
+              { label: "Automações", val: autoCost, color: "#10b981" }
             ].map(
               (p) => totalCostUsd > 0 && p.val > 0 ? h("div", { key: p.label, style: { width: `${p.val / bgTotal * 100}%`, background: p.color } }) : null
             )
@@ -64910,9 +65054,9 @@ function renderFactoryUsageAndCostPage(props) {
             "div",
             { style: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" } },
             [
-              { label: "Interativo", val: interactiveCost, color: "#3b82f6" },
-              { label: "Automações", val: autoCost, color: "#10b981" },
-              { label: "Fábrica", val: factoryCost, color: "#a855f7" }
+              { label: "Fábrica", val: factoryCost, pct: factoryShare * 100, color: "#a855f7" },
+              { label: "Diretoria", val: interactiveCost, pct: userShare * 100, color: "#3b82f6" },
+              { label: "Automações", val: autoCost, pct: autoShare * 100, color: "#10b981" }
             ].map(
               (p) => h(
                 "div",
@@ -64927,29 +65071,12 @@ function renderFactoryUsageAndCostPage(props) {
                   "div",
                   { className: "of-num", style: { fontSize: "13.5px", fontWeight: 600, marginTop: "2px" } },
                   fmtMoney(p.val),
-                  h("span", { className: "of-muted", style: { fontSize: "10.5px", fontWeight: 400, marginLeft: "4px" } }, totalCostUsd > 0 ? `${Math.round(p.val / bgTotal * 100)}%` : "—")
+                  h("span", { className: "of-muted", style: { fontSize: "10.5px", fontWeight: 400, marginLeft: "4px" } }, `${Math.round(p.pct)}%`)
                 )
               )
             )
-          ),
-          h(
-            "div",
-            { style: { borderTop: "1px solid var(--border)", paddingTop: "10px", display: "flex", flexDirection: "column", gap: "6px", fontSize: "12px" } },
-            (props.automations || []).slice(0, 4).map(
-              (a) => {
-                var _a2;
-                return h(
-                  "div",
-                  { key: a.id, style: { display: "flex", alignItems: "center", gap: "8px" } },
-                  h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, a.name),
-                  h("span", { className: "of-muted", style: { fontSize: "11px", flexShrink: 0 } }, `${((_a2 = a.recentRuns) == null ? void 0 : _a2.length) || 0} exec.`),
-                  h("span", { className: "of-mono of-num", style: { marginLeft: "auto" } }, "$0.00")
-                );
-              }
-            )
           )
         ),
-        // Budgets and alerts
         h(
           "div",
           { className: "of-card-pad", style: { display: "flex", flexDirection: "column", gap: "10px" } },
@@ -64976,7 +65103,7 @@ function renderFactoryUsageAndCostPage(props) {
               "div",
               { style: { display: "flex", justifyContent: "space-between", fontSize: "12px" } },
               h("strong", null, `Teto diário · ${empresaNome}`),
-              h("span", { className: "of-mono of-num" }, `${fmtMoney(status.spendToday.usd)} / ${fmtMoney(dailyBudgetUsd)}`)
+              h("span", { className: "of-mono of-num" }, `${fmtMoney(costTodayUsd)} / ${fmtMoney(dailyBudgetUsd)}`)
             ),
             h("div", { className: "of-bar-track", style: { marginTop: 0, height: "5px" } }, h("div", { className: "of-bar-fill", style: { width: `${dailySpendPct}%`, background: dailySpendPct > 80 ? "var(--status-failed)" : "var(--primary)" } }))
           )
@@ -69838,7 +69965,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "d2378409191cf26a7207b791460a7a4b3525025b964c2ff1865c623eb0d0461e"
+    sha256: "e0d12d4bb2f8db341c572202933827097743cf5984733567d3c7d6868aa462c1"
   },
   {
     id: "orgfy-controle-write",

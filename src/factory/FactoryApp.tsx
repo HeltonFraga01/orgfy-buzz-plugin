@@ -528,7 +528,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [evalFilter, setEvalFilter] = React.useState<"all" | "attention" | "approved">("all");
     const [mcpSearch, setMcpSearch] = React.useState<string>("");
     const [mcpCategory, setMcpCategory] = React.useState<string>("all");
-    const [usageDimension, setUsageDimension] = React.useState<"provider" | "model" | "project" | "role" | "source">("model");
+    const [usageDimension, setUsageDimension] = React.useState<"provider" | "model" | "tier" | "project" | "role" | "source">("model");
     const [usageMetric, setUsageMetric] = React.useState<"cost" | "tokens">("cost");
     const [usageHoverDay, setUsageHoverDay] = React.useState<number | null>(null);
     const [usageFilterModel, setUsageFilterModel] = React.useState<string | null>(null);

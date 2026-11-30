@@ -42,7 +42,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "d2378409191cf26a7207b791460a7a4b3525025b964c2ff1865c623eb0d0461e",
+    sha256: "e0d12d4bb2f8db341c572202933827097743cf5984733567d3c7d6868aa462c1",
   },
   {
     id: "orgfy-controle-write",
