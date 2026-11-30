@@ -20709,6 +20709,330 @@ function renderAgentProfileDrawer(props) {
     )
   );
 }
+function resolveNativeAgentActivityTab(ctx, target) {
+  var _a, _b;
+  if (!target) return null;
+  try {
+    const agentsApi = ctx == null ? void 0 : ctx.agents;
+    const snapAgents = Array.isArray((_b = (_a = agentsApi == null ? void 0 : agentsApi.snapshot) == null ? void 0 : _a.call(agentsApi)) == null ? void 0 : _b.agents) ? agentsApi.snapshot().agents : [];
+    const pkLow = String(target.pubkey || "").trim().toLowerCase();
+    const keyStr = String(target.agentKey || "").trim();
+    const nameLow = String(target.name || "").trim().toLowerCase();
+    const rawAgent = (keyStr ? snapAgents.find((a) => String((a == null ? void 0 : a.key) || "") === keyStr) : null) || (pkLow ? snapAgents.find((a) => String((a == null ? void 0 : a.pubkey) || "").toLowerCase() === pkLow) : null) || (nameLow ? snapAgents.find((a) => String((a == null ? void 0 : a.name) || "").toLowerCase() === nameLow) : null) || null;
+    if (!rawAgent) return null;
+    const types = typeof (agentsApi == null ? void 0 : agentsApi.types) === "function" ? agentsApi.types() : [];
+    const agentType = types.find((t) => String((t == null ? void 0 : t.key) || "") === String(rawAgent.type || ""));
+    const tabs = Array.isArray(agentType == null ? void 0 : agentType.tabs) ? agentType.tabs : [];
+    const activityTab = tabs.find((t) => (t == null ? void 0 : t.role) === "activity" && typeof (t == null ? void 0 : t.component) === "function") || tabs.find(
+      (t) => typeof (t == null ? void 0 : t.component) === "function" && /activity|transcript/i.test(String((t == null ? void 0 : t.id) || (t == null ? void 0 : t.title) || ""))
+    ) || null;
+    if (!(activityTab == null ? void 0 : activityTab.component)) return null;
+    return { rawAgent, ActivityTabComponent: activityTab.component };
+  } catch {
+    return null;
+  }
+}
+function createAgentActivityDrawer(ctx) {
+  const React = ctx.react;
+  const h = React.createElement;
+  const ActivityErrorBoundary = typeof (React == null ? void 0 : React.Component) === "function" ? class ActivityErrorBoundaryImpl extends React.Component {
+    constructor(props) {
+      super(props);
+      this.state = { error: null };
+    }
+    static getDerivedStateFromError(err) {
+      return { error: err instanceof Error ? err.message : String(err || "Erro ao renderizar Transcript") };
+    }
+    componentDidUpdate(prevProps) {
+      if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+        this.setState({ error: null });
+      }
+    }
+    render() {
+      if (this.state.error) {
+        return h(
+          "div",
+          {
+            style: {
+              padding: "16px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "10px",
+              fontSize: "12px"
+            }
+          },
+          h("div", { style: { fontWeight: 600, color: "var(--status-failed, #f87171)" } }, "Não foi possível renderizar o Transcript nativo aqui."),
+          h("div", { className: "of-muted of-mono", style: { fontSize: "11px" } }, this.state.error),
+          this.props.onFallback && h(
+            "button",
+            { type: "button", className: "of-btn", "data-variant": "primary", onClick: this.props.onFallback },
+            "Abrir atividade no Buzz ↗"
+          )
+        );
+      }
+      return this.props.children;
+    }
+  } : ({ children }) => children ?? null;
+  return function AgentActivityDrawer(props) {
+    var _a, _b;
+    const { target, liveTurn, onOpenChat, onOpenProfileInBuzz, onOpenConversation, onClose } = props;
+    React.useEffect(() => {
+      if (!target) return;
+      const onKey = (ev) => {
+        if (ev.key === "Escape") onClose();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [target, onClose]);
+    const resolved = React.useMemo(
+      () => resolveNativeAgentActivityTab(ctx, target),
+      [target == null ? void 0 : target.agentKey, target == null ? void 0 : target.pubkey, target == null ? void 0 : target.name, target == null ? void 0 : target.opening]
+    );
+    const noopDone = React.useCallback(() => {
+    }, []);
+    const noopSave = React.useCallback(async () => {
+    }, []);
+    const conversation = React.useMemo(() => {
+      if (!(target == null ? void 0 : target.channelId)) return void 0;
+      return {
+        channelId: target.channelId,
+        ...target.rootId ? { rootId: target.rootId } : {}
+      };
+    }, [target == null ? void 0 : target.channelId, target == null ? void 0 : target.rootId]);
+    const initialTranscript = React.useMemo(() => {
+      if (!(target == null ? void 0 : target.channelId)) return void 0;
+      return { opening: target.opening, done: noopDone };
+    }, [target == null ? void 0 : target.channelId, target == null ? void 0 : target.opening, noopDone]);
+    if (!target) return null;
+    const rawAgent = (resolved == null ? void 0 : resolved.rawAgent) || null;
+    const ActivityTabComponent = (resolved == null ? void 0 : resolved.ActivityTabComponent) || null;
+    const displayName = (rawAgent == null ? void 0 : rawAgent.name) || target.name || target.agentKey || "Agente";
+    const modelLabel = ((_a = rawAgent == null ? void 0 : rawAgent.config) == null ? void 0 : _a.model) ? `${((_b = rawAgent == null ? void 0 : rawAgent.config) == null ? void 0 : _b.provider) || "goose"} · ${rawAgent.config.model}` : "";
+    const resetKey = `${(rawAgent == null ? void 0 : rawAgent.key) || target.agentKey || target.pubkey || ""}:${target.channelId || ""}:${target.rootId || ""}:${target.opening}`;
+    return h(
+      "div",
+      {
+        className: "of-sheet-backdrop",
+        "data-agent-activity-drawer": "true",
+        onClick: (e) => {
+          if (e.target === e.currentTarget) onClose();
+        }
+      },
+      h(
+        "aside",
+        {
+          className: "of-sheet-panel",
+          role: "complementary",
+          "aria-label": `Atividade de ${displayName}`,
+          style: {
+            width: "min(560px, 95vw)",
+            height: "100%",
+            padding: 0,
+            gap: 0,
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column"
+          }
+        },
+        h(
+          "style",
+          null,
+          `
+            [data-orgfy-activity-body="true"] > div {
+              min-height: 100%;
+            }
+            [data-orgfy-activity-body="true"] section[aria-label] {
+              position: absolute;
+              inset: 0;
+              z-index: 5;
+              display: flex;
+              flex-direction: column;
+              min-height: 0;
+              height: 100%;
+              overflow: hidden;
+              background: var(--surface-panel, var(--card, #111318));
+            }
+          `
+        ),
+        // Cabeçalho compacto do drawer
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              padding: "12px 16px",
+              borderBottom: "1px solid var(--border)",
+              flexShrink: 0
+            }
+          },
+          (rawAgent == null ? void 0 : rawAgent.picture) ? h("img", {
+            src: rawAgent.picture,
+            alt: displayName,
+            style: {
+              width: "28px",
+              height: "28px",
+              borderRadius: "7px",
+              objectFit: "cover",
+              border: "1px solid var(--border)",
+              flexShrink: 0
+            }
+          }) : h(
+            "span",
+            {
+              className: "of-brand-icon",
+              style: { width: "28px", height: "28px", fontSize: "12px", flexShrink: 0 }
+            },
+            displayName.charAt(0).toUpperCase()
+          ),
+          h(
+            "div",
+            { style: { flex: 1, minWidth: 0 } },
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 } },
+              h(
+                "strong",
+                {
+                  style: {
+                    fontSize: "13.5px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap"
+                  }
+                },
+                `${displayName} · Atividade`
+              ),
+              liveTurn && h(
+                "span",
+                {
+                  className: "of-pill",
+                  "data-tone": liveTurn.state === "error" ? "failed" : "running",
+                  style: { fontSize: "10px", padding: "1px 6px", flexShrink: 0 }
+                },
+                liveTurn.state === "error" ? "Erro" : "Ao vivo"
+              )
+            ),
+            modelLabel && h(
+              "div",
+              {
+                className: "of-mono of-muted",
+                style: {
+                  fontSize: "10.5px",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap"
+                }
+              },
+              modelLabel
+            )
+          ),
+          h(
+            "div",
+            { style: { display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 } },
+            onOpenChat && h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                style: { padding: "4px 9px", fontSize: "11px" },
+                title: `Abrir chat lateral de ${displayName}`,
+                onClick: onOpenChat
+              },
+              "Chat ↗"
+            ),
+            onOpenProfileInBuzz && h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                style: { padding: "4px 9px", fontSize: "11px" },
+                title: `Abrir perfil de ${displayName} no Buzz`,
+                onClick: onOpenProfileInBuzz
+              },
+              "Perfil ↗"
+            ),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                style: { padding: "4px 9px", fontSize: "12px" },
+                title: "Fechar atividade",
+                "aria-label": "Fechar atividade",
+                onClick: onClose
+              },
+              "×"
+            )
+          )
+        ),
+        // Corpo com o componente nativo ActivityTab (abre direto no TranscriptView)
+        h(
+          "div",
+          {
+            "data-orgfy-activity-body": "true",
+            style: {
+              position: "relative",
+              flex: 1,
+              minHeight: 0,
+              overflowY: "auto",
+              padding: "14px 16px",
+              display: "flex",
+              flexDirection: "column"
+            }
+          },
+          ActivityTabComponent && rawAgent ? h(
+            ActivityErrorBoundary,
+            { resetKey, onFallback: onOpenProfileInBuzz },
+            h(ActivityTabComponent, {
+              key: `${rawAgent.key}:${target.channelId || ""}:${target.rootId || ""}`,
+              agent: rawAgent,
+              conversation,
+              initialTranscript,
+              close: onClose,
+              openConversation: onOpenConversation,
+              save: noopSave
+            })
+          ) : h(
+            "div",
+            {
+              className: "of-surface",
+              style: {
+                padding: "14px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+                fontSize: "12px"
+              }
+            },
+            h(
+              "div",
+              { style: { fontWeight: 600 } },
+              liveTurn ? liveTurn.stepLabel : `Transcript nativo indisponível para ${displayName}`
+            ),
+            h(
+              "div",
+              { className: "of-muted", style: { fontSize: "11.5px", lineHeight: 1.5 } },
+              "O tipo de agente deste runner não expôs uma aba nativa de atividade neste dispositivo. Você pode abrir o perfil ou o chat lateral no Buzz."
+            ),
+            onOpenProfileInBuzz && h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                "data-variant": "primary",
+                style: { alignSelf: "flex-start" },
+                onClick: onOpenProfileInBuzz
+              },
+              "Abrir perfil no Buzz ↗"
+            )
+          )
+        )
+      )
+    );
+  };
+}
 const DISCOVERY_AREAS = [
   "features",
   "ux",
@@ -56949,7 +57273,7 @@ function createFloor3DComponent(ctx) {
             ),
             h(
               "div",
-              { style: { display: "flex", gap: "6px", paddingTop: "2px" } },
+              { style: { display: "flex", gap: "6px", paddingTop: "2px", flexWrap: "wrap" } },
               onOpenAgentDm && (matchedTenantAg || matchedLive) && h(
                 "button",
                 {
@@ -56963,7 +57287,25 @@ function createFloor3DComponent(ctx) {
                     name: displayTitle
                   })
                 },
-                "Abrir chat lateral ↗"
+                "Chat lateral ↗"
+              ),
+              onOpenAgentActivity && (matchedTenantAg || matchedLive) && h(
+                "button",
+                {
+                  type: "button",
+                  className: "of-btn",
+                  "data-floor3d-popover-activity": (matchedTenantAg == null ? void 0 : matchedTenantAg.agentKey) || (matchedLive == null ? void 0 : matchedLive.key),
+                  style: { fontSize: "11px", padding: "5px 8px" },
+                  title: `Abrir Transcript / Atividade ao vivo de ${displayTitle}`,
+                  onClick: () => onOpenAgentActivity({
+                    key: (matchedTenantAg == null ? void 0 : matchedTenantAg.agentKey) || (matchedLive == null ? void 0 : matchedLive.key),
+                    pubkey: (matchedTenantAg == null ? void 0 : matchedTenantAg.pubkey) || (matchedLive == null ? void 0 : matchedLive.pubkey),
+                    name: displayTitle,
+                    channelId: (liveTurn == null ? void 0 : liveTurn.channelId) || void 0,
+                    rootId: (liveTurn == null ? void 0 : liveTurn.threadRootId) || (liveTurn == null ? void 0 : liveTurn.messageId) || void 0
+                  })
+                },
+                "Atividade"
               ),
               onOpenAgentProfile && (matchedTenantAg || matchedLive) && h(
                 "button",
@@ -59240,7 +59582,7 @@ function createBoardroom3DComponent(ctx) {
           ),
           h(
             "div",
-            { style: { display: "flex", gap: "6px", paddingTop: "2px" } },
+            { style: { display: "flex", gap: "6px", paddingTop: "2px", flexWrap: "wrap" } },
             props.onOpenAgentDm && focusedMeta.pubkey && h(
               "button",
               {
@@ -59250,7 +59592,28 @@ function createBoardroom3DComponent(ctx) {
                 style: { flex: 1, justifyContent: "center", fontSize: "11px", padding: "5px 8px" },
                 onClick: () => props.onOpenAgentDm({ key: focusedMeta.agentKey, pubkey: focusedMeta.pubkey, name: focusedMeta.displayName })
               },
-              "Abrir chat lateral ↗"
+              "Chat lateral ↗"
+            ),
+            props.onOpenAgentActivity && h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                "data-boardroom-popover-activity": focusedMeta.agentKey,
+                style: { fontSize: "11px", padding: "5px 8px" },
+                title: `Abrir Transcript / Atividade ao vivo de ${focusedMeta.displayName}`,
+                onClick: () => {
+                  var _a2, _b2, _c2;
+                  return props.onOpenAgentActivity({
+                    key: focusedMeta.agentKey,
+                    pubkey: focusedMeta.pubkey,
+                    name: focusedMeta.displayName,
+                    channelId: ((_a2 = focusedMeta.liveTurn) == null ? void 0 : _a2.channelId) || void 0,
+                    rootId: ((_b2 = focusedMeta.liveTurn) == null ? void 0 : _b2.threadRootId) || ((_c2 = focusedMeta.liveTurn) == null ? void 0 : _c2.messageId) || void 0
+                  });
+                }
+              },
+              "Atividade"
             ),
             props.onOpenAgentProfile && focusedMeta.pubkey && h(
               "button",
@@ -70077,6 +70440,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const Floor3D = createFloor3DComponent(ctx);
   const Boardroom3D = createBoardroom3DComponent(ctx);
   const HoldingTower3D = createHoldingTower3DComponent(ctx);
+  const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const crdtStore = getOrgfyCrdtStore(ctx);
@@ -70426,6 +70790,8 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const [scorecardDays, setScorecardDays] = React.useState(30);
     const [storeyFocus, setStoreyFocus] = React.useState("both");
     const [selectedAgentKey, setSelectedAgentKey] = React.useState(null);
+    const [activityDrawerTarget, setActivityDrawerTarget] = React.useState(null);
+    const activityOpeningRef = React.useRef(1);
     const [inboxFilter, setInboxFilter] = React.useState("all");
     const [inboxDismissedIds, setInboxDismissedIds] = React.useState(() => {
       try {
@@ -71457,7 +71823,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     );
     const handleOpenNativeAgentActivity = React.useCallback(
       async (target) => {
-        var _a2, _b2, _c2, _d2;
+        var _a2, _b2, _c2, _d2, _e2, _f3, _g2;
         const resolved = typeof target === "string" ? liveCrew.find((a) => a.key === target) || tenantAgents.find((a) => a.agentKey === target) : target;
         const resolvedKey = resolved && "key" in resolved ? resolved.key : resolved && "agentKey" in resolved ? resolved.agentKey : void 0;
         const crewByKey = resolvedKey ? liveCrew.find((a) => a.key === resolvedKey) : void 0;
@@ -71469,26 +71835,32 @@ function createFactoryAppComponent(ctx, opts = {}) {
         }) : void 0;
         const agentName = (resolved && "name" in resolved ? resolved.name : "") || (crewByPk == null ? void 0 : crewByPk.name) || (crewByKey == null ? void 0 : crewByKey.name) || "Agente";
         const targetChannel = (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") || resolveActiveChannelId(tenant) || ((_c2 = buzzCatalog.allChannels[0]) == null ? void 0 : _c2.id) || "";
+        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
+        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : void 0;
+        const nativeActivity = resolveNativeAgentActivityTab(ctx, {
+          agentKey: resolvedKey,
+          pubkey,
+          name: agentName
+        });
+        if (nativeActivity) {
+          activityOpeningRef.current += 1;
+          setActivityDrawerTarget({
+            agentKey: ((_d2 = nativeActivity.rawAgent) == null ? void 0 : _d2.key) || resolvedKey,
+            pubkey: pubkey || String(((_e2 = nativeActivity.rawAgent) == null ? void 0 : _e2.pubkey) || "").toLowerCase(),
+            name: ((_f3 = nativeActivity.rawAgent) == null ? void 0 : _f3.name) || agentName,
+            channelId: targetChannel || void 0,
+            rootId: validRootId,
+            opening: activityOpeningRef.current
+          });
+          return;
+        }
         if (!/^[0-9a-f]{64}$/.test(pubkey)) {
           notify2(`Pubkey de ${agentName} indisponível para abrir a atividade.`);
           return;
         }
         const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
-        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
-        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : void 0;
         const scope = resolveBuzzScope();
-        const panelsApi = ctx == null ? void 0 : ctx.panels;
-        if (targetChannel && typeof (panelsApi == null ? void 0 : panelsApi.requestOpen) === "function") {
-          try {
-            const opened = panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel, ...validRootId ? { rootId: validRootId } : {} }) || (validRootId ? panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel }) : false);
-            if (opened) {
-              notify2(`Atividade de ${agentName} aberta na lateral.`);
-              return;
-            }
-          } catch {
-          }
-        }
-        if (targetChannel && scope && typeof ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open) === "function") {
+        if (targetChannel && scope && typeof ((_g2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _g2.open) === "function") {
           const attempts = validRootId ? [
             { target: activityTarget, rootId: validRootId },
             { target: activityTarget }
@@ -72846,6 +73218,38 @@ Nota: ${evidence.note}`
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
+      }),
+      h(AgentActivityDrawer, {
+        target: activityDrawerTarget,
+        liveTurn: (activityDrawerTarget == null ? void 0 : activityDrawerTarget.pubkey) ? telemetry.byPubkey[activityDrawerTarget.pubkey.toLowerCase()] || null : null,
+        onOpenChat: () => {
+          if (!activityDrawerTarget) return;
+          const target = activityDrawerTarget;
+          setActivityDrawerTarget(null);
+          if (target.channelId && openSideTabRef.current) {
+            openSideTabRef.current(
+              target.rootId ? { channelId: target.channelId, threadId: target.rootId } : { channelId: target.channelId },
+              { keep: true }
+            );
+          } else {
+            void handleOpenAgentDmInBuzz({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+          }
+        },
+        onOpenProfileInBuzz: () => {
+          if (!activityDrawerTarget) return;
+          const target = activityDrawerTarget;
+          setActivityDrawerTarget(null);
+          void handleOpenNativeAgentProfile({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+        },
+        onOpenConversation: (chId, threadRootId) => {
+          setActivityDrawerTarget(null);
+          if (chId && openSideTabRef.current) {
+            openSideTabRef.current(threadRootId ? { channelId: chId, threadId: threadRootId } : { channelId: chId }, { keep: true });
+          } else if (chId) {
+            void navigateToBuzzChannel(ctx, chId, { preferFullPage: true, sideTabOpener: openSideTabRef.current });
+          }
+        },
+        onClose: () => setActivityDrawerTarget(null)
       }),
       renderCommandPalette(
         {

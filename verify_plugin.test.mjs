@@ -2660,16 +2660,20 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   });
 
 
-  test("v18.12: botão de Atividade (View activity) conectado em Floor3D, Boardroom3D e FactoryBoardAndFloor", () => {
+  test("v18.12: botão de Atividade (View activity) abre Transcript nativo via ActivityTab no Conselho 3D e na Fábrica 3D", () => {
     const fbf = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryBoardAndFloor.tsx"), "utf8");
     const fa = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
+    const aad = fs.readFileSync(path.resolve(__dirname, "src/factory/AgentActivityDrawer.ts"), "utf8");
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     const wiredCount = (fbf.match(/if \(props\.onOpenAgentActivity\) props\.onOpenAgentActivity\(ag\)/g) || []).length;
     assert.equal(wiredCount, 2, "FactoryBoardAndFloor deve conectar onOpenAgentActivity em Boardroom3D e Floor3D");
-    assert.ok(fa.includes("buzz:profile?agent=${pubkey}&tab=activity"), "FactoryApp deve usar destino nativo tab=activity");
-    assert.ok(fa.includes("panelsApi?.requestOpen"), "FactoryApp deve tentar ctx.panels.requestOpen antes de navigation.open");
-    assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no Floor3D");
-    assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no Boardroom3D");
+    assert.ok(fa.includes("resolveNativeAgentActivityTab"), "FactoryApp deve resolver a aba nativa role=activity do agente");
+    assert.ok(aad.includes("initialTranscript"), "AgentActivityDrawer deve passar initialTranscript para abrir direto no Transcript");
+    assert.ok(bundle.includes("data-agent-activity-drawer"), "bundle deve conter o drawer nativo de atividade/Transcript");
+    assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no balão do Floor3D");
+    assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no balão do Boardroom3D");
+    assert.ok(bundle.includes("data-floor3d-popover-activity"), "bundle deve conter botão Atividade no popover do Floor3D");
+    assert.ok(bundle.includes("data-boardroom-popover-activity"), "bundle deve conter botão Atividade no popover do Boardroom3D");
   });
 
   test("v18.11: readBuzzLiveTelemetry agrupa múltiplos turnos enfileirados no mesmo agente+canal em 1 card (+N na fila)", () => {

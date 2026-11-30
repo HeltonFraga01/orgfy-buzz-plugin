@@ -2119,7 +2119,7 @@ export function createBoardroom3DComponent(ctx: Context) {
             ),
             h(
               "div",
-              { style: { display: "flex", gap: "6px", paddingTop: "2px" } },
+              { style: { display: "flex", gap: "6px", paddingTop: "2px", flexWrap: "wrap" } },
               props.onOpenAgentDm && focusedMeta.pubkey &&
                 h(
                   "button",
@@ -2130,7 +2130,27 @@ export function createBoardroom3DComponent(ctx: Context) {
                     style: { flex: 1, justifyContent: "center", fontSize: "11px", padding: "5px 8px" },
                     onClick: () => props.onOpenAgentDm!({ key: focusedMeta.agentKey, pubkey: focusedMeta.pubkey, name: focusedMeta.displayName }),
                   },
-                  "Abrir chat lateral ↗"
+                  "Chat lateral ↗"
+                ),
+              props.onOpenAgentActivity &&
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "of-btn",
+                    "data-boardroom-popover-activity": focusedMeta.agentKey,
+                    style: { fontSize: "11px", padding: "5px 8px" },
+                    title: `Abrir Transcript / Atividade ao vivo de ${focusedMeta.displayName}`,
+                    onClick: () =>
+                      props.onOpenAgentActivity!({
+                        key: focusedMeta.agentKey,
+                        pubkey: focusedMeta.pubkey,
+                        name: focusedMeta.displayName,
+                        channelId: focusedMeta.liveTurn?.channelId || undefined,
+                        rootId: focusedMeta.liveTurn?.threadRootId || focusedMeta.liveTurn?.messageId || undefined,
+                      }),
+                  },
+                  "Atividade"
                 ),
               props.onOpenAgentProfile && focusedMeta.pubkey &&
                 h(

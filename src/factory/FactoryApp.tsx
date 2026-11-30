@@ -14,6 +14,7 @@ import {
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import { renderAgentProfileDrawer, renderFactoryBoardAndFloor, type LiveCrewAgent } from "./FactoryBoardAndFloor";
+import { createAgentActivityDrawer, resolveNativeAgentActivityTab, type AgentActivityTarget } from "./AgentActivityDrawer";
 import { createCodeDenInspectorDrawer } from "../components/CodeDenInspectorDrawer";
 import { createFloor3DComponent } from "./codeden-floor/Floor3DCanvas";
 import { createBoardroom3DComponent } from "./Boardroom3DCanvas";
@@ -111,6 +112,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const Floor3D = createFloor3DComponent(ctx);
   const Boardroom3D = createBoardroom3DComponent(ctx);
   const HoldingTower3D = createHoldingTower3DComponent(ctx);
+  const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const crdtStore = getOrgfyCrdtStore(ctx);
@@ -491,6 +493,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [scorecardDays, setScorecardDays] = React.useState<7 | 30 | 90>(30);
     const [storeyFocus, setStoreyFocus] = React.useState<"workshop" | "lookout" | "both" | "tower">("both");
     const [selectedAgentKey, setSelectedAgentKey] = React.useState<string | null>(null);
+    const [activityDrawerTarget, setActivityDrawerTarget] = React.useState<AgentActivityTarget | null>(null);
+    const activityOpeningRef = React.useRef<number>(1);
     const [inboxFilter, setInboxFilter] = React.useState<"all" | "asks" | "reviews" | "problems">("all");
     const [inboxDismissedIds, setInboxDismissedIds] = React.useState<string[]>(() => {
       try {
@@ -1635,30 +1639,37 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           resolveActiveChannelId(tenant) ||
           buzzCatalog.allChannels[0]?.id ||
           "";
+        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
+        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : undefined;
+
+        // 1) Prioridade: abre o Transcript nativo do Buzz (ActivityTab + TranscriptPanel) no drawer lateral
+        // sem sair do Conselho 3D ou do Andar 3D (contorna a limitação do Map privado `transcriptRequests` do host).
+        const nativeActivity = resolveNativeAgentActivityTab(ctx, {
+          agentKey: resolvedKey,
+          pubkey,
+          name: agentName,
+        });
+        if (nativeActivity) {
+          activityOpeningRef.current += 1;
+          setActivityDrawerTarget({
+            agentKey: nativeActivity.rawAgent?.key || resolvedKey,
+            pubkey: pubkey || String(nativeActivity.rawAgent?.pubkey || "").toLowerCase(),
+            name: nativeActivity.rawAgent?.name || agentName,
+            channelId: targetChannel || undefined,
+            rootId: validRootId,
+            opening: activityOpeningRef.current,
+          });
+          return;
+        }
+
         if (!/^[0-9a-f]{64}$/.test(pubkey)) {
           notify(`Pubkey de ${agentName} indisponível para abrir a atividade.`);
           return;
         }
         const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
-        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
-        const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : undefined;
         const scope = resolveBuzzScope();
 
-        // 1) Tenta abrir o painel Activity direto na barra lateral atual sem sair da Fábrica 3D
-        const panelsApi = (ctx as any)?.panels;
-        if (targetChannel && typeof panelsApi?.requestOpen === "function") {
-          try {
-            const opened =
-              panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel, ...(validRootId ? { rootId: validRootId } : {}) }) ||
-              (validRootId ? panelsApi.requestOpen({ target: activityTarget, channelId: targetChannel }) : false);
-            if (opened) {
-              notify(`Atividade de ${agentName} aberta na lateral.`);
-              return;
-            }
-          } catch {}
-        }
-
-        // 2) Abre via navigation.open na conversa com detail.target = tab=activity (com rootId hex64 validado; fallback sem rootId)
+        // 2) Fallback: tenta abrir via navigation.open na conversa com detail.target = tab=activity
         if (targetChannel && scope && typeof (ctx as any)?.navigation?.open === "function") {
           const attempts = validRootId
             ? [
@@ -1683,7 +1694,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           }
         }
 
-        // 3) Fallback: abre o perfil nativo do agente
+        // 3) Último fallback: abre o perfil nativo do agente
         await handleOpenNativeAgentProfile(target);
       },
       [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify, handleOpenNativeAgentProfile]
@@ -3182,6 +3193,40 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null),
+      }),
+      h(AgentActivityDrawer, {
+        target: activityDrawerTarget,
+        liveTurn: activityDrawerTarget?.pubkey
+          ? telemetry.byPubkey[activityDrawerTarget.pubkey.toLowerCase()] || null
+          : null,
+        onOpenChat: () => {
+          if (!activityDrawerTarget) return;
+          const target = activityDrawerTarget;
+          setActivityDrawerTarget(null);
+          if (target.channelId && openSideTabRef.current) {
+            openSideTabRef.current(
+              target.rootId ? { channelId: target.channelId, threadId: target.rootId } : { channelId: target.channelId },
+              { keep: true }
+            );
+          } else {
+            void handleOpenAgentDmInBuzz({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+          }
+        },
+        onOpenProfileInBuzz: () => {
+          if (!activityDrawerTarget) return;
+          const target = activityDrawerTarget;
+          setActivityDrawerTarget(null);
+          void handleOpenNativeAgentProfile({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+        },
+        onOpenConversation: (chId: string, threadRootId?: string) => {
+          setActivityDrawerTarget(null);
+          if (chId && openSideTabRef.current) {
+            openSideTabRef.current(threadRootId ? { channelId: chId, threadId: threadRootId } : { channelId: chId }, { keep: true });
+          } else if (chId) {
+            void navigateToBuzzChannel(ctx, chId, { preferFullPage: true, sideTabOpener: openSideTabRef.current });
+          }
+        },
+        onClose: () => setActivityDrawerTarget(null),
       }),
       renderCommandPalette(
         {

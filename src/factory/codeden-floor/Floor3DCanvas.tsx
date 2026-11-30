@@ -1762,7 +1762,7 @@ export function createFloor3DComponent(ctx: Context) {
             ),
             h(
               "div",
-              { style: { display: "flex", gap: "6px", paddingTop: "2px" } },
+              { style: { display: "flex", gap: "6px", paddingTop: "2px", flexWrap: "wrap" } },
               onOpenAgentDm && (matchedTenantAg || matchedLive) &&
                 h(
                   "button",
@@ -1778,7 +1778,27 @@ export function createFloor3DComponent(ctx: Context) {
                         name: displayTitle,
                       }),
                   },
-                  "Abrir chat lateral ↗"
+                  "Chat lateral ↗"
+                ),
+              onOpenAgentActivity && (matchedTenantAg || matchedLive) &&
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "of-btn",
+                    "data-floor3d-popover-activity": matchedTenantAg?.agentKey || matchedLive?.key,
+                    style: { fontSize: "11px", padding: "5px 8px" },
+                    title: `Abrir Transcript / Atividade ao vivo de ${displayTitle}`,
+                    onClick: () =>
+                      onOpenAgentActivity({
+                        key: matchedTenantAg?.agentKey || matchedLive?.key,
+                        pubkey: matchedTenantAg?.pubkey || matchedLive?.pubkey,
+                        name: displayTitle,
+                        channelId: liveTurn?.channelId || undefined,
+                        rootId: liveTurn?.threadRootId || liveTurn?.messageId || undefined,
+                      }),
+                  },
+                  "Atividade"
                 ),
               onOpenAgentProfile && (matchedTenantAg || matchedLive) &&
                 h(
