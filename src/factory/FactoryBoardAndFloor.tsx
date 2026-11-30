@@ -484,6 +484,9 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
               if (props.onOpenAgentProfileNative) props.onOpenAgentProfileNative(ag);
               else if (ag.key) onSelectAgentKey(ag.key);
             },
+            onOpenAgentActivity: (ag: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => {
+              if (props.onOpenAgentActivity) props.onOpenAgentActivity(ag);
+            },
           })
         : // Modo Andar (Floor): Motor 3D Three.js 1:1 oficial do CodeDen isolado por empresa (key=tenant)
         props.Floor3D
@@ -500,6 +503,9 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
             onOpenAgentProfile: (ag: { key?: string; pubkey?: string; name?: string }) => {
               if (props.onOpenAgentProfileNative) props.onOpenAgentProfileNative(ag);
               else if (ag.key) onSelectAgentKey(ag.key);
+            },
+            onOpenAgentActivity: (ag: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => {
+              if (props.onOpenAgentActivity) props.onOpenAgentActivity(ag);
             },
           })
         : h(

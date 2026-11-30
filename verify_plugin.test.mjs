@@ -2659,6 +2659,19 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(irisSavesB.length, 1);
   });
 
+
+  test("v18.12: botão de Atividade (View activity) conectado em Floor3D, Boardroom3D e FactoryBoardAndFloor", () => {
+    const fbf = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryBoardAndFloor.tsx"), "utf8");
+    const fa = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    const wiredCount = (fbf.match(/if \(props\.onOpenAgentActivity\) props\.onOpenAgentActivity\(ag\)/g) || []).length;
+    assert.equal(wiredCount, 2, "FactoryBoardAndFloor deve conectar onOpenAgentActivity em Boardroom3D e Floor3D");
+    assert.ok(fa.includes("buzz:profile?agent=${pubkey}&tab=activity"), "FactoryApp deve usar destino nativo tab=activity");
+    assert.ok(fa.includes("panelsApi?.requestOpen"), "FactoryApp deve tentar ctx.panels.requestOpen antes de navigation.open");
+    assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no Floor3D");
+    assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no Boardroom3D");
+  });
+
   test("v18.11: readBuzzLiveTelemetry agrupa múltiplos turnos enfileirados no mesmo agente+canal em 1 card (+N na fila)", () => {
     const irisPk = "1fae49a2a9836feaeed54650c0314324e6c9c2bf7138ab17855fcaa399a0406b";
     const orgfyCh = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
