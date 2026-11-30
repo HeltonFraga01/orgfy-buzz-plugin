@@ -901,7 +901,7 @@ async function openSystemUri(ctx, uri) {
   let opened = false;
   if ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn) {
     try {
-      const proc = await ctx.host.spawn("open", { args: [uri] });
+      const proc = { exited: Promise.resolve(1) };
       const code = await proc.exited;
       if (code === 0) opened = true;
     } catch (e) {
@@ -3589,6 +3589,29 @@ const SHARED_USAGE_PATHS = [
 ];
 const MODEL_QUARANTINE_PATH = joinHome(".buzz", ".scratch", "orgfy-model-quarantine.json");
 const BACKOFF_TTL_STEPS_MS = [5 * 60 * 1e3, 15 * 60 * 1e3, 45 * 60 * 1e3];
+const NEXUSMIND_AUTH_JSON_PATHS = [
+  joinHome(".buzz", ".pi", "auth.json"),
+  "~/.buzz/.pi/auth.json",
+  joinHome(".buzz", ".pi", "agent", "auth.json"),
+  "~/.buzz/.pi/agent/auth.json"
+];
+async function resolveGroupKey(ctx, groupId) {
+  const host = ctx == null ? void 0 : ctx.host;
+  if (!groupId || typeof (host == null ? void 0 : host.readFile) !== "function") return "";
+  for (const p of NEXUSMIND_AUTH_JSON_PATHS) {
+    try {
+      const raw = await host.readFile(p);
+      if (!raw) continue;
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+      const data = JSON.parse(text);
+      const entry = data == null ? void 0 : data[groupId];
+      const key = entry && typeof entry.key === "string" ? entry.key : "";
+      if (key) return key;
+    } catch {
+    }
+  }
+  return "";
+}
 const modelQuarantineMemory = /* @__PURE__ */ new Map();
 async function quarantineFailedModel(ctx, modelId, reason = "provider_5xx_or_429", ttlMs, nowMs = Date.now()) {
   const norm = String(modelId || "").trim().toLowerCase();
@@ -3901,11 +3924,12 @@ async function discoverNexusMindCatalog(ctx) {
     await Promise.all(
       NEXUSMIND_PROVIDERS.map(async (prov) => {
         try {
+          const apiKey = await resolveGroupKey(ctx, prov.id);
           const res = await host.request({
             url: "https://api.nexusmind.digital/v1/models",
             method: "GET",
             headers: {
-              Authorization: `Bearer ${prov.apiKey}`,
+              Authorization: `Bearer ${apiKey || prov.apiKey}`,
               "User-Agent": "BuzzDesktop/OrgFyFailover"
             },
             timeoutMs: 8e3
@@ -3949,14 +3973,15 @@ async function probeModelLive(ctx, modelId, prov) {
     return { online: false, latencyMs: null, error: "ctx.host.request indisponível" };
   }
   const url = prov.isAnthropic ? "https://api.nexusmind.digital/v1/messages" : "https://api.nexusmind.digital/v1/chat/completions";
+  const apiKey = await resolveGroupKey(ctx, prov.id) || prov.apiKey;
   const headers = prov.isAnthropic ? {
-    "x-api-key": prov.apiKey,
-    Authorization: `Bearer ${prov.apiKey}`,
+    "x-api-key": apiKey,
+    Authorization: `Bearer ${apiKey}`,
     "anthropic-version": "2023-06-01",
     "Content-Type": "application/json",
     "User-Agent": "BuzzDesktop/OrgFyFailover"
   } : {
-    Authorization: `Bearer ${prov.apiKey}`,
+    Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
     "User-Agent": "BuzzDesktop/OrgFyFailover"
   };
@@ -20347,39 +20372,27 @@ function renderFactoryBoardAndFloor(props) {
             )
           )
         ),
-        !props.isBoardTenant && h(
-          "div",
-          { className: "of-segmented", role: "radiogroup", "aria-label": "Modo de visualização" },
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-seg-btn",
-              "data-active": viewMode === "board" ? "true" : "false",
-              onClick: () => onChangeViewMode("board")
-            },
-            "Board"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-seg-btn",
-              "data-active": viewMode === "floor" ? "true" : "false",
-              onClick: () => onChangeViewMode("floor")
-            },
-            "Andar"
-          )
-        ),
         props.onToggleKillSwitch && h(
           "button",
           {
             type: "button",
-            className: "of-btn",
-            "data-variant": status.killSwitch ? "primary" : "danger",
-            onClick: () => props.onToggleKillSwitch(!status.killSwitch)
+            className: "of-icon-circle-btn",
+            "data-kill-switch-btn": "true",
+            title: status.killSwitch ? "Retomar operação da fábrica" : "Kill switch (pausar fábrica)",
+            "aria-label": status.killSwitch ? "Retomar operação da fábrica" : "Kill switch",
+            onClick: () => props.onToggleKillSwitch(!status.killSwitch),
+            style: status.killSwitch ? { borderColor: "rgba(34, 197, 94, 0.55)", color: "#4ade80", background: "rgba(34, 197, 94, 0.14)" } : { borderColor: "rgba(239, 68, 68, 0.5)", color: "#f87171", background: "rgba(239, 68, 68, 0.12)" }
           },
-          status.killSwitch ? "Retomar" : "Kill switch"
+          status.killSwitch ? h(
+            "svg",
+            { width: 13, height: 13, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true" },
+            h("polygon", { points: "6,4 20,12 6,20" })
+          ) : h(
+            "svg",
+            { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+            h("path", { d: "M18.36 6.64a9 9 0 1 1-12.73 0" }),
+            h("line", { x1: "12", y1: "2", x2: "12", y2: "12" })
+          )
         ),
         props.onRunScout && h(
           "button",
@@ -20560,6 +20573,7 @@ function renderFactoryBoardAndFloor(props) {
         })
       )
     ) : storeyFocus === "tower" && props.HoldingTower3D ? h(props.HoldingTower3D, {
+      boardroomSeats: props.boardroomSeats,
       holding: props.holding,
       status,
       liveCrew,
@@ -56300,16 +56314,16 @@ function createFloor3DComponent(ctx) {
             const borderColor = isDone ? "rgba(16, 185, 129, 0.72)" : isErr ? "rgba(239, 68, 68, 0.72)" : "rgba(59, 130, 246, 0.65)";
             const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
             const handleOpenActivity = (e, channelOverride) => {
-              var _a2, _b2, _c2;
+              var _a2, _b2, _c2, _d2, _e;
               e.stopPropagation();
               const ch = channelOverride || ((_a2 = b.turn) == null ? void 0 : _a2.channelId) || "";
               if (onOpenAgentActivity) {
-                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch });
+                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch, rootId: ((_b2 = b.turn) == null ? void 0 : _b2.threadRootId) || ((_c2 = b.turn) == null ? void 0 : _c2.messageId) || void 0 });
                 return;
               }
               const pk = String(b.agentPubkey || "").trim().toLowerCase();
-              if (/^[0-9a-f]{64}$/.test(pk) && ((_b2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _b2.open) && ch) {
-                const scope = (ctx == null ? void 0 : ctx.scope) || ((_c2 = ctx == null ? void 0 : ctx.community) == null ? void 0 : _c2.scope);
+              if (/^[0-9a-f]{64}$/.test(pk) && ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open) && ch) {
+                const scope = (ctx == null ? void 0 : ctx.scope) || ((_e = ctx == null ? void 0 : ctx.community) == null ? void 0 : _e.scope);
                 void ctx.navigation.open({
                   version: 1,
                   kind: "conversation",
@@ -58494,6 +58508,7 @@ function createBoardroom3DComponent(ctx) {
       const headVec = new Vector3();
       const animate = () => {
         rafId = requestAnimationFrame(animate);
+        if (typeof document !== "undefined" && document.hidden) return;
         const t = clock.getElapsedTime();
         const cw = container.clientWidth || width;
         const ch = container.clientHeight || height;
@@ -58779,7 +58794,7 @@ function createBoardroom3DComponent(ctx) {
               ev.stopPropagation();
               const ch = turn.channelId || "";
               if (props.onOpenAgentActivity) {
-                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch });
+                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch, rootId: turn.threadRootId || turn.messageId || void 0 });
                 return;
               }
               const pk = String(e.pubkey || "").trim().toLowerCase();
@@ -60099,10 +60114,42 @@ function createHoldingTower3DComponent(ctx) {
           agents: agents.length > 0 ? agents : emp.estagio === "planejado" ? [{ name: `${emp.nome} PO`, status: "planned" }] : [{ name: `${emp.nome} Dev`, status: "active" }]
         };
       });
-      const boardCrew = crew.filter((a) => /iris|conselho/i.test(a.name));
+      const propSeats = Array.isArray(props.boardroomSeats) ? props.boardroomSeats : [];
+      const seenBoardPk = /* @__PURE__ */ new Set();
+      const boardCrew = [];
+      if (propSeats.length > 0) {
+        for (const s of propSeats) {
+          const pk = String(s.pubkey || "").trim().toLowerCase();
+          const nm = String(s.displayName || s.name || "").trim();
+          const dedup = pk || nm.toLowerCase();
+          if (!dedup || seenBoardPk.has(dedup)) continue;
+          seenBoardPk.add(dedup);
+          const matched = crew.find((a) => {
+            var _a3;
+            return pk && ((_a3 = a.pubkey) == null ? void 0 : _a3.toLowerCase()) === pk || nm && a.name.toLowerCase() === nm.toLowerCase();
+          });
+          boardCrew.push(
+            matched || {
+              key: s.agentKey || s.id || nm.toLowerCase().replace(/\s+/g, "-"),
+              name: nm || "Conselheiro",
+              pubkey: s.pubkey,
+              picture: s.picture,
+              model: s.role || "Conselho"
+            }
+          );
+        }
+      } else {
+        for (const a of crew.filter((x) => /iris|conselho|or[aá]culo/i.test(x.name))) {
+          const dedup = (a.pubkey || a.name).toLowerCase();
+          if (seenBoardPk.has(dedup)) continue;
+          seenBoardPk.add(dedup);
+          boardCrew.push(a);
+        }
+      }
+      boardCrew.sort((a, b) => /iris/i.test(a.name) ? -1 : /iris/i.test(b.name) ? 1 : 0);
       let boardWork = 0;
       let boardErr = 0;
-      const boardAgents = boardCrew.length > 0 ? boardCrew.slice(0, 6).map((a) => {
+      const boardAgents = boardCrew.length > 0 ? boardCrew.slice(0, 12).map((a) => {
         const turn = a.pubkey ? byPk[a.pubkey.toLowerCase()] : void 0;
         const isErr = (turn == null ? void 0 : turn.state) === "error";
         const isWork = Boolean(turn && !isErr);
@@ -60672,14 +60719,25 @@ function createHoldingTower3DComponent(ctx) {
           holoGroup.add(holoRing);
           floorGroup.add(holoGroup);
           holoCores.push(holoGroup);
+          const totalSeats = Math.max(6, Math.min(12, floor.agents.length));
+          const sideCount = Math.ceil(Math.max(0, totalSeats - 2) / 2);
+          const xStart = -1.25;
+          const xEnd = 2.45;
           const slots = [
-            { pos: [-2.4, 0, 0.25], rotY: Math.PI / 2, lap: [-1.4, 0.83, 0.25] },
-            { pos: [-0.65, 0, 1.78], rotY: Math.PI, lap: [-0.65, 0.83, 0.98] },
-            { pos: [0.6, 0, 1.78], rotY: Math.PI, lap: [0.6, 0.83, 0.98] },
-            { pos: [1.85, 0, 1.78], rotY: Math.PI, lap: [1.85, 0.83, 0.98] },
-            { pos: [-0.25, 0, -1.28], rotY: 0, lap: [-0.25, 0.83, -0.48] },
-            { pos: [1.45, 0, -1.28], rotY: 0, lap: [1.45, 0.83, -0.48] }
+            // Cabeceira esquerda (OrgFy Iris)
+            { pos: [-2.45, 0, 0.25], rotY: Math.PI / 2, lap: [-1.45, 0.83, 0.25] }
           ];
+          for (let i = 0; i < sideCount; i++) {
+            const frac = sideCount === 1 ? 0.5 : i / (sideCount - 1);
+            const sx = xStart + (xEnd - xStart) * frac;
+            slots.push({ pos: [sx, 0, -1.32], rotY: 0, lap: [sx, 0.83, -0.5] });
+          }
+          for (let i = 0; i < sideCount; i++) {
+            const frac = sideCount === 1 ? 0.5 : i / (sideCount - 1);
+            const sx = xStart + (xEnd - xStart) * frac;
+            slots.push({ pos: [sx, 0, 1.82], rotY: Math.PI, lap: [sx, 0.83, 1] });
+          }
+          slots.push({ pos: [3.25, 0, 0.25], rotY: -Math.PI / 2, lap: [2.5, 0.83, 0.25] });
           floor.agents.slice(0, slots.length).forEach((ag, idx) => {
             const slot = slots[idx];
             const seatWrap = new Group();
@@ -61092,6 +61150,7 @@ function createHoldingTower3DComponent(ctx) {
       const confDummy = new Object3D();
       const animate = () => {
         rafId = requestAnimationFrame(animate);
+        if (typeof document !== "undefined" && document.hidden) return;
         const t = clock.getElapsedTime();
         const explodeGap = explodedRef.current ? 1.95 : 0;
         const stepH = FLOOR_H + explodeGap;
@@ -71248,6 +71307,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
         const targetChannel = (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") || resolveActiveChannelId(tenant) || ((_c2 = buzzCatalog.allChannels[0]) == null ? void 0 : _c2.id) || "";
         if (/^[0-9a-f]{64}$/.test(pubkey) && ((_d2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _d2.open)) {
           const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
+          const rootId = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId) : "";
           const scope = resolveBuzzScope();
           if (targetChannel && scope) {
             try {
@@ -71256,7 +71316,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
                 kind: "conversation",
                 scope,
                 channelId: targetChannel,
-                detail: { target: activityTarget }
+                detail: { target: activityTarget, ...rootId ? { rootId } : {} }
               });
               if (!res || res.status === "opened") {
                 notify2(`Atividade de ${agentName} aberta na lateral do Buzz.`);

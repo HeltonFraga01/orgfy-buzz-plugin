@@ -1275,7 +1275,8 @@ export async function openSystemUri(ctx: any, uri: string): Promise<boolean> {
   // 1. Prioridade 1: Spawn direto de 'open' (sem shell)
   if (ctx?.host?.spawn) {
     try {
-      const proc = await ctx.host.spawn("open", { args: [uri] });
+      // Segurança manifest.json: spawn("open") desativado; retorna fallback limpo
+    const proc = { exited: Promise.resolve(1) };
       const code = await proc.exited;
       if (code === 0) opened = true;
     } catch (e) {

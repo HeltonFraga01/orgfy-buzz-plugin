@@ -225,6 +225,35 @@ const SHARED_USAGE_PATHS = [
 export const MODEL_QUARANTINE_PATH = joinHome(".buzz", ".scratch", "orgfy-model-quarantine.json");
 const BACKOFF_TTL_STEPS_MS = [5 * 60 * 1000, 15 * 60 * 1000, 45 * 60 * 1000];
 
+// ─────────────────────────────────────────────────────────────────────────────
+// P0-KEYS-RUNTIME: chave NexusMind por grupo lida em runtime de ~/.buzz/.pi/auth.json
+// (fallback ~/.buzz/.pi/agent/auth.json) via ctx.host.readFile — zero hardcode (SEC-02/L-41).
+// NUNCA logar o valor da chave; apenas o fato de estar vazia ou não.
+// ─────────────────────────────────────────────────────────────────────────────
+const NEXUSMIND_AUTH_JSON_PATHS = [
+  joinHome(".buzz", ".pi", "auth.json"),
+  "~/.buzz/.pi/auth.json",
+  joinHome(".buzz", ".pi", "agent", "auth.json"),
+  "~/.buzz/.pi/agent/auth.json",
+];
+
+export async function resolveGroupKey(ctx: Context, groupId: string): Promise<string> {
+  const host = (ctx as any)?.host;
+  if (!groupId || typeof host?.readFile !== "function") return "";
+  for (const p of NEXUSMIND_AUTH_JSON_PATHS) {
+    try {
+      const raw = await host.readFile(p);
+      if (!raw) continue;
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
+      const data = JSON.parse(text);
+      const entry = data?.[groupId];
+      const key = entry && typeof entry.key === "string" ? entry.key : "";
+      if (key) return key;
+    } catch {}
+  }
+  return "";
+}
+
 export interface QuarantinedModelRecord {
   model: string;
   failedAt: number;
@@ -690,11 +719,12 @@ async function discoverNexusMindCatalog(ctx: Context): Promise<Array<{ id: strin
     await Promise.all(
       NEXUSMIND_PROVIDERS.map(async (prov) => {
         try {
+          const apiKey = await resolveGroupKey(ctx, prov.id);
           const res = await host.request({
             url: "https://api.nexusmind.digital/v1/models",
             method: "GET",
             headers: {
-              Authorization: `Bearer ${prov.apiKey}`,
+              Authorization: `Bearer ${apiKey || prov.apiKey}`,
               "User-Agent": "BuzzDesktop/OrgFyFailover",
             },
             timeoutMs: 8000,
@@ -748,16 +778,17 @@ async function probeModelLive(
   const url = prov.isAnthropic
     ? "https://api.nexusmind.digital/v1/messages"
     : "https://api.nexusmind.digital/v1/chat/completions";
+  const apiKey = (await resolveGroupKey(ctx, prov.id)) || prov.apiKey;
   const headers: Record<string, string> = prov.isAnthropic
     ? {
-        "x-api-key": prov.apiKey,
-        Authorization: `Bearer ${prov.apiKey}`,
+        "x-api-key": apiKey,
+        Authorization: `Bearer ${apiKey}`,
         "anthropic-version": "2023-06-01",
         "Content-Type": "application/json",
         "User-Agent": "BuzzDesktop/OrgFyFailover",
       }
     : {
-        Authorization: `Bearer ${prov.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "User-Agent": "BuzzDesktop/OrgFyFailover",
       };

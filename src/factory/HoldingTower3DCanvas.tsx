@@ -54,6 +54,7 @@ export interface HoldingTowerFloorInfo {
 }
 
 export interface HoldingTower3DProps {
+  boardroomSeats?: Array<{ id?: string; displayName?: string; name?: string; role?: string; agentKey?: string; pubkey?: string; picture?: string }>;
   holding?: HoldingControlPlaneSnapshot | null;
   status?: FactoryStatusPayload;
   liveCrew: LiveCrewAgent[];
@@ -1025,12 +1026,42 @@ export function createHoldingTower3DComponent(ctx: Context) {
         };
       });
 
-      const boardCrew = crew.filter((a) => /iris|conselho/i.test(a.name));
+      const propSeats = Array.isArray(props.boardroomSeats) ? props.boardroomSeats : [];
+      const seenBoardPk = new Set<string>();
+      const boardCrew: typeof crew = [];
+      if (propSeats.length > 0) {
+        for (const s of propSeats) {
+          const pk = String(s.pubkey || "").trim().toLowerCase();
+          const nm = String(s.displayName || s.name || "").trim();
+          const dedup = pk || nm.toLowerCase();
+          if (!dedup || seenBoardPk.has(dedup)) continue;
+          seenBoardPk.add(dedup);
+          const matched = crew.find((a) => (pk && a.pubkey?.toLowerCase() === pk) || (nm && a.name.toLowerCase() === nm.toLowerCase()));
+          boardCrew.push(
+            matched || {
+              key: s.agentKey || s.id || nm.toLowerCase().replace(/\s+/g, "-"),
+              name: nm || "Conselheiro",
+              pubkey: s.pubkey,
+              picture: s.picture,
+              model: s.role || "Conselho",
+            } as any
+          );
+        }
+      } else {
+        for (const a of crew.filter((x) => /iris|conselho|or[aá]culo/i.test(x.name))) {
+          const dedup = (a.pubkey || a.name).toLowerCase();
+          if (seenBoardPk.has(dedup)) continue;
+          seenBoardPk.add(dedup);
+          boardCrew.push(a);
+        }
+      }
+      // Garante OrgFy Iris na cabeceira (índice 0)
+      boardCrew.sort((a, b) => (/iris/i.test(a.name) ? -1 : /iris/i.test(b.name) ? 1 : 0));
       let boardWork = 0;
       let boardErr = 0;
       const boardAgents =
         boardCrew.length > 0
-          ? boardCrew.slice(0, 6).map((a) => {
+          ? boardCrew.slice(0, 12).map((a) => {
               const turn = a.pubkey ? byPk[a.pubkey.toLowerCase()] : undefined;
               const isErr = turn?.state === "error";
               const isWork = Boolean(turn && !isErr);
@@ -1719,14 +1750,27 @@ export function createHoldingTower3DComponent(ctx: Context) {
           floorGroup.add(holoGroup);
           holoCores.push(holoGroup);
 
+          const totalSeats = Math.max(6, Math.min(12, floor.agents.length));
+          const sideCount = Math.ceil(Math.max(0, totalSeats - 2) / 2);
+          const xStart = -1.25;
+          const xEnd = 2.45;
           const slots: Array<{ pos: [number, number, number]; rotY: number; lap: [number, number, number] }> = [
-            { pos: [-2.4, 0, 0.25], rotY: Math.PI / 2, lap: [-1.4, 0.83, 0.25] },
-            { pos: [-0.65, 0, 1.78], rotY: Math.PI, lap: [-0.65, 0.83, 0.98] },
-            { pos: [0.6, 0, 1.78], rotY: Math.PI, lap: [0.6, 0.83, 0.98] },
-            { pos: [1.85, 0, 1.78], rotY: Math.PI, lap: [1.85, 0.83, 0.98] },
-            { pos: [-0.25, 0, -1.28], rotY: 0, lap: [-0.25, 0.83, -0.48] },
-            { pos: [1.45, 0, -1.28], rotY: 0, lap: [1.45, 0.83, -0.48] },
+            // Cabeceira esquerda (OrgFy Iris)
+            { pos: [-2.45, 0, 0.25], rotY: Math.PI / 2, lap: [-1.45, 0.83, 0.25] },
           ];
+          // Lado superior (fundo) e inferior (frente) espelhando a Sala 3D
+          for (let i = 0; i < sideCount; i++) {
+            const frac = sideCount === 1 ? 0.5 : i / (sideCount - 1);
+            const sx = xStart + (xEnd - xStart) * frac;
+            slots.push({ pos: [sx, 0, -1.32], rotY: 0, lap: [sx, 0.83, -0.5] });
+          }
+          for (let i = 0; i < sideCount; i++) {
+            const frac = sideCount === 1 ? 0.5 : i / (sideCount - 1);
+            const sx = xStart + (xEnd - xStart) * frac;
+            slots.push({ pos: [sx, 0, 1.82], rotY: Math.PI, lap: [sx, 0.83, 1.0] });
+          }
+          // Cabeceira direita (para 10-12 assentos)
+          slots.push({ pos: [3.25, 0, 0.25], rotY: -Math.PI / 2, lap: [2.5, 0.83, 0.25] });
           floor.agents.slice(0, slots.length).forEach((ag, idx) => {
             const slot = slots[idx];
             const seatWrap = new THREE.Group();
@@ -2191,6 +2235,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
       const animate = () => {
         rafId = requestAnimationFrame(animate);
+      if (typeof document !== "undefined" && document.hidden) return;
         const t = clock.getElapsedTime();
 
         const explodeGap = explodedRef.current ? 1.95 : 0;
