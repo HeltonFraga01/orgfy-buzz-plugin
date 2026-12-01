@@ -469,6 +469,7 @@ export async function fetchLiveKanbanSnapshot(
         merged: isMerged,
         relayStatus,
         hasFrozenAceite: true,
+        fallbackStage: "despachado",
         localOverride,
       });
       cardMap.set(shortId, {
@@ -810,12 +811,19 @@ export async function fetchLiveKanbanSnapshot(
           const aceiteRecord = aceites[fullId] || aceites[shortId] || null;
           const hasFrozenAceite = Boolean(aceiteRecord);
           const entryStatus = String(entry?.status || "").trim().toLowerCase();
-          const isEntryDone = entryStatus === "merged" || entryStatus === "resolved" || entryStatus === "closed" || entryStatus === "feito";
+          // Autoridade: status do relay (issue_statuses) tem precedência sobre o status do índice local;
+          // na falta de ambos, o status do índice é o espelho disponível. Override local NUNCA decide.
+          const relayStatusEntry =
+            (typeof issueStatuses[fullId] === "string" && issueStatuses[fullId]) ||
+            (typeof issueStatuses[shortId] === "string" && issueStatuses[shortId]) ||
+            entryStatus ||
+            null;
           const localOverrideEntry = localOverrides[fullId]?.status || localOverrides[shortId]?.status || null;
           const resolvedStageEntry = resolveKanbanStage({
-            relayStatus: entryStatus,
+            relayStatus: relayStatusEntry,
             merged: mergedSet.has(fullId) || mergedSet.has(shortId),
             hasFrozenAceite,
+            fallbackStage: "triagem",
             localOverride: localOverrideEntry,
           });
           const stage: PipelineCard["stage"] = resolvedStageEntry.stage;
@@ -876,7 +884,8 @@ export async function fetchLiveKanbanSnapshot(
  *   2. revisao    — status autoritativo indica revisão/gate/ci ok/aguardando ci.
  *   3. triagem    — status indica aguardando reatribuição/despacho OU seção "fila".
  *   4. despachado — há aceite L-22 congelado (indica despacho) e nada acima se aplica.
- *   5. execucao   — default neutro (em andamento) sem aceite nem marcador.
+ *   5. fallback   — estágio conservador do chamador quando não há NENHUM sinal
+ *                   (default "triagem"; ex.: fallback de aceites que já nasce despachado).
  *
  * Fail-closed em divergência (nunca confiar cegamente em `localOverride`):
  *   - Um override local afirmando "feito"/"resolved" NÃO promove o card sozinho: exige
@@ -896,6 +905,8 @@ export interface ResolveKanbanStageInput {
   section?: "feito" | "fila" | "execucao" | "other";
   /** Existe aceite L-22 congelado (indica que o card foi despachado). */
   hasFrozenAceite?: boolean;
+  /** Estágio conservador quando não há nenhum sinal autoritativo (default: "triagem"). */
+  fallbackStage?: PipelineCard["stage"];
   /** Override LOCAL (local_overrides) — NÃO autoritativo; validado contra a autoridade. */
   localOverride?: string | null;
 }
@@ -936,7 +947,6 @@ export function resolveKanbanStage(input: ResolveKanbanStageInput): ResolveKanba
     lower.includes("aguardando reatrib") ||
     lower.includes("aguardando despacho");
 
-  const overrideDone = RESOLVE_KANBAN_DONE_TOKENS.has(override);
   const hasAceite = input.hasFrozenAceite === true;
 
   // Estágio AUTORITATIVO (computado ignorando completamente o override local)
@@ -945,7 +955,7 @@ export function resolveKanbanStage(input: ResolveKanbanStageInput): ResolveKanba
   else if (authorityRevisao) authorityStage = "revisao";
   else if (authorityTriagem) authorityStage = "triagem";
   else if (hasAceite) authorityStage = "despachado";
-  else authorityStage = "execucao";
+  else authorityStage = input.fallbackStage || "triagem";
 
   // --- Fail-closed em divergência de override local: a autoridade SEMPRE vence ---
   if (override && override !== authorityStage) {

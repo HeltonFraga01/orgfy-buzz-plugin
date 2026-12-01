@@ -326,6 +326,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
         merged: isMerged,
         relayStatus,
         hasFrozenAceite: true,
+        fallbackStage: "despachado",
         localOverride
       });
       cardMap.set(shortId, {
@@ -607,12 +608,13 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
           const aceiteRecord = aceites[fullId] || aceites[shortId] || null;
           const hasFrozenAceite = Boolean(aceiteRecord);
           const entryStatus = String((entry == null ? void 0 : entry.status) || "").trim().toLowerCase();
-          const isEntryDone = entryStatus === "merged" || entryStatus === "resolved" || entryStatus === "closed" || entryStatus === "feito";
+          const relayStatusEntry = typeof issueStatuses[fullId] === "string" && issueStatuses[fullId] || typeof issueStatuses[shortId] === "string" && issueStatuses[shortId] || entryStatus || null;
           const localOverrideEntry = ((_m2 = localOverrides[fullId]) == null ? void 0 : _m2.status) || ((_n = localOverrides[shortId]) == null ? void 0 : _n.status) || null;
           const resolvedStageEntry = resolveKanbanStage({
-            relayStatus: entryStatus,
+            relayStatus: relayStatusEntry,
             merged: mergedSet.has(fullId) || mergedSet.has(shortId),
             hasFrozenAceite,
+            fallbackStage: "triagem",
             localOverride: localOverrideEntry
           });
           const stage = resolvedStageEntry.stage;
@@ -669,14 +671,13 @@ function resolveKanbanStage(input) {
   const authorityDone = merged2 || section === "feito" || RESOLVE_KANBAN_DONE_TOKENS.has(relay) || lower.includes("integrado em origin/main") || lower.includes("merged") || lower.includes("mesclado");
   const authorityRevisao = lower.includes("revisão") || lower.includes("revisao") || lower.includes("gate") || lower.includes("ci ok") || lower.includes("aguardando ci");
   const authorityTriagem = section === "fila" || lower.includes("aguardando reatrib") || lower.includes("aguardando despacho");
-  RESOLVE_KANBAN_DONE_TOKENS.has(override);
   const hasAceite = input.hasFrozenAceite === true;
   let authorityStage;
   if (authorityDone) authorityStage = "feito";
   else if (authorityRevisao) authorityStage = "revisao";
   else if (authorityTriagem) authorityStage = "triagem";
   else if (hasAceite) authorityStage = "despachado";
-  else authorityStage = "execucao";
+  else authorityStage = input.fallbackStage || "triagem";
   if (override && override !== authorityStage) {
     const detail = authorityDone ? "autoridade confirma 'feito'" : "autoridade='" + authorityStage + "' (override '" + override + "' descartado, fail-closed)";
     return { stage: authorityStage, divergencia: true, motivo: "override divergente; " + detail };
@@ -74288,7 +74289,6 @@ export {
   resetPresenceStateForTests,
   resetTelemetryForTests,
   resetThreadWakeGuardForTests,
-  resolveKanbanStage,
   runOneShotDecisionDispatch,
   sendBuzzChatMessageOrWake,
   startAutoAgentModelReconciler,
