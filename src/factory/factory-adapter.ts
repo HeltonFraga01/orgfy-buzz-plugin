@@ -824,21 +824,43 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     return false;
   };
 
+  // Mescla snapshot real do coordenador (esteira-minima-state.json) para refletir open_prs e open_issues reais no 3D e no WIP
+  const boardSnap = esteiraState?.board_snapshot && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
+  const openPrsRaw: any[] = Array.isArray(boardSnap?.open_prs) ? boardSnap.open_prs : [];
+  const openIssuesRaw: any[] = Array.isArray(boardSnap?.open_issues) ? boardSnap.open_issues : [];
+  const despachosMap: Record<string, any> = esteiraState?.despachos && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
+  const openPrIssueIds = new Set(
+    openPrsRaw.map((p) => String(p?.issue_id || "").toLowerCase()).filter(Boolean)
+  );
+  const assignedIssueIds = new Set<string>(
+    openIssuesRaw
+      .filter((i) => i?.id && (i.assigned || Boolean(despachosMap[String(i.id)])))
+      .map((i) => String(i.id).toLowerCase())
+  );
+  const isPromotedOutOfTriagem = (rawId: string): boolean => {
+    const low = String(rawId || "").trim().toLowerCase();
+    if (!low) return false;
+    if (openPrIssueIds.has(low) || assignedIssueIds.has(low)) return true;
+    for (const pid of openPrIssueIds) {
+      if (pid.startsWith(low) || low.startsWith(pid)) return true;
+    }
+    for (const aid of assignedIssueIds) {
+      if (aid.startsWith(low) || low.startsWith(aid)) return true;
+    }
+    return false;
+  };
+
   const kanbanBacklog = cards
     .filter((c) => c.stage === "triagem")
     .map(toWorkItem)
-    .filter((w) => !isLocallyResolvedOrClosed(w.id));
+    .filter((w) => !isLocallyResolvedOrClosed(w.id) && !isPromotedOutOfTriagem(w.id));
   const kanbanInProgress = cards
     .filter((c) => c.stage === "despachado" || c.stage === "execucao" || c.stage === "revisao")
     .map(toWorkItem)
     .filter((w) => !isLocallyResolvedOrClosed(w.id));
   const recent = cards.filter((c) => c.stage === "feito").slice(0, 20).map(toWorkItem);
 
-  // Mescla snapshot real do coordenador (esteira-minima-state.json) para refletir open_prs e open_issues reais no 3D e no WIP
-  const boardSnap = esteiraState?.board_snapshot && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
-  const openPrsRaw: any[] = Array.isArray(boardSnap?.open_prs) ? boardSnap.open_prs : [];
-  const openIssuesRaw: any[] = Array.isArray(boardSnap?.open_issues) ? boardSnap.open_issues : [];
-  const seenIds = new Set<string>([...kanbanBacklog, ...kanbanInProgress].map((w) => w.id));
+  const seenIds = new Set<string>([...kanbanBacklog, ...kanbanInProgress].map((w) => w.id.toLowerCase()));
   const quarentenaMap =
     esteiraState?.quarentena && typeof esteiraState.quarentena === "object"
       ? (esteiraState.quarentena as Record<string, any>)
@@ -872,8 +894,8 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
   const prWorkItems: FactoryWorkItem[] = openPrsRaw
     .filter((p) => {
       if (!p?.id) return false;
-      const canonicalId = p.issue_id ? String(p.issue_id) : String(p.id);
-      return !seenIds.has(String(p.id)) && !seenIds.has(canonicalId);
+      const canonicalId = (p.issue_id ? String(p.issue_id) : String(p.id)).toLowerCase();
+      return !seenIds.has(String(p.id).toLowerCase()) && !seenIds.has(canonicalId);
     })
     .map((p) => {
       const pid = String(p.id);
@@ -906,7 +928,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       const noteParts = [
         execAg ? `Executor: ${execAg.name}` : null,
         `Revisor: ${revName}`,
-        hasGateApproved ? "GATE aprovado · fila de merge" : p.branch ? `PR · ${p.branch}` : "PR aberto",
+        hasGateApproved ? "GATE aprovado · fila de merge" : ciWaiting ? "CI em execução" : p.branch ? `PR · ${p.branch}` : "PR aberto",
       ].filter(Boolean);
       return {
         id: canonicalId,
@@ -914,7 +936,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
         workKey: `pr:${pid.slice(0, 12)}`,
         // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris), nunca direto para "Aguardando você" (Fundador)
         stage: isQuarantined ? "failed" : "verifying",
-        step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : "review",
+        step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
         type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
         attempts: 1,
         sessionId: reviewerAgent?.agentKey || null,
@@ -926,7 +948,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       };
     });
   const issueBacklogItems: FactoryWorkItem[] = openIssuesRaw
-    .filter((i) => i?.id && !i.assigned && !seenIds.has(String(i.id)))
+    .filter((i) => i?.id && !i.assigned && !despachosMap[String(i.id)] && !seenIds.has(String(i.id).toLowerCase()))
     .map((i) => {
       const iid = String(i.id);
       const title = String(i.title || `Issue ${iid.slice(0, 8)}`);
@@ -945,15 +967,11 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
         updatedAt: typeof i.created_at === "number" ? (i.created_at < 1e12 ? i.created_at * 1000 : i.created_at) : Date.now(),
       };
     });
-  const despachosMap: Record<string, any> = esteiraState?.despachos && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
-  const openPrIssueIds = new Set(
-    openPrsRaw.map((p) => String(p?.issue_id || "").toLowerCase()).filter(Boolean)
-  );
   const STALL_THRESHOLD_MIN = 20;
   const nowMs = Date.now();
   // Ignora issues que já têm PR aberto em openPrsRaw (elas já foram promovidas para prWorkItems em revisão com o mesmo canonicalId)
   const issueActiveItems: FactoryWorkItem[] = openIssuesRaw
-    .filter((i) => i?.id && i.assigned && !seenIds.has(String(i.id)) && !openPrIssueIds.has(String(i.id).toLowerCase()))
+    .filter((i) => i?.id && (i.assigned || Boolean(despachosMap[String(i.id)])) && !seenIds.has(String(i.id).toLowerCase()) && !openPrIssueIds.has(String(i.id).toLowerCase()))
     .map((i) => {
       const iid = String(i.id);
       const title = String(i.title || `Issue ${iid.slice(0, 8)}`);
@@ -997,7 +1015,14 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     });
 
   const backlog = kanbanBacklog.length > 0 ? kanbanBacklog : issueBacklogItems;
-  const inProgress = [...kanbanInProgress, ...prWorkItems, ...(kanbanInProgress.length === 0 ? issueActiveItems.slice(0, 12) : [])];
+  const inProgressSeen = new Set<string>();
+  const inProgress: FactoryWorkItem[] = [];
+  for (const w of [...kanbanInProgress, ...prWorkItems, ...issueActiveItems.slice(0, 12)]) {
+    const k = w.id.toLowerCase();
+    if (inProgressSeen.has(k)) continue;
+    inProgressSeen.add(k);
+    inProgress.push(w);
+  }
   const wipLimit = Number(controle?.limits?.prsAbertos ?? 6);
   const realOpenPrs = openPrsRaw.length;
   const wipHolding = realOpenPrs >= wipLimit;
