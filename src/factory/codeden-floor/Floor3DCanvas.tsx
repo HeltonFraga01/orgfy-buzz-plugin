@@ -36,17 +36,17 @@ function toCodeDenStage(item: OrgfyWorkItem): ViewStageId {
 
 function podLabelForAgent(papel: string, name: string): string {
   const p = (papel || "").toLowerCase();
-  if (p === "revisor_codigo" || p === "qa") return "QA · L-01";
-  if (p === "revisor_seguranca" || p === "seguranca") return "SEGURANÇA";
-  if (p === "revisor_metodo") return "MÉTODO";
-  if (p === "revisor_ui") return "UI · QA";
-  if (p === "growth") return "GROWTH";
-  if (p === "arquiteto") return "ARQUITETO";
-  if (p === "ceo_empresa" || p === "ceo" || p === "ceo_holding") return "CEO";
-  if (p === "oraculo") return "ORÁCULO";
-  if (p === "pesquisa") return "PESQUISA";
-  if (p === "prompts") return "PROMPTS";
-  if (p === "po") return "PO";
+  if (p === "revisor_codigo" || p === "qa") return "GATE III · L01";
+  if (p === "revisor_seguranca" || p === "seguranca") return "CRO · SEG";
+  if (p === "revisor_metodo") return "MÉTODO · L22";
+  if (p === "revisor_ui") return "UI · GATE";
+  if (p === "growth") return "WATCH · SAS";
+  if (p === "arquiteto") return "GATE I · ARQ";
+  if (p === "ceo_empresa" || p === "ceo" || p === "ceo_holding") return "CEO · ATO I";
+  if (p === "oraculo") return "GATE II · TSK";
+  if (p === "pesquisa") return "INBOX";
+  if (p === "prompts") return "SPECIFY";
+  if (p === "po") return "PO · DISC";
   return name.replace(/^orgfy\s+/i, "").slice(0, 11).toUpperCase();
 }
 
