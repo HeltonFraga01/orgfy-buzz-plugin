@@ -54117,8 +54117,526 @@ function smokeAt(seed, age, phase) {
   const k = w / WISP_S;
   return [{ at: [0.02, 0.06 + k * 0.35, 0], scale: 0.5 * Math.sin(Math.PI * k) }];
 }
+function resolveAvatarTierBadge(name, role = "") {
+  const txt = `${name} ${role}`.toLowerCase();
+  if (/revisor|teo|hugo|vera|qa|auditor|l-01/.test(txt)) {
+    return { tierKind: "reviewer_l01", badgeLabel: "L-01", carryDefault: "gate_crate" };
+  }
+  if (/iris|bento|sol|atlas|ravi|lia|otto|livia|or[aá]culo|ceo|coo|cto|cpo|cfo|cro|cgo/.test(txt)) {
+    return { tierKind: "persistent", badgeLabel: "CORE", carryDefault: "spec_ticket" };
+  }
+  return { tierKind: "ephemeral_t1", badgeLabel: "T1-CLI", carryDefault: "spec_ticket" };
+}
+function hashPick(str, items) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return items[(h >>> 0) % items.length];
+}
+function rgbCss([r, g, b]) {
+  return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
+}
+function resolveAvatarArchetype(name, role = "", p) {
+  const txt = `${name} ${role}`.toLowerCase();
+  if (/iris|ceo\s*master|bestie/.test(txt)) {
+    return {
+      kind: "iris_ceo",
+      skinRgb: [0.96, 0.84, 0.72],
+      shirtRgb: [0.86, 0.24, 0.28],
+      pantsRgb: [0.16, 0.18, 0.24],
+      hairRgb: [0.18, 0.14, 0.18],
+      accentRgb: [0.98, 0.8, 0.24],
+      faceStyle: "visor"
+    };
+  }
+  if (/bento|arquit/.test(txt)) {
+    return {
+      kind: "bento_tall",
+      skinRgb: [0.95, 0.82, 0.68],
+      shirtRgb: [0.22, 0.48, 0.88],
+      pantsRgb: [0.16, 0.2, 0.28],
+      hairRgb: [0.22, 0.16, 0.12],
+      accentRgb: [0.56, 0.86, 1],
+      faceStyle: "glasses"
+    };
+  }
+  if (/cro|risco|compliance|auditor|hugo|segur/.test(txt)) {
+    return {
+      kind: "giraffe_cro",
+      skinRgb: [0.92, 0.78, 0.64],
+      shirtRgb: [0.2, 0.56, 0.82],
+      pantsRgb: [0.15, 0.18, 0.24],
+      hairRgb: [0.85, 0.72, 0.26],
+      accentRgb: [0.96, 0.82, 0.28],
+      faceStyle: "glasses"
+    };
+  }
+  if (/cgo|growth|val\b/.test(txt)) {
+    return {
+      kind: "hover_cgo",
+      skinRgb: [0.95, 0.82, 0.68],
+      shirtRgb: [0.18, 0.66, 0.56],
+      pantsRgb: [0.14, 0.18, 0.24],
+      hairRgb: [0.28, 0.2, 0.14],
+      accentRgb: [0.28, 0.9, 0.82],
+      faceStyle: "smile"
+    };
+  }
+  if (/cto|coo/.test(txt)) {
+    return {
+      kind: "horned_cto",
+      skinRgb: [0.94, 0.8, 0.66],
+      shirtRgb: [0.84, 0.36, 0.22],
+      pantsRgb: [0.18, 0.18, 0.22],
+      hairRgb: [0.16, 0.14, 0.16],
+      accentRgb: [0.98, 0.74, 0.24],
+      faceStyle: "glasses"
+    };
+  }
+  if (/cpo|produto|po\b/.test(txt)) {
+    return {
+      kind: "hat_cpo",
+      skinRgb: [0.95, 0.83, 0.7],
+      shirtRgb: [0.54, 0.34, 0.84],
+      pantsRgb: [0.18, 0.16, 0.26],
+      hairRgb: [0.16, 0.14, 0.2],
+      accentRgb: [0.76, 0.94, 0.36],
+      faceStyle: "smile"
+    };
+  }
+  if (/or[aá]culo|scout|sol\b/.test(txt)) {
+    return {
+      kind: "owl_oracle",
+      skinRgb: [0.92, 0.8, 0.68],
+      shirtRgb: [0.44, 0.36, 0.72],
+      pantsRgb: [0.16, 0.16, 0.24],
+      hairRgb: [0.88, 0.88, 0.92],
+      accentRgb: [0.98, 0.82, 0.32],
+      faceStyle: "glasses"
+    };
+  }
+  if (/lumen/.test(txt)) {
+    return {
+      kind: "stealth_dev",
+      skinRgb: [0.22, 0.25, 0.32],
+      shirtRgb: [0.16, 0.19, 0.26],
+      pantsRgb: [0.12, 0.14, 0.19],
+      hairRgb: [0.14, 0.16, 0.22],
+      accentRgb: [0.24, 0.9, 0.66],
+      faceStyle: "tactical"
+    };
+  }
+  const shirtPalette = [
+    [0.24, 0.56, 0.88],
+    [0.2, 0.7, 0.52],
+    [0.86, 0.54, 0.2],
+    [0.62, 0.4, 0.86],
+    [0.84, 0.72, 0.22],
+    [0.22, 0.68, 0.78]
+  ];
+  const hairPalette = [
+    [0.18, 0.14, 0.12],
+    [0.34, 0.22, 0.14],
+    [0.14, 0.15, 0.18],
+    [0.62, 0.44, 0.22]
+  ];
+  return {
+    kind: "classic_bot",
+    skinRgb: [0.96, 0.83, 0.68],
+    shirtRgb: hashPick(name, shirtPalette),
+    pantsRgb: [0.16, 0.19, 0.25],
+    hairRgb: hashPick(`${name}_h`, hairPalette),
+    accentRgb: p.lane,
+    faceStyle: /atlas|otto|ravi|teo/.test(txt) ? "glasses" : "smile"
+  };
+}
+function makeVoxelFaceTexture(kit, style, accentRgb, isPlanned) {
+  const c = canvasOf(128, 128);
+  const g = c.getContext("2d");
+  g.fillStyle = isPlanned ? "#64748b" : rgbCss(style.skinRgb);
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "rgba(0,0,0,0.06)";
+  g.fillRect(0, 0, 128, 14);
+  g.fillRect(0, 116, 128, 12);
+  if (style.faceStyle === "visor" || style.faceStyle === "tactical") {
+    g.fillStyle = "#0b1120";
+    g.fillRect(12, 36, 104, 42);
+    g.strokeStyle = "rgba(255,255,255,0.16)";
+    g.lineWidth = 2;
+    g.strokeRect(13, 37, 102, 40);
+    g.fillStyle = "rgba(255,255,255,0.08)";
+    g.fillRect(16, 40, 96, 8);
+    g.fillStyle = rgbCss(accentRgb);
+    g.fillRect(26, 49, 24, 15);
+    g.fillRect(78, 49, 24, 15);
+    g.fillStyle = "#ffffff";
+    g.fillRect(30, 51, 7, 6);
+    g.fillRect(82, 51, 7, 6);
+    if (style.faceStyle === "visor") {
+      g.fillStyle = "#1e293b";
+      g.fillRect(48, 92, 32, 7);
+      g.fillRect(44, 88, 6, 6);
+      g.fillRect(78, 88, 6, 6);
+    }
+  } else {
+    if (!isPlanned) {
+      g.fillStyle = "rgba(239, 108, 108, 0.16)";
+      g.fillRect(16, 70, 16, 10);
+      g.fillRect(96, 70, 16, 10);
+    }
+    g.fillStyle = "#ffffff";
+    g.fillRect(24, 42, 26, 24);
+    g.fillRect(78, 42, 26, 24);
+    g.fillStyle = "#0f172a";
+    g.fillRect(32, 46, 14, 18);
+    g.fillRect(82, 46, 14, 18);
+    g.fillStyle = "#ffffff";
+    g.fillRect(34, 48, 5, 5);
+    g.fillRect(84, 48, 5, 5);
+    g.fillRect(41, 58, 3, 3);
+    g.fillRect(91, 58, 3, 3);
+    g.fillStyle = rgbCss(style.hairRgb);
+    g.fillRect(24, 32, 26, 6);
+    g.fillRect(78, 32, 26, 6);
+    if (style.faceStyle === "glasses") {
+      g.fillStyle = "rgba(147, 197, 253, 0.14)";
+      g.fillRect(20, 38, 34, 32);
+      g.fillRect(74, 38, 34, 32);
+      g.fillStyle = "rgba(255,255,255,0.35)";
+      g.fillRect(24, 41, 10, 4);
+      g.fillRect(78, 41, 10, 4);
+      g.strokeStyle = "#111827";
+      g.lineWidth = 6;
+      g.strokeRect(20, 38, 34, 32);
+      g.strokeRect(74, 38, 34, 32);
+      g.fillStyle = "#111827";
+      g.fillRect(54, 50, 20, 6);
+    }
+    g.fillStyle = "#1e293b";
+    g.fillRect(44, 88, 40, 8);
+    g.fillRect(38, 82, 8, 8);
+    g.fillRect(82, 82, 8, 8);
+  }
+  return kit.canvasTexture(c);
+}
+function makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge) {
+  const c = canvasOf(128, 128);
+  const g = c.getContext("2d");
+  g.fillStyle = isPlanned ? "#475569" : rgbCss(style.shirtRgb);
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "rgba(0,0,0,0.14)";
+  g.fillRect(0, 0, 14, 108);
+  g.fillRect(114, 0, 14, 108);
+  g.fillStyle = "#f1f5f9";
+  g.beginPath();
+  g.moveTo(38, 0);
+  g.lineTo(90, 0);
+  g.lineTo(64, 38);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = "rgba(15,23,42,0.45)";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(36, 0);
+  g.lineTo(64, 42);
+  g.lineTo(92, 0);
+  g.stroke();
+  g.fillStyle = rgbCss(accentRgb);
+  g.fillRect(58, 22, 12, 72);
+  g.fillStyle = "rgba(255,255,255,0.22)";
+  g.fillRect(61, 24, 4, 68);
+  const badgeColor = (tierBadge == null ? void 0 : tierBadge.tierKind) === "reviewer_l01" ? "#38bdf8" : (tierBadge == null ? void 0 : tierBadge.tierKind) === "persistent" ? "#facc15" : "#34d399";
+  g.fillStyle = "#0f172a";
+  g.fillRect(74, 40, 38, 24);
+  g.strokeStyle = badgeColor;
+  g.lineWidth = 2;
+  g.strokeRect(75, 41, 36, 22);
+  g.fillStyle = badgeColor;
+  g.fillRect(78, 44, 24, 4);
+  g.fillStyle = "#f8fafc";
+  g.font = "700 8px ui-monospace, Menlo, monospace";
+  g.fillText(((tierBadge == null ? void 0 : tierBadge.badgeLabel) || "T1").slice(0, 4), 78, 59);
+  g.fillStyle = badgeColor;
+  g.fillRect(104, 44, 4, 4);
+  if (!isPlanned && (style.kind === "iris_ceo" || style.kind === "horned_cto" || style.kind === "giraffe_cro" || style.kind === "hat_cpo" || style.kind === "hover_cgo")) {
+    g.fillStyle = "#facc15";
+    g.fillRect(26, 42, 10, 10);
+    g.fillStyle = "#16a34a";
+    g.fillRect(26, 46, 10, 2);
+    g.fillStyle = "#1d4ed8";
+    g.fillRect(26, 48, 10, 2);
+  }
+  g.fillStyle = "#0f172a";
+  g.fillRect(0, 106, 128, 22);
+  g.fillStyle = "#e2e8f0";
+  g.fillRect(52, 110, 24, 14);
+  g.fillStyle = "#0f172a";
+  g.fillRect(58, 114, 12, 6);
+  return kit.canvasTexture(c);
+}
+function buildCustomAvatar3D(kit, p, input, opts) {
+  const root = new Group();
+  const seatHeight = (opts == null ? void 0 : opts.seatHeight) ?? 0.45;
+  const scale = (opts == null ? void 0 : opts.scale) ?? 1.05;
+  const isPlanned = input.status === "planned";
+  const isWorking = input.status === "working";
+  const isError = input.status === "error";
+  const style = resolveAvatarArchetype(input.name, input.role, p);
+  const tierBadge = resolveAvatarTierBadge(input.name, input.role);
+  const accentRgb = isError ? [0.95, 0.3, 0.34] : isWorking ? p.accent.reviewer : isPlanned ? [0.5, 0.55, 0.62] : style.accentRgb;
+  const matSkin = kit.matte(isPlanned ? [0.52, 0.56, 0.62] : style.skinRgb, {
+    roughness: 0.5,
+    transparent: isPlanned,
+    opacity: isPlanned ? 0.45 : 1
+  });
+  const matShirt = kit.matte(isPlanned ? [0.42, 0.46, 0.52] : style.shirtRgb, {
+    roughness: 0.58,
+    transparent: isPlanned,
+    opacity: isPlanned ? 0.45 : 1
+  });
+  const matPants = kit.matte(isPlanned ? [0.32, 0.35, 0.42] : style.pantsRgb, {
+    roughness: 0.68,
+    transparent: isPlanned,
+    opacity: isPlanned ? 0.45 : 1
+  });
+  const matHair = kit.matte(isPlanned ? [0.36, 0.4, 0.46] : style.hairRgb, {
+    roughness: 0.65,
+    transparent: isPlanned,
+    opacity: isPlanned ? 0.45 : 1
+  });
+  const matDark = kit.matte([0.1, 0.12, 0.16], { roughness: 0.4 });
+  const matAccent = kit.matte(accentRgb, {
+    roughness: 0.28,
+    emissive: colour(accentRgb),
+    emissiveIntensity: isPlanned ? 0.08 : isWorking || isError ? 0.85 : 0.45
+  });
+  const bodyGroup = new Group();
+  bodyGroup.position.set(0, seatHeight, 0.04);
+  bodyGroup.scale.setScalar(scale);
+  root.add(bodyGroup);
+  const isSeated = seatHeight > 0.2;
+  for (const lx of [-0.075, 0.075]) {
+    const leg = new Mesh(
+      kit.own(new BoxGeometry(0.11, isSeated ? 0.12 : 0.22, isSeated ? 0.22 : 0.12)),
+      matPants
+    );
+    leg.position.set(lx, isSeated ? 0.06 : 0.11, isSeated ? 0.08 : 0);
+    leg.castShadow = !isPlanned;
+    bodyGroup.add(leg);
+    const shoe = new Mesh(kit.own(new BoxGeometry(0.112, 0.055, 0.09)), matDark);
+    shoe.position.set(lx, isSeated ? 0.035 : 0.028, isSeated ? 0.21 : 0.03);
+    bodyGroup.add(shoe);
+  }
+  const torsoY = isSeated ? 0.26 : 0.36;
+  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge);
+  const torsoFrontMat = kit.own(
+    new MeshStandardMaterial({
+      map: torsoTex,
+      roughness: 0.54,
+      transparent: isPlanned,
+      opacity: isPlanned ? 0.45 : 1
+    })
+  );
+  const torso = new Mesh(kit.own(new BoxGeometry(0.3, 0.3, 0.18)), [
+    matShirt,
+    matShirt,
+    matShirt,
+    matShirt,
+    torsoFrontMat,
+    // +Z frente
+    matShirt
+  ]);
+  torso.position.set(0, torsoY, 0);
+  torso.castShadow = !isPlanned;
+  torso.receiveShadow = true;
+  bodyGroup.add(torso);
+  const neck = new Mesh(kit.own(new CylinderGeometry(0.055, 0.062, 0.06, 10)), matSkin);
+  neck.position.set(0, torsoY + 0.165, 0);
+  bodyGroup.add(neck);
+  const makeVoxelArm = (side) => {
+    const pivot = new Group();
+    pivot.position.set(side * 0.205, torsoY + 0.11, 0);
+    const shoulder = new Mesh(kit.own(new BoxGeometry(0.108, 0.09, 0.11)), matShirt);
+    shoulder.position.set(0, -0.01, 0);
+    shoulder.castShadow = !isPlanned;
+    pivot.add(shoulder);
+    const sleeve = new Mesh(kit.own(new BoxGeometry(0.092, 0.2, 0.096)), matShirt);
+    sleeve.position.set(0, -0.095, 0.045);
+    sleeve.rotation.x = -0.58;
+    sleeve.castShadow = !isPlanned;
+    pivot.add(sleeve);
+    const hand = new Mesh(kit.own(new BoxGeometry(0.082, 0.082, 0.082)), matSkin);
+    hand.position.set(0, -0.18, 0.125);
+    hand.castShadow = !isPlanned;
+    pivot.add(hand);
+    return pivot;
+  };
+  const leftHand = makeVoxelArm(-1);
+  const rightHand = makeVoxelArm(1);
+  bodyGroup.add(leftHand, rightHand);
+  const headGroup = new Group();
+  headGroup.position.set(0, torsoY + 0.305, 0);
+  bodyGroup.add(headGroup);
+  const faceTex = makeVoxelFaceTexture(kit, style, accentRgb, isPlanned);
+  const faceMat = kit.own(
+    new MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.48,
+      transparent: isPlanned,
+      opacity: isPlanned ? 0.45 : 1
+    })
+  );
+  const head = new Mesh(kit.own(new BoxGeometry(0.28, 0.28, 0.28)), [
+    matSkin,
+    matSkin,
+    matSkin,
+    matSkin,
+    faceMat,
+    // +Z rosto
+    matSkin
+  ]);
+  head.castShadow = !isPlanned;
+  head.receiveShadow = true;
+  headGroup.add(head);
+  let crownMesh = null;
+  if (style.kind === "iris_ceo") {
+    const hairTop = new Mesh(kit.own(new BoxGeometry(0.305, 0.08, 0.305)), matHair);
+    hairTop.position.set(0, 0.145, -0.01);
+    headGroup.add(hairTop);
+    const hairBack = new Mesh(kit.own(new BoxGeometry(0.305, 0.26, 0.08)), matHair);
+    hairBack.position.set(0, 0.01, -0.125);
+    headGroup.add(hairBack);
+    const crown = new Mesh(kit.own(new BoxGeometry(0.18, 0.055, 0.18)), matAccent);
+    crown.position.set(0, 0.22, 0);
+    headGroup.add(crown);
+    crownMesh = crown;
+  } else if (style.kind === "hat_cpo") {
+    const brim = new Mesh(kit.own(new BoxGeometry(0.33, 0.035, 0.36)), matDark);
+    brim.position.set(0, 0.15, 0.03);
+    headGroup.add(brim);
+    const cap = new Mesh(kit.own(new BoxGeometry(0.29, 0.11, 0.29)), matShirt);
+    cap.position.set(0, 0.21, 0);
+    headGroup.add(cap);
+  } else if (style.kind === "stealth_dev") {
+    const helm = new Mesh(kit.own(new BoxGeometry(0.31, 0.09, 0.31)), matHair);
+    helm.position.set(0, 0.15, 0);
+    headGroup.add(helm);
+    const stripe = new Mesh(kit.own(new BoxGeometry(0.32, 0.035, 0.32)), matAccent);
+    stripe.position.set(0, 0.12, 0);
+    headGroup.add(stripe);
+  } else {
+    const hairTop = new Mesh(kit.own(new BoxGeometry(0.3, 0.08, 0.3)), matHair);
+    hairTop.position.set(0, 0.145, -5e-3);
+    hairTop.castShadow = !isPlanned;
+    headGroup.add(hairTop);
+    const hairBack = new Mesh(kit.own(new BoxGeometry(0.3, 0.2, 0.06)), matHair);
+    hairBack.position.set(0, 0.04, -0.13);
+    headGroup.add(hairBack);
+    const stud = new Mesh(kit.own(new CylinderGeometry(0.055, 0.055, 0.045, 12)), isWorking || isError ? matAccent : matHair);
+    stud.position.set(0, 0.205, 0);
+    headGroup.add(stud);
+  }
+  if (style.kind === "bento_tall" || style.kind === "horned_cto" || style.kind === "giraffe_cro") {
+    for (const sx of [-0.155, 0.155]) {
+      const ear = new Mesh(kit.own(new BoxGeometry(0.04, 0.09, 0.09)), matDark);
+      ear.position.set(sx, 0.01, 0);
+      headGroup.add(ear);
+    }
+  }
+  const eyesGroup = new Group();
+  headGroup.add(eyesGroup);
+  const ringMesh = new Mesh(
+    kit.own(new RingGeometry(0.3, 0.36, 4)),
+    kit.own(
+      new MeshBasicMaterial({
+        color: colour(accentRgb),
+        transparent: true,
+        opacity: isPlanned ? 0.22 : 0.72,
+        side: DoubleSide
+      })
+    )
+  );
+  ringMesh.rotation.x = -Math.PI / 2;
+  ringMesh.rotation.z = Math.PI / 4;
+  ringMesh.position.y = 0.022;
+  root.add(ringMesh);
+  const failoverRing = new Mesh(
+    kit.own(new RingGeometry(0.4, 0.46, 4)),
+    kit.own(
+      new MeshBasicMaterial({
+        color: 16281969,
+        transparent: true,
+        opacity: isError ? 0.85 : 0,
+        side: DoubleSide
+      })
+    )
+  );
+  failoverRing.rotation.x = -Math.PI / 2;
+  failoverRing.rotation.z = Math.PI / 4;
+  failoverRing.position.y = 0.028;
+  root.add(failoverRing);
+  const baseY = seatHeight;
+  const animate = (t, phase, animOpts) => {
+    const working = (animOpts == null ? void 0 : animOpts.working) ?? isWorking;
+    const err = (animOpts == null ? void 0 : animOpts.error) ?? isError;
+    const celebrating = (animOpts == null ? void 0 : animOpts.celebrating) ?? false;
+    if (celebrating) {
+      bodyGroup.position.y = baseY + Math.abs(Math.sin(t * 7.5 + phase)) * 0.18;
+      bodyGroup.rotation.z = Math.sin(t * 7.5 + phase) * 0.06;
+      leftHand.rotation.x = -1.25 + Math.sin(t * 11 + phase) * 0.28;
+      rightHand.rotation.x = -1.25 + Math.cos(t * 11 + phase) * 0.28;
+      headGroup.rotation.y = Math.sin(t * 5 + phase) * 0.24;
+      headGroup.rotation.x = -0.08;
+      torso.scale.y = 1;
+    } else if (working) {
+      bodyGroup.position.y = baseY + Math.sin(t * 3.6 + phase) * 0.012;
+      bodyGroup.rotation.z = Math.sin(t * 2.2 + phase) * 0.018;
+      leftHand.rotation.x = -0.38 + Math.sin(t * 15 + phase) * 0.24;
+      rightHand.rotation.x = -0.38 + Math.cos(t * 15 + phase + 0.6) * 0.24;
+      headGroup.rotation.y = Math.sin(t * 1.35 + phase) * 0.14 + Math.sin(t * 0.45 + phase) * 0.05;
+      headGroup.rotation.x = 0.08 + Math.sin(t * 2.8 + phase) * 0.025;
+      torso.scale.y = 1 + Math.sin(t * 3.6 + phase) * 0.015;
+    } else {
+      const breath = Math.sin(t * 1.65 + phase);
+      bodyGroup.position.y = baseY + breath * (isPlanned ? 4e-3 : 0.011);
+      bodyGroup.rotation.z = 0;
+      leftHand.rotation.x = Math.sin(t * 1.15 + phase) * 0.05;
+      rightHand.rotation.x = Math.cos(t * 1.15 + phase) * 0.05;
+      headGroup.rotation.y = Math.sin(t * 0.58 + phase) * 0.19 + Math.sin(t * 0.21 + phase * 1.7) * 0.07;
+      headGroup.rotation.x = Math.sin(t * 0.8 + phase) * 0.03;
+      torso.scale.y = 1 + breath * (isPlanned ? 4e-3 : 0.014);
+    }
+    if (crownMesh) {
+      crownMesh.rotation.y = t * 0.8;
+    }
+    if (working) {
+      const s = 1 + Math.sin(t * 3.8 + phase) * 0.08;
+      ringMesh.scale.set(s, s, 1);
+    }
+    if (err) {
+      const pulse = 1 + (t * 1.4 + phase) % 1 * 0.35;
+      failoverRing.scale.set(pulse, pulse, 1);
+      failoverRing.material.opacity = Math.max(0, 0.9 - (t * 1.4 + phase) % 1 * 0.9);
+    } else {
+      failoverRing.material.opacity = 0;
+    }
+  };
+  return {
+    root,
+    bodyGroup,
+    eyesGroup,
+    leftHand,
+    rightHand,
+    haloMesh: crownMesh,
+    ringMesh,
+    failoverRing,
+    baseY,
+    animate
+  };
+}
 const NO_PROVIDER = { l: 0.76, c: 0.01, h: 260 };
-const TIP_OFF = oklchToSrgb(0.5, 0.01, 260);
 const CONFETTI = [
   oklchToSrgb(0.8, 0.16, 70),
   oklchToSrgb(0.68, 0.15, 240),
@@ -54131,22 +54649,6 @@ const mixRgb = (a, b, k) => [
   a[1] + (b[1] - a[1]) * k,
   a[2] + (b[2] - a[2]) * k
 ];
-const WORN = {
-  builder: [{ part: "neckerchief", colour: "accent" }],
-  reviewer: [{ part: "glasses", colour: "accent" }],
-  rebaser: [{ part: "collar", colour: "accent" }],
-  integrator: [{ part: "collar", colour: "accent" }],
-  pm: [
-    { part: "headset", colour: "accent" },
-    { part: "mic", colour: "ink" }
-  ]
-};
-const HELD = {
-  rebaser: [{ part: "wrench", colour: "steel" }],
-  integrator: [{ part: "wrench", colour: "steel" }],
-  scout: [{ part: "spyglass", colour: "accent" }],
-  area: [{ part: "magnifier", colour: "accent" }]
-};
 class Crew {
   constructor() {
     __publicField(this, "group", new Group());
@@ -54156,6 +54658,7 @@ class Crew {
     __publicField(this, "badges", /* @__PURE__ */ new Map());
     __publicField(this, "memory", /* @__PURE__ */ new Map());
     __publicField(this, "anchors", /* @__PURE__ */ new Map());
+    __publicField(this, "avatars", /* @__PURE__ */ new Map());
     __publicField(this, "primed", false);
     __publicField(this, "palette", null);
     __publicField(this, "m", {
@@ -54294,6 +54797,13 @@ class Crew {
     }
     for (const pool of this.pools.values()) pool.end();
     for (const key of this.memory.keys()) if (!keys.has(key)) this.memory.delete(key);
+    for (const [key, av] of this.avatars.entries()) {
+      if (!keys.has(key)) {
+        this.group.remove(av.handle.root);
+        av.kit.dispose();
+        this.avatars.delete(key);
+      }
+    }
     this.primed = true;
   }
   figure(f, ctx, p) {
@@ -54320,62 +54830,46 @@ class Crew {
     const base = new Matrix4().makeTranslation(f.x, f.y, f.z).multiply(new Matrix4().makeRotationY(f.facing)).multiply(new Matrix4().makeTranslation(pose.step.x, 0, pose.step.z));
     this.anchors.set(f.key, new Vector3().setFromMatrixPosition(base));
     const lifted = base.clone().multiply(new Matrix4().makeTranslation(0, pose.lift, 0));
-    const lower = lifted.clone().multiply(new Matrix4().makeScale(s, s, s));
+    lifted.clone().multiply(new Matrix4().makeScale(s, s, s));
     const upper = lifted.clone().multiply(new Matrix4().makeRotationX(pose.lean)).multiply(new Matrix4().makeRotationZ(pose.roll + mem.tilt)).multiply(new Matrix4().makeTranslation(pose.shift, 0, 0)).multiply(new Matrix4().makeScale(s, s * pose.breath, s));
-    const atLocal = (m, v2) => m.clone().multiply(new Matrix4().makeTranslation(...v2));
     if (ctx.selected === f.key && !f.ghost) this.pool("ring", this.m.ring, { order: 1 }).push(base);
     const shrink = Math.max(0.6, 1 - pose.lift * 2.5);
     this.pool("shadow", this.m.shadow).push(
       base.clone().multiply(new Matrix4().makeScale(s * shrink, 1, s * shrink))
     );
-    const feet = this.pool("foot", this.m.clay, { colours: true, cast: true });
-    pose.feet.forEach((lift, i) => {
-      feet.push(atLocal(lower, [i === 0 ? -0.1 : 0.1, 0.035 + lift, 0.04]), mem.feet);
-    });
-    const legoSkin = [0.95, 0.83, 0.69];
-    const hairOptions = [
-      [0.15, 0.13, 0.16],
-      [0.32, 0.21, 0.13],
-      [0.62, 0.44, 0.22],
-      [0.2, 0.16, 0.12],
-      [0.82, 0.82, 0.86]
-    ];
-    const legoHair = hairOptions[Math.floor(seeded(f.agent.seed, 5) * hairOptions.length) % hairOptions.length];
-    this.pool("body", this.m.clay, { colours: true, cast: true }).push(upper, mem.tone);
-    this.pool("shirtCollar", this.m.white).push(upper);
-    this.pool("tie", this.m.clay, { colours: true }).push(upper, p.accent[f.agent.role]);
-    this.pool("head", this.m.clay, { colours: true, cast: true }).push(upper, legoSkin);
-    this.pool("hair", this.m.clay, { colours: true, cast: true }).push(upper, legoHair);
-    const sleeves = this.pool("sleeve", this.m.clay, { colours: true, cast: true });
-    sleeves.push(armMatrix(upper, [-0.185, 0.315, 0], pose.handL), mem.tone);
-    sleeves.push(armMatrix(upper, [0.185, 0.315, 0], pose.handR), mem.tone);
-    const hands = this.pool("hand", this.m.clay, { colours: true, cast: true });
-    hands.push(atLocal(upper, pose.handL), legoSkin);
-    hands.push(atLocal(upper, pose.handR), legoSkin);
-    const eyes = atLocal(upper, [0, EYE_Y + pose.eyes.up, 0]).multiply(new Matrix4().makeScale(1, pose.eyes.open, 1)).multiply(new Matrix4().makeTranslation(0, -EYE_Y, 0));
-    this.pool("eyes", this.m.ink).push(eyes);
-    if (pose.eyes.open > BLINK_OPEN) this.pool("catchlights", this.m.white).push(eyes);
-    this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper);
-    const glow = pose.tip.glow;
-    this.pool("tip", this.m.tip, { colours: true }).push(
-      upper,
-      mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow)
-    );
-    const accent = p.accent[f.agent.role];
-    this.pool("rim", this.m.clay, { colours: true }).push(upper, accent);
-    const providerKey = f.agent.providerId ?? "";
-    this.pool("badge", this.badge(providerKey, f.agent.provider), {}, `badge:${providerKey}`).push(
-      upper
-    );
-    const tint = (c) => c === "accent" ? accent : c === "steel" ? p.steel : p.ink;
-    for (const a of WORN[f.agent.role] ?? [])
-      this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
-    const inHand = atLocal(upper, pose.handR);
-    if (!f.carry)
-      for (const a of HELD[f.agent.role] ?? []) {
-        this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(inHand, tint(a.colour));
-        if (a.part === "magnifier") this.pool("lens", this.m.lens, { order: 2 }).push(inHand);
+    const avStatus = status === "failed" || status === "blocked" ? "error" : status === "thinking" || status === "working" ? "working" : "active";
+    const statusKey = `${avStatus}:${f.agent.role}`;
+    let av = this.avatars.get(f.key);
+    if (!av || av.statusKey !== statusKey) {
+      if (av) {
+        this.group.remove(av.handle.root);
+        av.kit.dispose();
       }
+      const avKit = new Kit();
+      const agentLabel = f.agent.label || f.agent.seed || f.key;
+      const handle = buildCustomAvatar3D(
+        avKit,
+        p,
+        {
+          name: agentLabel,
+          role: f.agent.role,
+          status: avStatus
+        },
+        { seatHeight: 0, scale: 0.72 * s }
+      );
+      this.group.add(handle.root);
+      av = { handle, kit: avKit, statusKey };
+      this.avatars.set(f.key, av);
+    }
+    av.handle.root.position.set(f.x + pose.step.x, f.y + pose.lift, f.z + pose.step.z);
+    av.handle.root.rotation.y = f.facing;
+    if (!still) {
+      av.handle.animate(t, phaseOf(f.agent.seed), {
+        working: status === "thinking" || status === "working" || f.stamping,
+        error: status === "failed" || status === "blocked",
+        celebrating: f.celebrateAt !== null || status === "done"
+      });
+    }
     this.extras(f, status, since, pose, upper, ctx, p);
   }
   /** Walking, carrying and stamping change the pose a figure's status gives it. */
@@ -54484,22 +54978,6 @@ class Crew {
 }
 const spinEuler = new Euler();
 const eulerOf = (spin) => spinEuler.set(spin, spin * 0.7, spin * 0.3);
-const _armUp = new Vector3(0, 1, 0);
-const _armStart = new Vector3();
-const _armEnd = new Vector3();
-const _armDir = new Vector3();
-const _armQuat = new Quaternion();
-const _armScale = new Vector3();
-function armMatrix(parent, shoulder, hand) {
-  _armStart.set(shoulder[0], shoulder[1], shoulder[2]);
-  _armEnd.set(hand[0], hand[1], hand[2]);
-  _armDir.subVectors(_armEnd, _armStart);
-  const len = Math.max(0.06, _armDir.length());
-  _armDir.multiplyScalar(1 / len);
-  _armQuat.setFromUnitVectors(_armUp, _armDir);
-  _armScale.set(1, len, 1);
-  return parent.clone().multiply(new Matrix4().compose(_armStart, _armQuat, _armScale));
-}
 const SHADOW_MAP = 1024;
 const SUN = new Vector3(-0.2, 1.5, 1).normalize();
 const STOPPED_LIGHT = 0.4;
@@ -57516,525 +57994,6 @@ function createFloor3DComponent(ctx) {
         })()
       )
     );
-  };
-}
-function resolveAvatarTierBadge(name, role = "") {
-  const txt = `${name} ${role}`.toLowerCase();
-  if (/revisor|teo|hugo|vera|qa|auditor|l-01/.test(txt)) {
-    return { tierKind: "reviewer_l01", badgeLabel: "L-01", carryDefault: "gate_crate" };
-  }
-  if (/iris|bento|sol|atlas|ravi|lia|otto|livia|or[aá]culo|ceo|coo|cto|cpo|cfo|cro|cgo/.test(txt)) {
-    return { tierKind: "persistent", badgeLabel: "CORE", carryDefault: "spec_ticket" };
-  }
-  return { tierKind: "ephemeral_t1", badgeLabel: "T1-CLI", carryDefault: "spec_ticket" };
-}
-function hashPick(str, items) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return items[(h >>> 0) % items.length];
-}
-function rgbCss([r, g, b]) {
-  return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
-}
-function resolveAvatarArchetype(name, role = "", p) {
-  const txt = `${name} ${role}`.toLowerCase();
-  if (/iris|ceo\s*master|bestie/.test(txt)) {
-    return {
-      kind: "iris_ceo",
-      skinRgb: [0.96, 0.84, 0.72],
-      shirtRgb: [0.86, 0.24, 0.28],
-      pantsRgb: [0.16, 0.18, 0.24],
-      hairRgb: [0.18, 0.14, 0.18],
-      accentRgb: [0.98, 0.8, 0.24],
-      faceStyle: "visor"
-    };
-  }
-  if (/bento|arquit/.test(txt)) {
-    return {
-      kind: "bento_tall",
-      skinRgb: [0.95, 0.82, 0.68],
-      shirtRgb: [0.22, 0.48, 0.88],
-      pantsRgb: [0.16, 0.2, 0.28],
-      hairRgb: [0.22, 0.16, 0.12],
-      accentRgb: [0.56, 0.86, 1],
-      faceStyle: "glasses"
-    };
-  }
-  if (/cro|risco|compliance|auditor|hugo|segur/.test(txt)) {
-    return {
-      kind: "giraffe_cro",
-      skinRgb: [0.92, 0.78, 0.64],
-      shirtRgb: [0.2, 0.56, 0.82],
-      pantsRgb: [0.15, 0.18, 0.24],
-      hairRgb: [0.85, 0.72, 0.26],
-      accentRgb: [0.96, 0.82, 0.28],
-      faceStyle: "glasses"
-    };
-  }
-  if (/cgo|growth|val\b/.test(txt)) {
-    return {
-      kind: "hover_cgo",
-      skinRgb: [0.95, 0.82, 0.68],
-      shirtRgb: [0.18, 0.66, 0.56],
-      pantsRgb: [0.14, 0.18, 0.24],
-      hairRgb: [0.28, 0.2, 0.14],
-      accentRgb: [0.28, 0.9, 0.82],
-      faceStyle: "smile"
-    };
-  }
-  if (/cto|coo/.test(txt)) {
-    return {
-      kind: "horned_cto",
-      skinRgb: [0.94, 0.8, 0.66],
-      shirtRgb: [0.84, 0.36, 0.22],
-      pantsRgb: [0.18, 0.18, 0.22],
-      hairRgb: [0.16, 0.14, 0.16],
-      accentRgb: [0.98, 0.74, 0.24],
-      faceStyle: "glasses"
-    };
-  }
-  if (/cpo|produto|po\b/.test(txt)) {
-    return {
-      kind: "hat_cpo",
-      skinRgb: [0.95, 0.83, 0.7],
-      shirtRgb: [0.54, 0.34, 0.84],
-      pantsRgb: [0.18, 0.16, 0.26],
-      hairRgb: [0.16, 0.14, 0.2],
-      accentRgb: [0.76, 0.94, 0.36],
-      faceStyle: "smile"
-    };
-  }
-  if (/or[aá]culo|scout|sol\b/.test(txt)) {
-    return {
-      kind: "owl_oracle",
-      skinRgb: [0.92, 0.8, 0.68],
-      shirtRgb: [0.44, 0.36, 0.72],
-      pantsRgb: [0.16, 0.16, 0.24],
-      hairRgb: [0.88, 0.88, 0.92],
-      accentRgb: [0.98, 0.82, 0.32],
-      faceStyle: "glasses"
-    };
-  }
-  if (/lumen/.test(txt)) {
-    return {
-      kind: "stealth_dev",
-      skinRgb: [0.22, 0.25, 0.32],
-      shirtRgb: [0.16, 0.19, 0.26],
-      pantsRgb: [0.12, 0.14, 0.19],
-      hairRgb: [0.14, 0.16, 0.22],
-      accentRgb: [0.24, 0.9, 0.66],
-      faceStyle: "tactical"
-    };
-  }
-  const shirtPalette = [
-    [0.24, 0.56, 0.88],
-    [0.2, 0.7, 0.52],
-    [0.86, 0.54, 0.2],
-    [0.62, 0.4, 0.86],
-    [0.84, 0.72, 0.22],
-    [0.22, 0.68, 0.78]
-  ];
-  const hairPalette = [
-    [0.18, 0.14, 0.12],
-    [0.34, 0.22, 0.14],
-    [0.14, 0.15, 0.18],
-    [0.62, 0.44, 0.22]
-  ];
-  return {
-    kind: "classic_bot",
-    skinRgb: [0.96, 0.83, 0.68],
-    shirtRgb: hashPick(name, shirtPalette),
-    pantsRgb: [0.16, 0.19, 0.25],
-    hairRgb: hashPick(`${name}_h`, hairPalette),
-    accentRgb: p.lane,
-    faceStyle: /atlas|otto|ravi|teo/.test(txt) ? "glasses" : "smile"
-  };
-}
-function makeVoxelFaceTexture(kit, style, accentRgb, isPlanned) {
-  const c = canvasOf(128, 128);
-  const g = c.getContext("2d");
-  g.fillStyle = isPlanned ? "#64748b" : rgbCss(style.skinRgb);
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = "rgba(0,0,0,0.06)";
-  g.fillRect(0, 0, 128, 14);
-  g.fillRect(0, 116, 128, 12);
-  if (style.faceStyle === "visor" || style.faceStyle === "tactical") {
-    g.fillStyle = "#0b1120";
-    g.fillRect(12, 36, 104, 42);
-    g.strokeStyle = "rgba(255,255,255,0.16)";
-    g.lineWidth = 2;
-    g.strokeRect(13, 37, 102, 40);
-    g.fillStyle = "rgba(255,255,255,0.08)";
-    g.fillRect(16, 40, 96, 8);
-    g.fillStyle = rgbCss(accentRgb);
-    g.fillRect(26, 49, 24, 15);
-    g.fillRect(78, 49, 24, 15);
-    g.fillStyle = "#ffffff";
-    g.fillRect(30, 51, 7, 6);
-    g.fillRect(82, 51, 7, 6);
-    if (style.faceStyle === "visor") {
-      g.fillStyle = "#1e293b";
-      g.fillRect(48, 92, 32, 7);
-      g.fillRect(44, 88, 6, 6);
-      g.fillRect(78, 88, 6, 6);
-    }
-  } else {
-    if (!isPlanned) {
-      g.fillStyle = "rgba(239, 108, 108, 0.16)";
-      g.fillRect(16, 70, 16, 10);
-      g.fillRect(96, 70, 16, 10);
-    }
-    g.fillStyle = "#ffffff";
-    g.fillRect(24, 42, 26, 24);
-    g.fillRect(78, 42, 26, 24);
-    g.fillStyle = "#0f172a";
-    g.fillRect(32, 46, 14, 18);
-    g.fillRect(82, 46, 14, 18);
-    g.fillStyle = "#ffffff";
-    g.fillRect(34, 48, 5, 5);
-    g.fillRect(84, 48, 5, 5);
-    g.fillRect(41, 58, 3, 3);
-    g.fillRect(91, 58, 3, 3);
-    g.fillStyle = rgbCss(style.hairRgb);
-    g.fillRect(24, 32, 26, 6);
-    g.fillRect(78, 32, 26, 6);
-    if (style.faceStyle === "glasses") {
-      g.fillStyle = "rgba(147, 197, 253, 0.14)";
-      g.fillRect(20, 38, 34, 32);
-      g.fillRect(74, 38, 34, 32);
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      g.fillRect(24, 41, 10, 4);
-      g.fillRect(78, 41, 10, 4);
-      g.strokeStyle = "#111827";
-      g.lineWidth = 6;
-      g.strokeRect(20, 38, 34, 32);
-      g.strokeRect(74, 38, 34, 32);
-      g.fillStyle = "#111827";
-      g.fillRect(54, 50, 20, 6);
-    }
-    g.fillStyle = "#1e293b";
-    g.fillRect(44, 88, 40, 8);
-    g.fillRect(38, 82, 8, 8);
-    g.fillRect(82, 82, 8, 8);
-  }
-  return kit.canvasTexture(c);
-}
-function makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge) {
-  const c = canvasOf(128, 128);
-  const g = c.getContext("2d");
-  g.fillStyle = isPlanned ? "#475569" : rgbCss(style.shirtRgb);
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = "rgba(0,0,0,0.14)";
-  g.fillRect(0, 0, 14, 108);
-  g.fillRect(114, 0, 14, 108);
-  g.fillStyle = "#f1f5f9";
-  g.beginPath();
-  g.moveTo(38, 0);
-  g.lineTo(90, 0);
-  g.lineTo(64, 38);
-  g.closePath();
-  g.fill();
-  g.strokeStyle = "rgba(15,23,42,0.45)";
-  g.lineWidth = 4;
-  g.beginPath();
-  g.moveTo(36, 0);
-  g.lineTo(64, 42);
-  g.lineTo(92, 0);
-  g.stroke();
-  g.fillStyle = rgbCss(accentRgb);
-  g.fillRect(58, 22, 12, 72);
-  g.fillStyle = "rgba(255,255,255,0.22)";
-  g.fillRect(61, 24, 4, 68);
-  const badgeColor = (tierBadge == null ? void 0 : tierBadge.tierKind) === "reviewer_l01" ? "#38bdf8" : (tierBadge == null ? void 0 : tierBadge.tierKind) === "persistent" ? "#facc15" : "#34d399";
-  g.fillStyle = "#0f172a";
-  g.fillRect(74, 40, 38, 24);
-  g.strokeStyle = badgeColor;
-  g.lineWidth = 2;
-  g.strokeRect(75, 41, 36, 22);
-  g.fillStyle = badgeColor;
-  g.fillRect(78, 44, 24, 4);
-  g.fillStyle = "#f8fafc";
-  g.font = "700 8px ui-monospace, Menlo, monospace";
-  g.fillText(((tierBadge == null ? void 0 : tierBadge.badgeLabel) || "T1").slice(0, 4), 78, 59);
-  g.fillStyle = badgeColor;
-  g.fillRect(104, 44, 4, 4);
-  if (!isPlanned && (style.kind === "iris_ceo" || style.kind === "horned_cto" || style.kind === "giraffe_cro" || style.kind === "hat_cpo" || style.kind === "hover_cgo")) {
-    g.fillStyle = "#facc15";
-    g.fillRect(26, 42, 10, 10);
-    g.fillStyle = "#16a34a";
-    g.fillRect(26, 46, 10, 2);
-    g.fillStyle = "#1d4ed8";
-    g.fillRect(26, 48, 10, 2);
-  }
-  g.fillStyle = "#0f172a";
-  g.fillRect(0, 106, 128, 22);
-  g.fillStyle = "#e2e8f0";
-  g.fillRect(52, 110, 24, 14);
-  g.fillStyle = "#0f172a";
-  g.fillRect(58, 114, 12, 6);
-  return kit.canvasTexture(c);
-}
-function buildCustomAvatar3D(kit, p, input, opts) {
-  const root = new Group();
-  const seatHeight = (opts == null ? void 0 : opts.seatHeight) ?? 0.45;
-  const scale = (opts == null ? void 0 : opts.scale) ?? 1.05;
-  const isPlanned = input.status === "planned";
-  const isWorking = input.status === "working";
-  const isError = input.status === "error";
-  const style = resolveAvatarArchetype(input.name, input.role, p);
-  const tierBadge = resolveAvatarTierBadge(input.name, input.role);
-  const accentRgb = isError ? [0.95, 0.3, 0.34] : isWorking ? p.accent.reviewer : isPlanned ? [0.5, 0.55, 0.62] : style.accentRgb;
-  const matSkin = kit.matte(isPlanned ? [0.52, 0.56, 0.62] : style.skinRgb, {
-    roughness: 0.5,
-    transparent: isPlanned,
-    opacity: isPlanned ? 0.45 : 1
-  });
-  const matShirt = kit.matte(isPlanned ? [0.42, 0.46, 0.52] : style.shirtRgb, {
-    roughness: 0.58,
-    transparent: isPlanned,
-    opacity: isPlanned ? 0.45 : 1
-  });
-  const matPants = kit.matte(isPlanned ? [0.32, 0.35, 0.42] : style.pantsRgb, {
-    roughness: 0.68,
-    transparent: isPlanned,
-    opacity: isPlanned ? 0.45 : 1
-  });
-  const matHair = kit.matte(isPlanned ? [0.36, 0.4, 0.46] : style.hairRgb, {
-    roughness: 0.65,
-    transparent: isPlanned,
-    opacity: isPlanned ? 0.45 : 1
-  });
-  const matDark = kit.matte([0.1, 0.12, 0.16], { roughness: 0.4 });
-  const matAccent = kit.matte(accentRgb, {
-    roughness: 0.28,
-    emissive: colour(accentRgb),
-    emissiveIntensity: isPlanned ? 0.08 : isWorking || isError ? 0.85 : 0.45
-  });
-  const bodyGroup = new Group();
-  bodyGroup.position.set(0, seatHeight, 0.04);
-  bodyGroup.scale.setScalar(scale);
-  root.add(bodyGroup);
-  const isSeated = seatHeight > 0.2;
-  for (const lx of [-0.075, 0.075]) {
-    const leg = new Mesh(
-      kit.own(new BoxGeometry(0.11, isSeated ? 0.12 : 0.22, isSeated ? 0.22 : 0.12)),
-      matPants
-    );
-    leg.position.set(lx, isSeated ? 0.06 : 0.11, isSeated ? 0.08 : 0);
-    leg.castShadow = !isPlanned;
-    bodyGroup.add(leg);
-    const shoe = new Mesh(kit.own(new BoxGeometry(0.112, 0.055, 0.09)), matDark);
-    shoe.position.set(lx, isSeated ? 0.035 : 0.028, isSeated ? 0.21 : 0.03);
-    bodyGroup.add(shoe);
-  }
-  const torsoY = isSeated ? 0.26 : 0.36;
-  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge);
-  const torsoFrontMat = kit.own(
-    new MeshStandardMaterial({
-      map: torsoTex,
-      roughness: 0.54,
-      transparent: isPlanned,
-      opacity: isPlanned ? 0.45 : 1
-    })
-  );
-  const torso = new Mesh(kit.own(new BoxGeometry(0.3, 0.3, 0.18)), [
-    matShirt,
-    matShirt,
-    matShirt,
-    matShirt,
-    torsoFrontMat,
-    // +Z frente
-    matShirt
-  ]);
-  torso.position.set(0, torsoY, 0);
-  torso.castShadow = !isPlanned;
-  torso.receiveShadow = true;
-  bodyGroup.add(torso);
-  const neck = new Mesh(kit.own(new CylinderGeometry(0.055, 0.062, 0.06, 10)), matSkin);
-  neck.position.set(0, torsoY + 0.165, 0);
-  bodyGroup.add(neck);
-  const makeVoxelArm = (side) => {
-    const pivot = new Group();
-    pivot.position.set(side * 0.205, torsoY + 0.11, 0);
-    const shoulder = new Mesh(kit.own(new BoxGeometry(0.108, 0.09, 0.11)), matShirt);
-    shoulder.position.set(0, -0.01, 0);
-    shoulder.castShadow = !isPlanned;
-    pivot.add(shoulder);
-    const sleeve = new Mesh(kit.own(new BoxGeometry(0.092, 0.2, 0.096)), matShirt);
-    sleeve.position.set(0, -0.095, 0.045);
-    sleeve.rotation.x = -0.58;
-    sleeve.castShadow = !isPlanned;
-    pivot.add(sleeve);
-    const hand = new Mesh(kit.own(new BoxGeometry(0.082, 0.082, 0.082)), matSkin);
-    hand.position.set(0, -0.18, 0.125);
-    hand.castShadow = !isPlanned;
-    pivot.add(hand);
-    return pivot;
-  };
-  const leftHand = makeVoxelArm(-1);
-  const rightHand = makeVoxelArm(1);
-  bodyGroup.add(leftHand, rightHand);
-  const headGroup = new Group();
-  headGroup.position.set(0, torsoY + 0.305, 0);
-  bodyGroup.add(headGroup);
-  const faceTex = makeVoxelFaceTexture(kit, style, accentRgb, isPlanned);
-  const faceMat = kit.own(
-    new MeshStandardMaterial({
-      map: faceTex,
-      roughness: 0.48,
-      transparent: isPlanned,
-      opacity: isPlanned ? 0.45 : 1
-    })
-  );
-  const head = new Mesh(kit.own(new BoxGeometry(0.28, 0.28, 0.28)), [
-    matSkin,
-    matSkin,
-    matSkin,
-    matSkin,
-    faceMat,
-    // +Z rosto
-    matSkin
-  ]);
-  head.castShadow = !isPlanned;
-  head.receiveShadow = true;
-  headGroup.add(head);
-  let crownMesh = null;
-  if (style.kind === "iris_ceo") {
-    const hairTop = new Mesh(kit.own(new BoxGeometry(0.305, 0.08, 0.305)), matHair);
-    hairTop.position.set(0, 0.145, -0.01);
-    headGroup.add(hairTop);
-    const hairBack = new Mesh(kit.own(new BoxGeometry(0.305, 0.26, 0.08)), matHair);
-    hairBack.position.set(0, 0.01, -0.125);
-    headGroup.add(hairBack);
-    const crown = new Mesh(kit.own(new BoxGeometry(0.18, 0.055, 0.18)), matAccent);
-    crown.position.set(0, 0.22, 0);
-    headGroup.add(crown);
-    crownMesh = crown;
-  } else if (style.kind === "hat_cpo") {
-    const brim = new Mesh(kit.own(new BoxGeometry(0.33, 0.035, 0.36)), matDark);
-    brim.position.set(0, 0.15, 0.03);
-    headGroup.add(brim);
-    const cap = new Mesh(kit.own(new BoxGeometry(0.29, 0.11, 0.29)), matShirt);
-    cap.position.set(0, 0.21, 0);
-    headGroup.add(cap);
-  } else if (style.kind === "stealth_dev") {
-    const helm = new Mesh(kit.own(new BoxGeometry(0.31, 0.09, 0.31)), matHair);
-    helm.position.set(0, 0.15, 0);
-    headGroup.add(helm);
-    const stripe = new Mesh(kit.own(new BoxGeometry(0.32, 0.035, 0.32)), matAccent);
-    stripe.position.set(0, 0.12, 0);
-    headGroup.add(stripe);
-  } else {
-    const hairTop = new Mesh(kit.own(new BoxGeometry(0.3, 0.08, 0.3)), matHair);
-    hairTop.position.set(0, 0.145, -5e-3);
-    hairTop.castShadow = !isPlanned;
-    headGroup.add(hairTop);
-    const hairBack = new Mesh(kit.own(new BoxGeometry(0.3, 0.2, 0.06)), matHair);
-    hairBack.position.set(0, 0.04, -0.13);
-    headGroup.add(hairBack);
-    const stud = new Mesh(kit.own(new CylinderGeometry(0.055, 0.055, 0.045, 12)), isWorking || isError ? matAccent : matHair);
-    stud.position.set(0, 0.205, 0);
-    headGroup.add(stud);
-  }
-  if (style.kind === "bento_tall" || style.kind === "horned_cto" || style.kind === "giraffe_cro") {
-    for (const sx of [-0.155, 0.155]) {
-      const ear = new Mesh(kit.own(new BoxGeometry(0.04, 0.09, 0.09)), matDark);
-      ear.position.set(sx, 0.01, 0);
-      headGroup.add(ear);
-    }
-  }
-  const eyesGroup = new Group();
-  headGroup.add(eyesGroup);
-  const ringMesh = new Mesh(
-    kit.own(new RingGeometry(0.3, 0.36, 4)),
-    kit.own(
-      new MeshBasicMaterial({
-        color: colour(accentRgb),
-        transparent: true,
-        opacity: isPlanned ? 0.22 : 0.72,
-        side: DoubleSide
-      })
-    )
-  );
-  ringMesh.rotation.x = -Math.PI / 2;
-  ringMesh.rotation.z = Math.PI / 4;
-  ringMesh.position.y = 0.022;
-  root.add(ringMesh);
-  const failoverRing = new Mesh(
-    kit.own(new RingGeometry(0.4, 0.46, 4)),
-    kit.own(
-      new MeshBasicMaterial({
-        color: 16281969,
-        transparent: true,
-        opacity: isError ? 0.85 : 0,
-        side: DoubleSide
-      })
-    )
-  );
-  failoverRing.rotation.x = -Math.PI / 2;
-  failoverRing.rotation.z = Math.PI / 4;
-  failoverRing.position.y = 0.028;
-  root.add(failoverRing);
-  const baseY = seatHeight;
-  const animate = (t, phase, animOpts) => {
-    const working = (animOpts == null ? void 0 : animOpts.working) ?? isWorking;
-    const err = (animOpts == null ? void 0 : animOpts.error) ?? isError;
-    const celebrating = (animOpts == null ? void 0 : animOpts.celebrating) ?? false;
-    if (celebrating) {
-      bodyGroup.position.y = baseY + Math.abs(Math.sin(t * 7.5 + phase)) * 0.18;
-      bodyGroup.rotation.z = Math.sin(t * 7.5 + phase) * 0.06;
-      leftHand.rotation.x = -1.25 + Math.sin(t * 11 + phase) * 0.28;
-      rightHand.rotation.x = -1.25 + Math.cos(t * 11 + phase) * 0.28;
-      headGroup.rotation.y = Math.sin(t * 5 + phase) * 0.24;
-      headGroup.rotation.x = -0.08;
-      torso.scale.y = 1;
-    } else if (working) {
-      bodyGroup.position.y = baseY + Math.sin(t * 3.6 + phase) * 0.012;
-      bodyGroup.rotation.z = Math.sin(t * 2.2 + phase) * 0.018;
-      leftHand.rotation.x = -0.38 + Math.sin(t * 15 + phase) * 0.24;
-      rightHand.rotation.x = -0.38 + Math.cos(t * 15 + phase + 0.6) * 0.24;
-      headGroup.rotation.y = Math.sin(t * 1.35 + phase) * 0.14 + Math.sin(t * 0.45 + phase) * 0.05;
-      headGroup.rotation.x = 0.08 + Math.sin(t * 2.8 + phase) * 0.025;
-      torso.scale.y = 1 + Math.sin(t * 3.6 + phase) * 0.015;
-    } else {
-      const breath = Math.sin(t * 1.65 + phase);
-      bodyGroup.position.y = baseY + breath * (isPlanned ? 4e-3 : 0.011);
-      bodyGroup.rotation.z = 0;
-      leftHand.rotation.x = Math.sin(t * 1.15 + phase) * 0.05;
-      rightHand.rotation.x = Math.cos(t * 1.15 + phase) * 0.05;
-      headGroup.rotation.y = Math.sin(t * 0.58 + phase) * 0.19 + Math.sin(t * 0.21 + phase * 1.7) * 0.07;
-      headGroup.rotation.x = Math.sin(t * 0.8 + phase) * 0.03;
-      torso.scale.y = 1 + breath * (isPlanned ? 4e-3 : 0.014);
-    }
-    if (crownMesh) {
-      crownMesh.rotation.y = t * 0.8;
-    }
-    if (working) {
-      const s = 1 + Math.sin(t * 3.8 + phase) * 0.08;
-      ringMesh.scale.set(s, s, 1);
-    }
-    if (err) {
-      const pulse = 1 + (t * 1.4 + phase) % 1 * 0.35;
-      failoverRing.scale.set(pulse, pulse, 1);
-      failoverRing.material.opacity = Math.max(0, 0.9 - (t * 1.4 + phase) % 1 * 0.9);
-    } else {
-      failoverRing.material.opacity = 0;
-    }
-  };
-  return {
-    root,
-    bodyGroup,
-    eyesGroup,
-    leftHand,
-    rightHand,
-    haloMesh: crownMesh,
-    ringMesh,
-    failoverRing,
-    baseY,
-    animate
   };
 }
 const BOARDROOM_BUBBLE_TTL_MS = 3 * 60 * 1e3;

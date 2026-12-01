@@ -33,6 +33,7 @@ import type { FigureFrame } from "./frames";
 import { colour, Kit, Pool } from "./kit";
 import type { FloorPalette } from "./palette";
 import { badgeCanvas, shadowCanvas } from "./textures";
+import { buildCustomAvatar3D, type Avatar3DHandle } from "../../Avatar3DBuilder";
 
 /**
  * Floor mode's crew (#420, #476): every agent is the same small figure, toned by its provider,
@@ -113,6 +114,7 @@ export class Crew {
   private readonly badges = new Map<string, Material>();
   private readonly memory = new Map<string, Memory>();
   private readonly anchors = new Map<string, Vector3>();
+  private readonly avatars = new Map<string, { handle: Avatar3DHandle; kit: Kit; statusKey: string }>();
   private primed = false;
   private palette: FloorPalette | null = null;
   private readonly m = {
@@ -259,6 +261,13 @@ export class Crew {
     }
     for (const pool of this.pools.values()) pool.end();
     for (const key of this.memory.keys()) if (!keys.has(key)) this.memory.delete(key);
+    for (const [key, av] of this.avatars.entries()) {
+      if (!keys.has(key)) {
+        this.group.remove(av.handle.root);
+        av.kit.dispose();
+        this.avatars.delete(key);
+      }
+    }
     this.primed = true;
   }
 
@@ -306,60 +315,46 @@ export class Crew {
     this.pool("shadow", this.m.shadow).push(
       base.clone().multiply(new Matrix4().makeScale(s * shrink, 1, s * shrink)),
     );
-    const feet = this.pool("foot", this.m.clay, { colours: true, cast: true });
-    pose.feet.forEach((lift, i) => {
-      feet.push(atLocal(lower, [i === 0 ? -0.1 : 0.1, 0.035 + lift, 0.04]), mem.feet);
-    });
-    const legoSkin: Rgb = [0.95, 0.83, 0.69];
-    const hairOptions: Rgb[] = [
-      [0.15, 0.13, 0.16],
-      [0.32, 0.21, 0.13],
-      [0.62, 0.44, 0.22],
-      [0.2, 0.16, 0.12],
-      [0.82, 0.82, 0.86],
-    ];
-    const legoHair: Rgb = hairOptions[Math.floor(seeded(f.agent.seed, 5) * hairOptions.length) % hairOptions.length];
-    this.pool("body", this.m.clay, { colours: true, cast: true }).push(upper, mem.tone);
-    this.pool("shirtCollar", this.m.white).push(upper);
-    this.pool("tie", this.m.clay, { colours: true }).push(upper, p.accent[f.agent.role]);
-    this.pool("head", this.m.clay, { colours: true, cast: true }).push(upper, legoSkin);
-    this.pool("hair", this.m.clay, { colours: true, cast: true }).push(upper, legoHair);
-    const sleeves = this.pool("sleeve", this.m.clay, { colours: true, cast: true });
-    sleeves.push(armMatrix(upper, [-0.185, 0.315, 0], pose.handL), mem.tone);
-    sleeves.push(armMatrix(upper, [0.185, 0.315, 0], pose.handR), mem.tone);
-    const hands = this.pool("hand", this.m.clay, { colours: true, cast: true });
-    hands.push(atLocal(upper, pose.handL), legoSkin);
-    hands.push(atLocal(upper, pose.handR), legoSkin);
 
-    // The face: eyes squash toward their centre to blink; the catchlights hide meanwhile.
-    const eyes = atLocal(upper, [0, EYE_Y + pose.eyes.up, 0])
-      .multiply(new Matrix4().makeScale(1, pose.eyes.open, 1))
-      .multiply(new Matrix4().makeTranslation(0, -EYE_Y, 0));
-    this.pool("eyes", this.m.ink).push(eyes);
-    if (pose.eyes.open > BLINK_OPEN) this.pool("catchlights", this.m.white).push(eyes);
-    this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper);
-
-    const glow = pose.tip.glow;
-    this.pool("tip", this.m.tip, { colours: true }).push(
-      upper,
-      mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow),
-    );
-    const accent = p.accent[f.agent.role];
-    this.pool("rim", this.m.clay, { colours: true }).push(upper, accent);
-    const providerKey = f.agent.providerId ?? "";
-    this.pool("badge", this.badge(providerKey, f.agent.provider), {}, `badge:${providerKey}`).push(
-      upper,
-    );
-
-    const tint = (c: AccentColour) => (c === "accent" ? accent : c === "steel" ? p.steel : p.ink);
-    for (const a of WORN[f.agent.role] ?? [])
-      this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
-    const inHand = atLocal(upper, pose.handR);
-    if (!f.carry)
-      for (const a of HELD[f.agent.role] ?? []) {
-        this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(inHand, tint(a.colour));
-        if (a.part === "magnifier") this.pool("lens", this.m.lens, { order: 2 }).push(inHand);
+    // Padronizado 1:1 com os bonecos LEGO/Voxel da Torre e do Conselho (Avatar3DBuilder + crachá no peito)
+    const avStatus: "active" | "working" | "planned" | "error" =
+      status === "failed" || status === "blocked"
+        ? "error"
+        : status === "thinking" || status === "working"
+        ? "working"
+        : "active";
+    const statusKey = `${avStatus}:${f.agent.role}`;
+    let av = this.avatars.get(f.key);
+    if (!av || av.statusKey !== statusKey) {
+      if (av) {
+        this.group.remove(av.handle.root);
+        av.kit.dispose();
       }
+      const avKit = new Kit();
+      const agentLabel = (f.agent as { label?: string }).label || f.agent.seed || f.key;
+      const handle = buildCustomAvatar3D(
+        avKit,
+        p,
+        {
+          name: agentLabel,
+          role: f.agent.role,
+          status: avStatus,
+        },
+        { seatHeight: 0, scale: 0.72 * s, showPortraitMedallion: false }
+      );
+      this.group.add(handle.root);
+      av = { handle, kit: avKit, statusKey };
+      this.avatars.set(f.key, av);
+    }
+    av.handle.root.position.set(f.x + pose.step.x, f.y + pose.lift, f.z + pose.step.z);
+    av.handle.root.rotation.y = f.facing;
+    if (!still) {
+      av.handle.animate(t, phaseOf(f.agent.seed), {
+        working: status === "thinking" || status === "working" || f.stamping,
+        error: status === "failed" || status === "blocked",
+        celebrating: f.celebrateAt !== null || status === "done",
+      });
+    }
 
     this.extras(f, status, since, pose, upper, ctx, p);
   }
