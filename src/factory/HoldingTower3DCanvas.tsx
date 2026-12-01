@@ -2492,7 +2492,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         "data-holding-tower-3d": "true",
         "data-holding-tower-sculpted": "true",
         "data-holding-tower-lego": "true",
-        style: { display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: "560px" },
+        style: { display: "flex", flexDirection: "column", gap: "6px", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" },
       },
       h(
         "div",
@@ -2501,7 +2501,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
           style: {
             position: "relative",
             flex: 1,
-            minHeight: "520px",
+            minHeight: "320px",
             borderRadius: "12px",
             border: "1px solid var(--border)",
             background: darkFactoryMode ? "#090c12" : "#eef2f7",
@@ -2548,29 +2548,31 @@ export function createHoldingTower3DComponent(ctx: Context) {
             h("span", null, towerDemoLabel(demoPhase, demoTargetFloorName, floors.length))
           ),
 
-        // Seletor rápido de andares (Elevador na esquerda)
+        // Seletor rápido de andares compacto (Elevador na esquerda, nunca invade o centro da Torre)
         h(
           "div",
           {
             style: {
               position: "absolute",
-              top: "12px",
-              left: "12px",
+              top: "10px",
+              left: "10px",
               zIndex: 20,
               display: "flex",
               flexDirection: "column",
-              gap: "4px",
-              padding: "8px",
+              gap: "3px",
+              padding: "7px",
               borderRadius: "10px",
               border: "1px solid var(--border)",
-              background: "rgba(14, 17, 24, 0.9)",
+              background: "rgba(14, 17, 24, 0.88)",
               backdropFilter: "blur(10px)",
+              maxWidth: "192px",
             },
           },
-          h("div", { style: { fontSize: "9.5px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted-foreground)", padding: "0 4px 3px" } }, "TORRE CORTEXX"),
+          h("div", { style: { fontSize: "9px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted-foreground)", padding: "0 4px 2px" } }, "TORRE CORTEXX"),
           [...floors].reverse().map((f, revIdx) => {
             const floorNum = floors.length - revIdx;
             const active = selectedSlug === f.slug;
+            const shortName = f.isBoard ? "Conselho" : f.nome.replace(/\s*\([^)]*\)/g, "");
             return h(
               "button",
               {
@@ -2578,20 +2580,21 @@ export function createHoldingTower3DComponent(ctx: Context) {
                 type: "button",
                 className: "of-btn",
                 "data-variant": active ? "primary" : undefined,
-                style: { justifyContent: "space-between", fontSize: "11px", padding: "4px 8px", minWidth: "178px" },
+                title: `${floorNum}F · ${f.nome}`,
+                style: { justifyContent: "space-between", gap: "6px", fontSize: "10.5px", padding: "3px 7px", width: "100%", minWidth: "156px" },
                 onClick: () => focusFloorBySlug(active ? null : f.slug),
               },
-              h("span", null, `${floorNum}F · ${f.isBoard ? "Conselho" : f.nome}`),
+              h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, `${floorNum}F · ${shortName}`),
               h(
                 "span",
-                { className: "of-mono", style: { fontSize: "10px", opacity: 0.85 } },
+                { className: "of-mono", style: { fontSize: "10px", opacity: 0.85, flexShrink: 0 } },
                 f.errorCount > 0 ? `!${f.errorCount}` : f.workingCount > 0 ? `⚡${f.workingCount}` : f.packets.length > 0 ? `📦${f.packets.length}` : `${f.agentesCount}`
               )
             );
           })
         ),
 
-        // Card flutuante contextual (Pacote / Agente / Andar)
+        // Card flutuante contextual (Pacote / Agente / Andar) com largura protegida contra corte
         (selection || activeFloorCard) &&
           h(
             "div",
@@ -2599,18 +2602,20 @@ export function createHoldingTower3DComponent(ctx: Context) {
               "data-tower-inspector-card": "true",
               style: {
                 position: "absolute",
-                top: "12px",
-                right: "12px",
+                top: "10px",
+                right: "10px",
                 zIndex: 22,
-                width: "286px",
+                width: "min(264px, calc(100% - 216px))",
+                boxSizing: "border-box",
                 borderRadius: "10px",
                 border: "1px solid var(--border-strong)",
                 background: "rgba(15, 18, 24, 0.94)",
                 backdropFilter: "blur(10px)",
-                padding: "11px 13px",
+                padding: "10px 12px",
                 display: "flex",
                 flexDirection: "column",
-                gap: "8px",
+                gap: "7px",
+                boxShadow: "0 10px 26px rgba(0, 0, 0, 0.45)",
               },
             },
             selection?.kind === "packet"
@@ -2760,19 +2765,21 @@ export function createHoldingTower3DComponent(ctx: Context) {
             style: {
               position: "absolute",
               left: "50%",
-              bottom: "12px",
+              bottom: "10px",
               transform: "translateX(-50%)",
               zIndex: 20,
               display: "inline-flex",
               alignItems: "center",
-              gap: "4px",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: "3px",
               padding: "4px 6px",
               borderRadius: "12px",
               border: "1px solid var(--border)",
-              background: "rgba(14, 17, 24, 0.86)",
+              background: "rgba(14, 17, 24, 0.88)",
               backdropFilter: "blur(12px)",
               boxShadow: "0 10px 28px rgba(0, 0, 0, 0.42)",
-              maxWidth: "calc(100% - 24px)",
+              maxWidth: "calc(100% - 20px)",
             },
           },
           h(
@@ -2941,8 +2948,21 @@ export function createHoldingTower3DComponent(ctx: Context) {
       ),
       h(
         "div",
-        { className: "of-muted", style: { textAlign: "center", fontSize: "11px" } },
-        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom profundo · W/A/S/D/Q/E`
+        {
+          className: "of-muted",
+          style: {
+            textAlign: "center",
+            fontSize: "10.5px",
+            lineHeight: 1.35,
+            padding: "0 8px 2px",
+            flexShrink: 0,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          },
+          title: `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom · W/A/S/D/Q/E`,
+        },
+        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Shift: mover · Scroll: zoom`
       )
     );
   };

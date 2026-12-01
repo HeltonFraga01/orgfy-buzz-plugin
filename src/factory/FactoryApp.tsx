@@ -42,7 +42,7 @@ import {
   type LiveRepoEntityDetail,
   type LiveRepoSnapshot,
 } from "../services/buzz-repos-live";
-import { subscribeRelayUpdates } from "../services/buzz-native";
+import { openAgentActivityInBuzzRightPane, subscribeRelayUpdates } from "../services/buzz-native";
 import {
   findBuzzChannelIdByName,
   loadBuzzChannelLiveInfo,
@@ -1646,18 +1646,39 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           (liveTurnMatch?.threadRootId ? String(liveTurnMatch.threadRootId).trim() : "");
         const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : undefined;
 
-        // 1) Prioridade: monta o Transcript nativo do Buzz (ActivityTab + TranscriptPanel) acoplado no painel lateral direito
-        // dentro do workspace, mantendo o Conselho 3D / Andar 3D 100% visível e interativo à esquerda.
+        // 1) Prioridade máxima: abre diretamente na barra lateral DIREITA OFICIAL do Buzz Desktop (PageTabs PanelDock)
+        // via bridge ComposerAccessory (`open("buzz:profile?agent=<pubkey>&tab=activity")`), sem criar coluna no meio do plugin.
+        const resolvedPk =
+          pubkey ||
+          String(
+            resolveNativeAgentActivityTab(ctx, { agentKey: resolvedKey, pubkey, name: agentName })?.rawAgent?.pubkey || ""
+          )
+            .trim()
+            .toLowerCase();
+        if (
+          /^[0-9a-f]{64}$/.test(resolvedPk) &&
+          openAgentActivityInBuzzRightPane({
+            pubkey: resolvedPk,
+            channelId: targetChannel || undefined,
+            rootId: validRootId,
+            openSideTab: openSideTabRef.current,
+          })
+        ) {
+          setActivityDrawerTarget(null);
+          return;
+        }
+
+        // 2) Fallback: caso o host não exponha o bridge do PanelDock oficial, monta no drawer local
         const nativeActivity = resolveNativeAgentActivityTab(ctx, {
           agentKey: resolvedKey,
-          pubkey,
+          pubkey: resolvedPk || pubkey,
           name: agentName,
         });
         if (nativeActivity) {
           activityOpeningRef.current += 1;
           setActivityDrawerTarget({
             agentKey: nativeActivity.rawAgent?.key || resolvedKey,
-            pubkey: pubkey || String(nativeActivity.rawAgent?.pubkey || "").toLowerCase(),
+            pubkey: resolvedPk || String(nativeActivity.rawAgent?.pubkey || "").toLowerCase(),
             name: nativeActivity.rawAgent?.name || agentName,
             channelId: targetChannel || undefined,
             rootId: validRootId,

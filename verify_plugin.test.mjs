@@ -2660,23 +2660,18 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   });
 
 
-  test("v18.12: botão de Atividade (View activity) abre Transcript nativo via ActivityTab acoplado à direita sem short-circuit em openSideTabRef", () => {
+  test("v18.12: botão de Atividade (View activity) abre diretamente no painel direito oficial do Buzz via ComposerAccessory bridge e limpa bonequinhos 3D da Sala/Torre", () => {
     const fbf = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryBoardAndFloor.tsx"), "utf8");
     const fa = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
-    const aad = fs.readFileSync(path.resolve(__dirname, "src/factory/AgentActivityDrawer.ts"), "utf8");
+    const bn = fs.readFileSync(path.resolve(__dirname, "src/services/buzz-native.ts"), "utf8");
+    const av = fs.readFileSync(path.resolve(__dirname, "src/factory/Avatar3DBuilder.ts"), "utf8");
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     const wiredCount = (fbf.match(/if \(props\.onOpenAgentActivity\) props\.onOpenAgentActivity\(ag\)/g) || []).length;
     assert.equal(wiredCount, 2, "FactoryBoardAndFloor deve conectar onOpenAgentActivity em Boardroom3D e Floor3D");
-    assert.ok(fa.includes("resolveNativeAgentActivityTab"), "FactoryApp deve resolver a aba nativa role=activity do agente");
-    const fnStart = fa.indexOf("const handleOpenNativeAgentActivity");
-    const fnSlice = fa.slice(fnStart, fnStart + 2200);
-    assert.ok(!fnSlice.includes("openSideTabRef.current("), "handleOpenNativeAgentActivity NÃO pode dar short-circuit em openSideTabRef (chat tab) antes de resolveNativeAgentActivityTab");
-    assert.ok(aad.includes("initialTranscript"), "AgentActivityDrawer deve passar initialTranscript para abrir direto no Transcript");
-    assert.ok(aad.includes("panels?.ui?.Workspace"), "AgentActivityDrawer deve isolar PanelLocalTab em ctx.panels.ui.Workspace próprio na direita para nunca sequestrar a barra de abas esquerda");
-    assert.ok(aad.includes('button[aria-label^="View transcript"]'), "AgentActivityDrawer deve auto-abrir o Transcript para agentes Pi sem parar na tela intermediária");
-    assert.ok(aad.includes('"data-activity-docked": "right"'), "AgentActivityDrawer deve acoplar no painel lateral direito sem bloquear a Fábrica 3D");
-    assert.ok(!aad.includes("of-sheet-backdrop"), "AgentActivityDrawer não deve usar backdrop modal escuro cobrindo a Fábrica 3D");
-    assert.ok(bundle.includes("data-agent-activity-drawer"), "bundle deve conter o drawer nativo de atividade/Transcript");
+    assert.ok(fa.includes("openAgentActivityInBuzzRightPane"), "FactoryApp deve abrir ViewActivity diretamente no painel direito oficial do Buzz");
+    assert.ok(bn.includes("orgfy-activity-bridge") && bn.includes("registerAccessory"), "buzz-native.ts deve registrar ComposerAccessory orgfy-activity-bridge");
+    assert.ok(!av.includes("ear.position.set(sx, 0.01, 0)"), "Avatar3DBuilder não deve mais renderizar cubos pretos soltos nas orelhas");
+    assert.ok(!av.includes("crownMesh.rotation.y"), "Avatar3DBuilder não deve mais renderizar cubo amarelo giratório flutuando na cabeça da Iris");
     assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no balão do Floor3D");
     assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no balão do Boardroom3D");
     assert.ok(bundle.includes("data-floor3d-popover-activity"), "bundle deve conter botão Atividade no popover do Floor3D");

@@ -14477,6 +14477,94 @@ function buildSidebarRows(counts) {
 let sidebarRowsSnapshot = buildSidebarRows();
 const sidebarListeners = /* @__PURE__ */ new Set();
 const relayChangeListeners = /* @__PURE__ */ new Set();
+const activeSidePaneOpeners = /* @__PURE__ */ new Map();
+let pendingRightPaneActivity = null;
+let stopTranscriptAutoClick = null;
+function scheduleOfficialRightPaneTranscriptClick() {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  try {
+    stopTranscriptAutoClick == null ? void 0 : stopTranscriptAutoClick();
+  } catch {
+  }
+  let fired = false;
+  const tryClick = () => {
+    if (fired) return true;
+    const workspaces = Array.from(document.querySelectorAll("[data-panel-workspace]"));
+    for (const ws of workspaces) {
+      const btn = ws.querySelector('button[aria-label^="View transcript"]');
+      if (btn && !btn.disabled) {
+        fired = true;
+        btn.click();
+        return true;
+      }
+    }
+    return false;
+  };
+  if (tryClick()) return;
+  const observer = new MutationObserver(() => {
+    if (tryClick()) {
+      observer.disconnect();
+      clearTimeout(timer);
+      stopTranscriptAutoClick = null;
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const timer = setTimeout(() => {
+    observer.disconnect();
+    stopTranscriptAutoClick = null;
+  }, 4500);
+  stopTranscriptAutoClick = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    stopTranscriptAutoClick = null;
+  };
+}
+function tryOpenActivityViaMountedBridge(target, preferredChannelId) {
+  const entries = Array.from(activeSidePaneOpeners.values());
+  if (entries.length === 0) return false;
+  const ordered = preferredChannelId ? [
+    ...entries.filter((e) => e.channelId === preferredChannelId),
+    ...entries.filter((e) => e.channelId !== preferredChannelId)
+  ] : entries;
+  for (const entry of ordered) {
+    try {
+      if (entry.canOpen(target) && entry.open(target)) {
+        scheduleOfficialRightPaneTranscriptClick();
+        return true;
+      }
+    } catch {
+    }
+  }
+  return false;
+}
+function openAgentActivityInBuzzRightPane(opts) {
+  const pk = String(opts.pubkey || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(pk)) return false;
+  const target = `buzz:profile?agent=${pk}&tab=activity`;
+  if (tryOpenActivityViaMountedBridge(target, opts.channelId)) {
+    pendingRightPaneActivity = null;
+    return true;
+  }
+  if (opts.channelId && typeof opts.openSideTab === "function") {
+    pendingRightPaneActivity = {
+      target,
+      channelId: opts.channelId,
+      expiresAt: Date.now() + 4500
+    };
+    const openedDock = opts.openSideTab(
+      opts.rootId ? { channelId: opts.channelId, threadId: opts.rootId } : { channelId: opts.channelId },
+      { keep: true }
+    );
+    if (openedDock) {
+      if (tryOpenActivityViaMountedBridge(target, opts.channelId)) {
+        pendingRightPaneActivity = null;
+      }
+      return true;
+    }
+    pendingRightPaneActivity = null;
+  }
+  return false;
+}
 function subscribeRelayUpdates(listener) {
   relayChangeListeners.add(listener);
   return () => relayChangeListeners.delete(listener);
@@ -14641,6 +14729,48 @@ function registerBuzzNativeIntegrations(ctx) {
         component: OrgfyComposerPicker
       });
       state.composerToolRegistered = true;
+      state.conversationRegistered = true;
+    }
+    if ((conv == null ? void 0 : conv.registerAccessory) && (React == null ? void 0 : React.useEffect)) {
+      const OrgfyActivitySidePaneBridge = (props) => {
+        const channelId = String((props == null ? void 0 : props.channelId) || "");
+        const threadRootId = typeof (props == null ? void 0 : props.threadRootId) === "string" ? props.threadRootId : void 0;
+        const canOpen = props == null ? void 0 : props.canOpen;
+        const open = props == null ? void 0 : props.open;
+        React.useEffect(() => {
+          if (!channelId || typeof canOpen !== "function" || typeof open !== "function") return;
+          const key = `${channelId}:${threadRootId || "channel"}`;
+          const entry = { channelId, threadRootId, canOpen, open };
+          activeSidePaneOpeners.set(key, entry);
+          if (pendingRightPaneActivity) {
+            const req = pendingRightPaneActivity;
+            if (Date.now() > req.expiresAt) {
+              pendingRightPaneActivity = null;
+            } else if (!req.channelId || req.channelId === channelId) {
+              try {
+                if (canOpen(req.target) && open(req.target)) {
+                  pendingRightPaneActivity = null;
+                  scheduleOfficialRightPaneTranscriptClick();
+                }
+              } catch {
+              }
+            }
+          }
+          return () => {
+            if (activeSidePaneOpeners.get(key) === entry) {
+              activeSidePaneOpeners.delete(key);
+            }
+          };
+        }, [channelId, threadRootId, canOpen, open]);
+        return null;
+      };
+      conv.registerAccessory({
+        id: "orgfy-activity-bridge",
+        title: "OrgFy Activity Bridge",
+        placement: "composer",
+        order: 99,
+        component: OrgfyActivitySidePaneBridge
+      });
       state.conversationRegistered = true;
     }
     const liveChat = registerOrgfyLiveChatRenderers(ctx);
@@ -54305,18 +54435,18 @@ function makeVoxelFaceTexture(kit, style, accentRgb, isPlanned) {
     g.fillRect(24, 32, 26, 6);
     g.fillRect(78, 32, 26, 6);
     if (style.faceStyle === "glasses") {
-      g.fillStyle = "rgba(147, 197, 253, 0.14)";
-      g.fillRect(20, 38, 34, 32);
-      g.fillRect(74, 38, 34, 32);
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      g.fillRect(24, 41, 10, 4);
-      g.fillRect(78, 41, 10, 4);
-      g.strokeStyle = "#111827";
-      g.lineWidth = 6;
-      g.strokeRect(20, 38, 34, 32);
-      g.strokeRect(74, 38, 34, 32);
-      g.fillStyle = "#111827";
-      g.fillRect(54, 50, 20, 6);
+      g.fillStyle = "rgba(147, 197, 253, 0.12)";
+      g.fillRect(22, 40, 30, 28);
+      g.fillRect(76, 40, 30, 28);
+      g.fillStyle = "rgba(255,255,255,0.32)";
+      g.fillRect(25, 43, 8, 3);
+      g.fillRect(79, 43, 8, 3);
+      g.strokeStyle = "#1f2937";
+      g.lineWidth = 3.5;
+      g.strokeRect(22, 40, 30, 28);
+      g.strokeRect(76, 40, 30, 28);
+      g.fillStyle = "#1f2937";
+      g.fillRect(52, 51, 24, 3.5);
     }
     g.fillStyle = "#1e293b";
     g.fillRect(44, 88, 40, 8);
@@ -54461,18 +54591,27 @@ function buildCustomAvatar3D(kit, p, input, opts) {
   bodyGroup.add(neck);
   const makeVoxelArm = (side) => {
     const pivot = new Group();
-    pivot.position.set(side * 0.205, torsoY + 0.11, 0);
-    const shoulder = new Mesh(kit.own(new BoxGeometry(0.108, 0.09, 0.11)), matShirt);
+    pivot.position.set(side * 0.195, torsoY + 0.095, 0.01);
+    const shoulder = new Mesh(kit.own(new BoxGeometry(0.095, 0.085, 0.095)), matShirt);
     shoulder.position.set(0, -0.01, 0);
     shoulder.castShadow = !isPlanned;
     pivot.add(shoulder);
-    const sleeve = new Mesh(kit.own(new BoxGeometry(0.092, 0.2, 0.096)), matShirt);
-    sleeve.position.set(0, -0.095, 0.045);
-    sleeve.rotation.x = -0.58;
+    const sleeve = new Mesh(kit.own(new BoxGeometry(0.084, 0.19, 0.086)), matShirt);
+    if (isSeated) {
+      sleeve.position.set(-side * 0.015, -0.068, 0.095);
+      sleeve.rotation.x = -1.05;
+    } else {
+      sleeve.position.set(0, -0.1, 0.025);
+      sleeve.rotation.x = -0.22;
+    }
     sleeve.castShadow = !isPlanned;
     pivot.add(sleeve);
-    const hand = new Mesh(kit.own(new BoxGeometry(0.082, 0.082, 0.082)), matSkin);
-    hand.position.set(0, -0.18, 0.125);
+    const hand = new Mesh(kit.own(new BoxGeometry(0.072, 0.068, 0.074)), matSkin);
+    if (isSeated) {
+      hand.position.set(-side * 0.028, -0.115, 0.195);
+    } else {
+      hand.position.set(0, -0.205, 0.055);
+    }
     hand.castShadow = !isPlanned;
     pivot.add(hand);
     return pivot;
@@ -54481,7 +54620,7 @@ function buildCustomAvatar3D(kit, p, input, opts) {
   const rightHand = makeVoxelArm(1);
   bodyGroup.add(leftHand, rightHand);
   const headGroup = new Group();
-  headGroup.position.set(0, torsoY + 0.305, 0);
+  headGroup.position.set(0, torsoY + 0.295, 0);
   bodyGroup.add(headGroup);
   const faceTex = makeVoxelFaceTexture(kit, style, accentRgb, isPlanned);
   const faceMat = kit.own(
@@ -54492,7 +54631,7 @@ function buildCustomAvatar3D(kit, p, input, opts) {
       opacity: isPlanned ? 0.45 : 1
     })
   );
-  const head = new Mesh(kit.own(new BoxGeometry(0.28, 0.28, 0.28)), [
+  const head = new Mesh(kit.own(new BoxGeometry(0.275, 0.275, 0.275)), [
     matSkin,
     matSkin,
     matSkin,
@@ -54504,49 +54643,45 @@ function buildCustomAvatar3D(kit, p, input, opts) {
   head.castShadow = !isPlanned;
   head.receiveShadow = true;
   headGroup.add(head);
-  let crownMesh = null;
+  const crownMesh = null;
   if (style.kind === "iris_ceo") {
-    const hairTop = new Mesh(kit.own(new BoxGeometry(0.305, 0.08, 0.305)), matHair);
-    hairTop.position.set(0, 0.145, -0.01);
-    headGroup.add(hairTop);
-    const hairBack = new Mesh(kit.own(new BoxGeometry(0.305, 0.26, 0.08)), matHair);
-    hairBack.position.set(0, 0.01, -0.125);
-    headGroup.add(hairBack);
-    const crown = new Mesh(kit.own(new BoxGeometry(0.18, 0.055, 0.18)), matAccent);
-    crown.position.set(0, 0.22, 0);
-    headGroup.add(crown);
-    crownMesh = crown;
-  } else if (style.kind === "hat_cpo") {
-    const brim = new Mesh(kit.own(new BoxGeometry(0.33, 0.035, 0.36)), matDark);
-    brim.position.set(0, 0.15, 0.03);
-    headGroup.add(brim);
-    const cap = new Mesh(kit.own(new BoxGeometry(0.29, 0.11, 0.29)), matShirt);
-    cap.position.set(0, 0.21, 0);
-    headGroup.add(cap);
-  } else if (style.kind === "stealth_dev") {
-    const helm = new Mesh(kit.own(new BoxGeometry(0.31, 0.09, 0.31)), matHair);
-    helm.position.set(0, 0.15, 0);
-    headGroup.add(helm);
-    const stripe = new Mesh(kit.own(new BoxGeometry(0.32, 0.035, 0.32)), matAccent);
-    stripe.position.set(0, 0.12, 0);
-    headGroup.add(stripe);
-  } else {
-    const hairTop = new Mesh(kit.own(new BoxGeometry(0.3, 0.08, 0.3)), matHair);
-    hairTop.position.set(0, 0.145, -5e-3);
+    const hairTop = new Mesh(kit.own(new BoxGeometry(0.295, 0.068, 0.295)), matHair);
+    hairTop.position.set(0, 0.142, -8e-3);
     hairTop.castShadow = !isPlanned;
     headGroup.add(hairTop);
-    const hairBack = new Mesh(kit.own(new BoxGeometry(0.3, 0.2, 0.06)), matHair);
-    hairBack.position.set(0, 0.04, -0.13);
+    const hairBack = new Mesh(kit.own(new BoxGeometry(0.295, 0.25, 0.072)), matHair);
+    hairBack.position.set(0, 0.012, -0.122);
     headGroup.add(hairBack);
-    const stud = new Mesh(kit.own(new CylinderGeometry(0.055, 0.055, 0.045, 12)), isWorking || isError ? matAccent : matHair);
-    stud.position.set(0, 0.205, 0);
-    headGroup.add(stud);
-  }
-  if (style.kind === "bento_tall" || style.kind === "horned_cto" || style.kind === "giraffe_cro") {
-    for (const sx of [-0.155, 0.155]) {
-      const ear = new Mesh(kit.own(new BoxGeometry(0.04, 0.09, 0.09)), matDark);
-      ear.position.set(sx, 0.01, 0);
-      headGroup.add(ear);
+    for (const sx of [-0.142, 0.142]) {
+      const sideLock = new Mesh(kit.own(new BoxGeometry(0.032, 0.16, 0.11)), matHair);
+      sideLock.position.set(sx, 0.04, -0.04);
+      headGroup.add(sideLock);
+    }
+    const tiara = new Mesh(kit.own(new BoxGeometry(0.22, 0.024, 0.045)), matAccent);
+    tiara.position.set(0, 0.175, 0.065);
+    headGroup.add(tiara);
+  } else if (style.kind === "stealth_dev") {
+    const helm = new Mesh(kit.own(new BoxGeometry(0.298, 0.08, 0.298)), matHair);
+    helm.position.set(0, 0.145, 0);
+    headGroup.add(helm);
+    const stripe = new Mesh(kit.own(new BoxGeometry(0.304, 0.024, 0.304)), matAccent);
+    stripe.position.set(0, 0.115, 0);
+    headGroup.add(stripe);
+  } else {
+    const hairTop = new Mesh(kit.own(new BoxGeometry(0.292, 0.068, 0.292)), matHair);
+    hairTop.position.set(0, 0.142, -5e-3);
+    hairTop.castShadow = !isPlanned;
+    headGroup.add(hairTop);
+    const hairBack = new Mesh(kit.own(new BoxGeometry(0.292, 0.19, 0.056)), matHair);
+    hairBack.position.set(0, 0.038, -0.126);
+    headGroup.add(hairBack);
+    const fringe = new Mesh(kit.own(new BoxGeometry(0.24, 0.03, 0.032)), matHair);
+    fringe.position.set(0, 0.118, 0.135);
+    headGroup.add(fringe);
+    if (isWorking || isError) {
+      const stud = new Mesh(kit.own(new CylinderGeometry(0.044, 0.044, 0.028, 12)), matAccent);
+      stud.position.set(0, 0.184, 0);
+      headGroup.add(stud);
     }
   }
   const eyesGroup = new Group();
@@ -54595,25 +54730,22 @@ function buildCustomAvatar3D(kit, p, input, opts) {
       headGroup.rotation.x = -0.08;
       torso.scale.y = 1;
     } else if (working) {
-      bodyGroup.position.y = baseY + Math.sin(t * 3.6 + phase) * 0.012;
-      bodyGroup.rotation.z = Math.sin(t * 2.2 + phase) * 0.018;
-      leftHand.rotation.x = -0.38 + Math.sin(t * 15 + phase) * 0.24;
-      rightHand.rotation.x = -0.38 + Math.cos(t * 15 + phase + 0.6) * 0.24;
-      headGroup.rotation.y = Math.sin(t * 1.35 + phase) * 0.14 + Math.sin(t * 0.45 + phase) * 0.05;
-      headGroup.rotation.x = 0.08 + Math.sin(t * 2.8 + phase) * 0.025;
-      torso.scale.y = 1 + Math.sin(t * 3.6 + phase) * 0.015;
+      bodyGroup.position.y = baseY + Math.sin(t * 3.4 + phase) * 8e-3;
+      bodyGroup.rotation.z = Math.sin(t * 2 + phase) * 0.012;
+      leftHand.rotation.x = Math.sin(t * 14 + phase) * 0.085;
+      rightHand.rotation.x = Math.cos(t * 14 + phase + 0.6) * 0.085;
+      headGroup.rotation.y = Math.sin(t * 1.2 + phase) * 0.12 + Math.sin(t * 0.4 + phase) * 0.04;
+      headGroup.rotation.x = 0.06 + Math.sin(t * 2.4 + phase) * 0.02;
+      torso.scale.y = 1 + Math.sin(t * 3.4 + phase) * 0.01;
     } else {
-      const breath = Math.sin(t * 1.65 + phase);
-      bodyGroup.position.y = baseY + breath * (isPlanned ? 4e-3 : 0.011);
+      const breath = Math.sin(t * 1.6 + phase);
+      bodyGroup.position.y = baseY + breath * (isPlanned ? 3e-3 : 8e-3);
       bodyGroup.rotation.z = 0;
-      leftHand.rotation.x = Math.sin(t * 1.15 + phase) * 0.05;
-      rightHand.rotation.x = Math.cos(t * 1.15 + phase) * 0.05;
-      headGroup.rotation.y = Math.sin(t * 0.58 + phase) * 0.19 + Math.sin(t * 0.21 + phase * 1.7) * 0.07;
-      headGroup.rotation.x = Math.sin(t * 0.8 + phase) * 0.03;
-      torso.scale.y = 1 + breath * (isPlanned ? 4e-3 : 0.014);
-    }
-    if (crownMesh) {
-      crownMesh.rotation.y = t * 0.8;
+      leftHand.rotation.x = Math.sin(t * 1.1 + phase) * 0.025;
+      rightHand.rotation.x = Math.cos(t * 1.1 + phase) * 0.025;
+      headGroup.rotation.y = Math.sin(t * 0.55 + phase) * 0.16 + Math.sin(t * 0.2 + phase * 1.7) * 0.05;
+      headGroup.rotation.x = Math.sin(t * 0.75 + phase) * 0.025;
+      torso.scale.y = 1 + breath * (isPlanned ? 3e-3 : 0.01);
     }
     if (working) {
       const s = 1 + Math.sin(t * 3.8 + phase) * 0.08;
@@ -58871,23 +59003,6 @@ function createBoardroom3DComponent(ctx) {
           { seatHeight: 0.44, scale: 1.08 }
         );
         seatGroup.add(avatar.root);
-        if (seat.status === "working") {
-          const startPt = new Vector3(slot.pos[0], 1.15, slot.pos[2]);
-          const midPt = new Vector3(slot.pos[0] * 0.45, 1.85, (slot.pos[2] + 0.15) * 0.45);
-          const endPt = new Vector3(0, 1.62, 0.15);
-          const curve = new QuadraticBezierCurve3(startPt, midPt, endPt);
-          const beam = new Mesh(
-            kit.own(new TubeGeometry(curve, 20, 0.018, 6, false)),
-            kit.own(
-              new MeshBasicMaterial({
-                color: colour(palette.accent.reviewer),
-                transparent: true,
-                opacity: 0.65
-              })
-            )
-          );
-          scene.add(beam);
-        }
         const propsGroup = buildSeatDeskProps(kit, palette, seat.status);
         propsGroup.position.set(...slot.deskPos);
         propsGroup.rotation.y = slot.rotY;
@@ -59247,7 +59362,7 @@ function createBoardroom3DComponent(ctx) {
       {
         "data-boardroom-3d": "true",
         "data-boardroom-codeden-v2": "true",
-        style: { display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: "560px" }
+        style: { display: "flex", flexDirection: "column", gap: "6px", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" }
       },
       h(
         "div",
@@ -59256,7 +59371,7 @@ function createBoardroom3DComponent(ctx) {
           style: {
             position: "relative",
             flex: 1,
-            minHeight: "520px",
+            minHeight: "320px",
             borderRadius: "12px",
             border: "1px solid var(--border)",
             background: "radial-gradient(circle at 50% 40%, #15171d, #0a0b0f)",
@@ -61883,7 +61998,7 @@ function createHoldingTower3DComponent(ctx) {
         "data-holding-tower-3d": "true",
         "data-holding-tower-sculpted": "true",
         "data-holding-tower-lego": "true",
-        style: { display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: "560px" }
+        style: { display: "flex", flexDirection: "column", gap: "6px", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" }
       },
       h(
         "div",
@@ -61892,7 +62007,7 @@ function createHoldingTower3DComponent(ctx) {
           style: {
             position: "relative",
             flex: 1,
-            minHeight: "520px",
+            minHeight: "320px",
             borderRadius: "12px",
             border: "1px solid var(--border)",
             background: darkFactoryMode ? "#090c12" : "#eef2f7",
@@ -61936,29 +62051,31 @@ function createHoldingTower3DComponent(ctx) {
           }),
           h("span", null, towerDemoLabel(demoPhase, demoTargetFloorName, floors.length))
         ),
-        // Seletor rápido de andares (Elevador na esquerda)
+        // Seletor rápido de andares compacto (Elevador na esquerda, nunca invade o centro da Torre)
         h(
           "div",
           {
             style: {
               position: "absolute",
-              top: "12px",
-              left: "12px",
+              top: "10px",
+              left: "10px",
               zIndex: 20,
               display: "flex",
               flexDirection: "column",
-              gap: "4px",
-              padding: "8px",
+              gap: "3px",
+              padding: "7px",
               borderRadius: "10px",
               border: "1px solid var(--border)",
-              background: "rgba(14, 17, 24, 0.9)",
-              backdropFilter: "blur(10px)"
+              background: "rgba(14, 17, 24, 0.88)",
+              backdropFilter: "blur(10px)",
+              maxWidth: "192px"
             }
           },
-          h("div", { style: { fontSize: "9.5px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted-foreground)", padding: "0 4px 3px" } }, "TORRE CORTEXX"),
+          h("div", { style: { fontSize: "9px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted-foreground)", padding: "0 4px 2px" } }, "TORRE CORTEXX"),
           [...floors].reverse().map((f, revIdx) => {
             const floorNum = floors.length - revIdx;
             const active = selectedSlug === f.slug;
+            const shortName = f.isBoard ? "Conselho" : f.nome.replace(/\s*\([^)]*\)/g, "");
             return h(
               "button",
               {
@@ -61966,37 +62083,40 @@ function createHoldingTower3DComponent(ctx) {
                 type: "button",
                 className: "of-btn",
                 "data-variant": active ? "primary" : void 0,
-                style: { justifyContent: "space-between", fontSize: "11px", padding: "4px 8px", minWidth: "178px" },
+                title: `${floorNum}F · ${f.nome}`,
+                style: { justifyContent: "space-between", gap: "6px", fontSize: "10.5px", padding: "3px 7px", width: "100%", minWidth: "156px" },
                 onClick: () => focusFloorBySlug(active ? null : f.slug)
               },
-              h("span", null, `${floorNum}F · ${f.isBoard ? "Conselho" : f.nome}`),
+              h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, `${floorNum}F · ${shortName}`),
               h(
                 "span",
-                { className: "of-mono", style: { fontSize: "10px", opacity: 0.85 } },
+                { className: "of-mono", style: { fontSize: "10px", opacity: 0.85, flexShrink: 0 } },
                 f.errorCount > 0 ? `!${f.errorCount}` : f.workingCount > 0 ? `⚡${f.workingCount}` : f.packets.length > 0 ? `📦${f.packets.length}` : `${f.agentesCount}`
               )
             );
           })
         ),
-        // Card flutuante contextual (Pacote / Agente / Andar)
+        // Card flutuante contextual (Pacote / Agente / Andar) com largura protegida contra corte
         (selection || activeFloorCard) && h(
           "div",
           {
             "data-tower-inspector-card": "true",
             style: {
               position: "absolute",
-              top: "12px",
-              right: "12px",
+              top: "10px",
+              right: "10px",
               zIndex: 22,
-              width: "286px",
+              width: "min(264px, calc(100% - 216px))",
+              boxSizing: "border-box",
               borderRadius: "10px",
               border: "1px solid var(--border-strong)",
               background: "rgba(15, 18, 24, 0.94)",
               backdropFilter: "blur(10px)",
-              padding: "11px 13px",
+              padding: "10px 12px",
               display: "flex",
               flexDirection: "column",
-              gap: "8px"
+              gap: "7px",
+              boxShadow: "0 10px 26px rgba(0, 0, 0, 0.45)"
             }
           },
           (selection == null ? void 0 : selection.kind) === "packet" ? [
@@ -62140,19 +62260,21 @@ function createHoldingTower3DComponent(ctx) {
             style: {
               position: "absolute",
               left: "50%",
-              bottom: "12px",
+              bottom: "10px",
               transform: "translateX(-50%)",
               zIndex: 20,
               display: "inline-flex",
               alignItems: "center",
-              gap: "4px",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: "3px",
               padding: "4px 6px",
               borderRadius: "12px",
               border: "1px solid var(--border)",
-              background: "rgba(14, 17, 24, 0.86)",
+              background: "rgba(14, 17, 24, 0.88)",
               backdropFilter: "blur(12px)",
               boxShadow: "0 10px 28px rgba(0, 0, 0, 0.42)",
-              maxWidth: "calc(100% - 24px)"
+              maxWidth: "calc(100% - 20px)"
             }
           },
           h(
@@ -62323,8 +62445,21 @@ function createHoldingTower3DComponent(ctx) {
       ),
       h(
         "div",
-        { className: "of-muted", style: { textAlign: "center", fontSize: "11px" } },
-        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom profundo · W/A/S/D/Q/E`
+        {
+          className: "of-muted",
+          style: {
+            textAlign: "center",
+            fontSize: "10.5px",
+            lineHeight: 1.35,
+            padding: "0 8px 2px",
+            flexShrink: 0,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis"
+          },
+          title: `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom · W/A/S/D/Q/E`
+        },
+        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Shift: mover · Scroll: zoom`
       )
     );
   };
@@ -71960,7 +72095,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     );
     const handleOpenNativeAgentActivity = React.useCallback(
       async (target) => {
-        var _a2, _b2, _c2, _d2, _e2, _f3, _g2;
+        var _a2, _b2, _c2, _d2, _e2, _f3, _g2, _h2, _i2;
         const resolved = typeof target === "string" ? liveCrew.find((a) => a.key === target) || tenantAgents.find((a) => a.agentKey === target) : target;
         const resolvedKey = resolved && "key" in resolved ? resolved.key : resolved && "agentKey" in resolved ? resolved.agentKey : void 0;
         const crewByKey = resolvedKey ? liveCrew.find((a) => a.key === resolvedKey) : void 0;
@@ -71975,17 +72110,29 @@ function createFactoryAppComponent(ctx, opts = {}) {
         const targetChannel = (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") || ((liveTurnMatch == null ? void 0 : liveTurnMatch.channelId) ? String(liveTurnMatch.channelId) : "") || resolveActiveChannelId(tenant) || ((_c2 = buzzCatalog.allChannels[0]) == null ? void 0 : _c2.id) || "";
         const rawRoot = (resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "") || ((liveTurnMatch == null ? void 0 : liveTurnMatch.threadRootId) ? String(liveTurnMatch.threadRootId).trim() : "");
         const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : void 0;
+        const resolvedPk = pubkey || String(
+          ((_e2 = (_d2 = resolveNativeAgentActivityTab(ctx, { agentKey: resolvedKey, pubkey, name: agentName })) == null ? void 0 : _d2.rawAgent) == null ? void 0 : _e2.pubkey) || ""
+        ).trim().toLowerCase();
+        if (/^[0-9a-f]{64}$/.test(resolvedPk) && openAgentActivityInBuzzRightPane({
+          pubkey: resolvedPk,
+          channelId: targetChannel || void 0,
+          rootId: validRootId,
+          openSideTab: openSideTabRef.current
+        })) {
+          setActivityDrawerTarget(null);
+          return;
+        }
         const nativeActivity = resolveNativeAgentActivityTab(ctx, {
           agentKey: resolvedKey,
-          pubkey,
+          pubkey: resolvedPk || pubkey,
           name: agentName
         });
         if (nativeActivity) {
           activityOpeningRef.current += 1;
           setActivityDrawerTarget({
-            agentKey: ((_d2 = nativeActivity.rawAgent) == null ? void 0 : _d2.key) || resolvedKey,
-            pubkey: pubkey || String(((_e2 = nativeActivity.rawAgent) == null ? void 0 : _e2.pubkey) || "").toLowerCase(),
-            name: ((_f3 = nativeActivity.rawAgent) == null ? void 0 : _f3.name) || agentName,
+            agentKey: ((_f3 = nativeActivity.rawAgent) == null ? void 0 : _f3.key) || resolvedKey,
+            pubkey: resolvedPk || String(((_g2 = nativeActivity.rawAgent) == null ? void 0 : _g2.pubkey) || "").toLowerCase(),
+            name: ((_h2 = nativeActivity.rawAgent) == null ? void 0 : _h2.name) || agentName,
             channelId: targetChannel || void 0,
             rootId: validRootId,
             opening: activityOpeningRef.current
@@ -71998,7 +72145,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
         }
         const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
         const scope = resolveBuzzScope();
-        if (targetChannel && scope && typeof ((_g2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _g2.open) === "function") {
+        if (targetChannel && scope && typeof ((_i2 = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _i2.open) === "function") {
           const attempts = validRootId ? [
             { target: activityTarget, rootId: validRootId },
             { target: activityTarget }

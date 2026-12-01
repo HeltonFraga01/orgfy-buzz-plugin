@@ -1240,24 +1240,7 @@ export function createBoardroom3DComponent(ctx: Context) {
         );
         seatGroup.add(avatar.root);
 
-        // Feixe luminoso ligando conselheiros ativos ao holograma central da mesa
-        if (seat.status === "working") {
-          const startPt = new THREE.Vector3(slot.pos[0], 1.15, slot.pos[2]);
-          const midPt = new THREE.Vector3(slot.pos[0] * 0.45, 1.85, (slot.pos[2] + 0.15) * 0.45);
-          const endPt = new THREE.Vector3(0, 1.62, 0.15);
-          const curve = new THREE.QuadraticBezierCurve3(startPt, midPt, endPt);
-          const beam = new THREE.Mesh(
-            kit.own(new THREE.TubeGeometry(curve, 20, 0.018, 6, false)),
-            kit.own(
-              new THREE.MeshBasicMaterial({
-                color: colour(palette.accent.reviewer),
-                transparent: true,
-                opacity: 0.65,
-              })
-            )
-          );
-          scene.add(beam);
-        }
+        // Feixe holográfico removido para não cruzar visualmente os balões de chat ao vivo dos conselheiros.
 
         const propsGroup = buildSeatDeskProps(kit, palette, seat.status);
         propsGroup.position.set(...slot.deskPos);
@@ -1661,7 +1644,7 @@ export function createBoardroom3DComponent(ctx: Context) {
       {
         "data-boardroom-3d": "true",
         "data-boardroom-codeden-v2": "true",
-        style: { display: "flex", flexDirection: "column", gap: "8px", flex: 1, minHeight: "560px" },
+        style: { display: "flex", flexDirection: "column", gap: "6px", flex: 1, minHeight: 0, height: "100%", overflow: "hidden" },
       },
       h(
         "div",
@@ -1670,7 +1653,7 @@ export function createBoardroom3DComponent(ctx: Context) {
           style: {
             position: "relative",
             flex: 1,
-            minHeight: "520px",
+            minHeight: "320px",
             borderRadius: "12px",
             border: "1px solid var(--border)",
             background: "radial-gradient(circle at 50% 40%, #15171d, #0a0b0f)",

@@ -85,6 +85,133 @@ let sidebarRowsSnapshot = buildSidebarRows(sidebarCounts);
 const sidebarListeners = new Set<() => void>();
 const relayChangeListeners = new Set<() => void>();
 
+// ─────────────────────────────────────────────────────────────────────────────
+// BRIDGE OFICIAL PARA O PAINEL DIREITO NATIVO DO BUZZ (PageTabs PanelDock)
+// Um ComposerAccessory headless (retorna null) montado nas abas de conversa do
+// PanelDock oficial à direita captura o `open(target)` ligado a
+// `secondary.openConversationLink(...)`, permitindo abrir
+// `buzz:profile?agent=<pubkey>&tab=activity` diretamente no painel oficial da
+// direita do Buzz Desktop — nunca em uma coluna extra dentro do plugin.
+// ─────────────────────────────────────────────────────────────────────────────
+interface SidePaneOpenerEntry {
+  channelId: string;
+  threadRootId?: string;
+  canOpen: (target: string) => boolean;
+  open: (target: string) => boolean;
+}
+
+const activeSidePaneOpeners = new Map<string, SidePaneOpenerEntry>();
+let pendingRightPaneActivity: {
+  target: string;
+  channelId?: string;
+  expiresAt: number;
+} | null = null;
+let stopTranscriptAutoClick: (() => void) | null = null;
+
+function scheduleOfficialRightPaneTranscriptClick() {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  try {
+    stopTranscriptAutoClick?.();
+  } catch {}
+  let fired = false;
+  const tryClick = (): boolean => {
+    if (fired) return true;
+    const workspaces = Array.from(document.querySelectorAll<HTMLElement>("[data-panel-workspace]"));
+    for (const ws of workspaces) {
+      // Procura o botão "View transcript" montado pelo Pi ActivityTab dentro do painel oficial da direita
+      const btn = ws.querySelector<HTMLButtonElement>('button[aria-label^="View transcript"]');
+      if (btn && !btn.disabled) {
+        fired = true;
+        btn.click();
+        return true;
+      }
+    }
+    return false;
+  };
+  if (tryClick()) return;
+  const observer = new MutationObserver(() => {
+    if (tryClick()) {
+      observer.disconnect();
+      clearTimeout(timer);
+      stopTranscriptAutoClick = null;
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const timer = setTimeout(() => {
+    observer.disconnect();
+    stopTranscriptAutoClick = null;
+  }, 4500);
+  stopTranscriptAutoClick = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    stopTranscriptAutoClick = null;
+  };
+}
+
+function tryOpenActivityViaMountedBridge(target: string, preferredChannelId?: string): boolean {
+  const entries = Array.from(activeSidePaneOpeners.values());
+  if (entries.length === 0) return false;
+  const ordered = preferredChannelId
+    ? [
+        ...entries.filter((e) => e.channelId === preferredChannelId),
+        ...entries.filter((e) => e.channelId !== preferredChannelId),
+      ]
+    : entries;
+  for (const entry of ordered) {
+    try {
+      if (entry.canOpen(target) && entry.open(target)) {
+        scheduleOfficialRightPaneTranscriptClick();
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+/**
+ * Abre a atividade / Transcript nativo do agente diretamente no painel lateral
+ * direito oficial do Buzz Desktop (`PageTabs` `<PanelDock>`).
+ */
+export function openAgentActivityInBuzzRightPane(opts: {
+  pubkey: string;
+  channelId?: string;
+  rootId?: string;
+  openSideTab?: ((target: { channelId: string; threadId?: string }, options?: { keep?: boolean }) => boolean) | null;
+}): boolean {
+  const pk = String(opts.pubkey || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(pk)) return false;
+  const target = `buzz:profile?agent=${pk}&tab=activity`;
+
+  // 1) Se já existe uma aba de conversa montada no PanelDock oficial à direita, abre direto nele!
+  if (tryOpenActivityViaMountedBridge(target, opts.channelId)) {
+    pendingRightPaneActivity = null;
+    return true;
+  }
+
+  // 2) Se o PanelDock oficial ainda está fechado, abre o canal nele para montar o bridge e dispara imediatamente
+  if (opts.channelId && typeof opts.openSideTab === "function") {
+    pendingRightPaneActivity = {
+      target,
+      channelId: opts.channelId,
+      expiresAt: Date.now() + 4500,
+    };
+    const openedDock = opts.openSideTab(
+      opts.rootId ? { channelId: opts.channelId, threadId: opts.rootId } : { channelId: opts.channelId },
+      { keep: true }
+    );
+    if (openedDock) {
+      // Caso o bridge já tenha montado de forma síncrona
+      if (tryOpenActivityViaMountedBridge(target, opts.channelId)) {
+        pendingRightPaneActivity = null;
+      }
+      return true;
+    }
+    pendingRightPaneActivity = null;
+  }
+
+  return false;
+}
+
 export function updateOrgfySidebarCounts(next: Partial<LiveSidebarCounts>) {
   const merged: LiveSidebarCounts = { ...sidebarCounts, ...next };
   if (
@@ -277,6 +404,48 @@ export function registerBuzzNativeIntegrations(ctx: Context | any): BuzzNativeSt
         component: OrgfyComposerPicker,
       });
       state.composerToolRegistered = true;
+      state.conversationRegistered = true;
+    }
+
+    if (conv?.registerAccessory && React?.useEffect) {
+      const OrgfyActivitySidePaneBridge = (props: any) => {
+        const channelId = String(props?.channelId || "");
+        const threadRootId = typeof props?.threadRootId === "string" ? props.threadRootId : undefined;
+        const canOpen = props?.canOpen;
+        const open = props?.open;
+        React.useEffect(() => {
+          if (!channelId || typeof canOpen !== "function" || typeof open !== "function") return;
+          const key = `${channelId}:${threadRootId || "channel"}`;
+          const entry: SidePaneOpenerEntry = { channelId, threadRootId, canOpen, open };
+          activeSidePaneOpeners.set(key, entry);
+          if (pendingRightPaneActivity) {
+            const req = pendingRightPaneActivity;
+            if (Date.now() > req.expiresAt) {
+              pendingRightPaneActivity = null;
+            } else if (!req.channelId || req.channelId === channelId) {
+              try {
+                if (canOpen(req.target) && open(req.target)) {
+                  pendingRightPaneActivity = null;
+                  scheduleOfficialRightPaneTranscriptClick();
+                }
+              } catch {}
+            }
+          }
+          return () => {
+            if (activeSidePaneOpeners.get(key) === entry) {
+              activeSidePaneOpeners.delete(key);
+            }
+          };
+        }, [channelId, threadRootId, canOpen, open]);
+        return null;
+      };
+      conv.registerAccessory({
+        id: "orgfy-activity-bridge",
+        title: "OrgFy Activity Bridge",
+        placement: "composer",
+        order: 99,
+        component: OrgfyActivitySidePaneBridge,
+      });
       state.conversationRegistered = true;
     }
 

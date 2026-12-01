@@ -262,20 +262,20 @@ function makeVoxelFaceTexture(
     g.fillRect(24, 32, 26, 6);
     g.fillRect(78, 32, 26, 6);
 
-    // Óculos com reflexo de lente sutil
+    // Óculos minimalistas com armação fina e reflexo suave
     if (style.faceStyle === "glasses") {
-      g.fillStyle = "rgba(147, 197, 253, 0.14)";
-      g.fillRect(20, 38, 34, 32);
-      g.fillRect(74, 38, 34, 32);
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      g.fillRect(24, 41, 10, 4);
-      g.fillRect(78, 41, 10, 4);
-      g.strokeStyle = "#111827";
-      g.lineWidth = 6;
-      g.strokeRect(20, 38, 34, 32);
-      g.strokeRect(74, 38, 34, 32);
-      g.fillStyle = "#111827";
-      g.fillRect(54, 50, 20, 6);
+      g.fillStyle = "rgba(147, 197, 253, 0.12)";
+      g.fillRect(22, 40, 30, 28);
+      g.fillRect(76, 40, 30, 28);
+      g.fillStyle = "rgba(255,255,255,0.32)";
+      g.fillRect(25, 43, 8, 3);
+      g.fillRect(79, 43, 8, 3);
+      g.strokeStyle = "#1f2937";
+      g.lineWidth = 3.5;
+      g.strokeRect(22, 40, 30, 28);
+      g.strokeRect(76, 40, 30, 28);
+      g.fillStyle = "#1f2937";
+      g.fillRect(52, 51, 24, 3.5);
     }
 
     // Sorriso LEGO clássico
@@ -479,24 +479,34 @@ export function buildCustomAvatar3D(
   neck.position.set(0, torsoY + 0.165, 0);
   bodyGroup.add(neck);
 
-  // ── 3. BRAÇOS ARTICULADOS EM BLOCOS LEGO/VOXEL COM OMBREIRA E PUNHO ──
+  // ── 3. BRAÇOS ARTICULADOS EM BLOCOS LEGO/VOXEL ALINHADOS AO TECLADO/MESA ──
   const makeVoxelArm = (side: -1 | 1) => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.205, torsoY + 0.11, 0);
+    pivot.position.set(side * 0.195, torsoY + 0.095, 0.01);
 
-    const shoulder = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.108, 0.09, 0.11)), matShirt);
+    const shoulder = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.095, 0.085, 0.095)), matShirt);
     shoulder.position.set(0, -0.01, 0);
     shoulder.castShadow = !isPlanned;
     pivot.add(shoulder);
 
-    const sleeve = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.092, 0.2, 0.096)), matShirt);
-    sleeve.position.set(0, -0.095, 0.045);
-    sleeve.rotation.x = -0.58;
+    // Quando sentado à mesa/notebook, braço projeta suavemente para frente (+Z) com mão pousada no teclado
+    const sleeve = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.084, 0.19, 0.086)), matShirt);
+    if (isSeated) {
+      sleeve.position.set(-side * 0.015, -0.068, 0.095);
+      sleeve.rotation.x = -1.05;
+    } else {
+      sleeve.position.set(0, -0.1, 0.025);
+      sleeve.rotation.x = -0.22;
+    }
     sleeve.castShadow = !isPlanned;
     pivot.add(sleeve);
 
-    const hand = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.082, 0.082, 0.082)), matSkin);
-    hand.position.set(0, -0.18, 0.125);
+    const hand = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.072, 0.068, 0.074)), matSkin);
+    if (isSeated) {
+      hand.position.set(-side * 0.028, -0.115, 0.195);
+    } else {
+      hand.position.set(0, -0.205, 0.055);
+    }
     hand.castShadow = !isPlanned;
     pivot.add(hand);
 
@@ -508,7 +518,7 @@ export function buildCustomAvatar3D(
 
   // ── 4. CABEÇA CÚBICA LEGO / MINECRAFT COM ROSTO EM CANVASTEXTURE ──
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, torsoY + 0.305, 0);
+  headGroup.position.set(0, torsoY + 0.295, 0);
   bodyGroup.add(headGroup);
 
   const faceTex = makeVoxelFaceTexture(kit, style, accentRgb, isPlanned);
@@ -521,7 +531,7 @@ export function buildCustomAvatar3D(
     })
   );
 
-  const head = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.28, 0.28, 0.28)), [
+  const head = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.275, 0.275, 0.275)), [
     matSkin,
     matSkin,
     matSkin,
@@ -533,60 +543,53 @@ export function buildCustomAvatar3D(
   head.receiveShadow = true;
   headGroup.add(head);
 
-  // ── 5. CABELO / CAPACETE / COROA LEGO-VOXEL POR PAPEL ──
-  let crownMesh: THREE.Object3D | null = null;
+  // ── 5. CABELO / PERFIL LEGO-VOXEL LIMPO (SEM CUBOS FLUTUANTES OU CARTOLAS GIGANTES) ──
+  const crownMesh: THREE.Object3D | null = null;
   if (style.kind === "iris_ceo") {
-    // Cabelo bob voxel + pino/coroa LEGO dourada
-    const hairTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.305, 0.08, 0.305)), matHair);
-    hairTop.position.set(0, 0.145, -0.01);
+    // Cabelo bob LEGO elegante + tiara dourada rente (sem bloco amarelo flutuando/girando)
+    const hairTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.295, 0.068, 0.295)), matHair);
+    hairTop.position.set(0, 0.142, -0.008);
+    hairTop.castShadow = !isPlanned;
     headGroup.add(hairTop);
-    const hairBack = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.305, 0.26, 0.08)), matHair);
-    hairBack.position.set(0, 0.01, -0.125);
+    const hairBack = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.295, 0.25, 0.072)), matHair);
+    hairBack.position.set(0, 0.012, -0.122);
     headGroup.add(hairBack);
-
-    const crown = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.18, 0.055, 0.18)), matAccent);
-    crown.position.set(0, 0.22, 0);
-    headGroup.add(crown);
-    crownMesh = crown;
-  } else if (style.kind === "hat_cpo") {
-    // Boné/Chapéu LEGO
-    const brim = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.33, 0.035, 0.36)), matDark);
-    brim.position.set(0, 0.15, 0.03);
-    headGroup.add(brim);
-    const cap = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.29, 0.11, 0.29)), matShirt);
-    cap.position.set(0, 0.21, 0);
-    headGroup.add(cap);
+    for (const sx of [-0.142, 0.142]) {
+      const sideLock = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.032, 0.16, 0.11)), matHair);
+      sideLock.position.set(sx, 0.04, -0.04);
+      headGroup.add(sideLock);
+    }
+    const tiara = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.22, 0.024, 0.045)), matAccent);
+    tiara.position.set(0, 0.175, 0.065);
+    headGroup.add(tiara);
   } else if (style.kind === "stealth_dev") {
-    // Capacete voxel escuro com faixa neon
-    const helm = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.31, 0.09, 0.31)), matHair);
-    helm.position.set(0, 0.15, 0);
+    // Capacete voxel rente com faixa neon fina
+    const helm = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.298, 0.08, 0.298)), matHair);
+    helm.position.set(0, 0.145, 0);
     headGroup.add(helm);
-    const stripe = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.32, 0.035, 0.32)), matAccent);
-    stripe.position.set(0, 0.12, 0);
+    const stripe = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.304, 0.024, 0.304)), matAccent);
+    stripe.position.set(0, 0.115, 0);
     headGroup.add(stripe);
   } else {
-    // Cabelo LEGO em blocos + stud sutil no topo
-    const hairTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.3, 0.08, 0.3)), matHair);
-    hairTop.position.set(0, 0.145, -0.005);
+    // Cabelo LEGO esculpido com franja sutil e laterais (inclui CPO sem cartola roxa exagerada)
+    const hairTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.292, 0.068, 0.292)), matHair);
+    hairTop.position.set(0, 0.142, -0.005);
     hairTop.castShadow = !isPlanned;
     headGroup.add(hairTop);
 
-    const hairBack = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.3, 0.2, 0.06)), matHair);
-    hairBack.position.set(0, 0.04, -0.13);
+    const hairBack = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.292, 0.19, 0.056)), matHair);
+    hairBack.position.set(0, 0.038, -0.126);
     headGroup.add(hairBack);
 
-    // Pino LEGO / indicador luminoso discreto de status no topo
-    const stud = new THREE.Mesh(kit.own(new THREE.CylinderGeometry(0.055, 0.055, 0.045, 12)), isWorking || isError ? matAccent : matHair);
-    stud.position.set(0, 0.205, 0);
-    headGroup.add(stud);
-  }
+    const fringe = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.24, 0.03, 0.032)), matHair);
+    fringe.position.set(0, 0.118, 0.135);
+    headGroup.add(fringe);
 
-  // Headset lateral de operador para Bento / CTO / COO / Infra
-  if (style.kind === "bento_tall" || style.kind === "horned_cto" || style.kind === "giraffe_cro") {
-    for (const sx of [-0.155, 0.155]) {
-      const ear = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.04, 0.09, 0.09)), matDark);
-      ear.position.set(sx, 0.01, 0);
-      headGroup.add(ear);
+    // Stud LEGO discreto e rente no topo (acende suavemente só quando em turno ou erro)
+    if (isWorking || isError) {
+      const stud = new THREE.Mesh(kit.own(new THREE.CylinderGeometry(0.044, 0.044, 0.028, 12)), matAccent);
+      stud.position.set(0, 0.184, 0);
+      headGroup.add(stud);
     }
   }
 
@@ -648,26 +651,22 @@ export function buildCustomAvatar3D(
       headGroup.rotation.x = -0.08;
       torso.scale.y = 1;
     } else if (working) {
-      bodyGroup.position.y = baseY + Math.sin(t * 3.6 + phase) * 0.012;
-      bodyGroup.rotation.z = Math.sin(t * 2.2 + phase) * 0.018;
-      leftHand.rotation.x = -0.38 + Math.sin(t * 15 + phase) * 0.24;
-      rightHand.rotation.x = -0.38 + Math.cos(t * 15 + phase + 0.6) * 0.24;
-      headGroup.rotation.y = Math.sin(t * 1.35 + phase) * 0.14 + Math.sin(t * 0.45 + phase) * 0.05;
-      headGroup.rotation.x = 0.08 + Math.sin(t * 2.8 + phase) * 0.025;
-      torso.scale.y = 1 + Math.sin(t * 3.6 + phase) * 0.015;
+      bodyGroup.position.y = baseY + Math.sin(t * 3.4 + phase) * 0.008;
+      bodyGroup.rotation.z = Math.sin(t * 2.0 + phase) * 0.012;
+      leftHand.rotation.x = Math.sin(t * 14 + phase) * 0.085;
+      rightHand.rotation.x = Math.cos(t * 14 + phase + 0.6) * 0.085;
+      headGroup.rotation.y = Math.sin(t * 1.2 + phase) * 0.12 + Math.sin(t * 0.4 + phase) * 0.04;
+      headGroup.rotation.x = 0.06 + Math.sin(t * 2.4 + phase) * 0.02;
+      torso.scale.y = 1 + Math.sin(t * 3.4 + phase) * 0.01;
     } else {
-      const breath = Math.sin(t * 1.65 + phase);
-      bodyGroup.position.y = baseY + breath * (isPlanned ? 0.004 : 0.011);
+      const breath = Math.sin(t * 1.6 + phase);
+      bodyGroup.position.y = baseY + breath * (isPlanned ? 0.003 : 0.008);
       bodyGroup.rotation.z = 0;
-      leftHand.rotation.x = Math.sin(t * 1.15 + phase) * 0.05;
-      rightHand.rotation.x = Math.cos(t * 1.15 + phase) * 0.05;
-      headGroup.rotation.y = Math.sin(t * 0.58 + phase) * 0.19 + Math.sin(t * 0.21 + phase * 1.7) * 0.07;
-      headGroup.rotation.x = Math.sin(t * 0.8 + phase) * 0.03;
-      torso.scale.y = 1 + breath * (isPlanned ? 0.004 : 0.014);
-    }
-
-    if (crownMesh) {
-      crownMesh.rotation.y = t * 0.8;
+      leftHand.rotation.x = Math.sin(t * 1.1 + phase) * 0.025;
+      rightHand.rotation.x = Math.cos(t * 1.1 + phase) * 0.025;
+      headGroup.rotation.y = Math.sin(t * 0.55 + phase) * 0.16 + Math.sin(t * 0.2 + phase * 1.7) * 0.05;
+      headGroup.rotation.x = Math.sin(t * 0.75 + phase) * 0.025;
+      torso.scale.y = 1 + breath * (isPlanned ? 0.003 : 0.01);
     }
 
     if (working) {
