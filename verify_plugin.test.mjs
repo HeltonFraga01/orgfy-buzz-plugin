@@ -2672,6 +2672,8 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     const fnSlice = fa.slice(fnStart, fnStart + 2200);
     assert.ok(!fnSlice.includes("openSideTabRef.current("), "handleOpenNativeAgentActivity NÃO pode dar short-circuit em openSideTabRef (chat tab) antes de resolveNativeAgentActivityTab");
     assert.ok(aad.includes("initialTranscript"), "AgentActivityDrawer deve passar initialTranscript para abrir direto no Transcript");
+    assert.ok(aad.includes("panels?.ui?.Workspace"), "AgentActivityDrawer deve isolar PanelLocalTab em ctx.panels.ui.Workspace próprio na direita para nunca sequestrar a barra de abas esquerda");
+    assert.ok(aad.includes('button[aria-label^="View transcript"]'), "AgentActivityDrawer deve auto-abrir o Transcript para agentes Pi sem parar na tela intermediária");
     assert.ok(aad.includes('"data-activity-docked": "right"'), "AgentActivityDrawer deve acoplar no painel lateral direito sem bloquear a Fábrica 3D");
     assert.ok(!aad.includes("of-sheet-backdrop"), "AgentActivityDrawer não deve usar backdrop modal escuro cobrindo a Fábrica 3D");
     assert.ok(bundle.includes("data-agent-activity-drawer"), "bundle deve conter o drawer nativo de atividade/Transcript");
