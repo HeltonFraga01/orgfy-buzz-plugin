@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import crypto from "node:crypto";
 
 // Evita ExperimentalWarning do Node v22+ ao inspecionar globalThis.localStorage sem --localstorage-file
 const _memStore = new Map();
@@ -2212,6 +2213,50 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("data-now-two-rows"), "Seção AGORA deve usar layout em 2 filas");
   });
 
+  test("FIX-ORGFY-KPIS-PIN-INTEGRITY (8b259a5f): pin orgfy-kpis autorizado (eef9480c) + fail-closed em conteúdo divergente", async () => {
+    const pin = orgfyMod.PINNED_HOST_COMMANDS.find((c) => c.id === "orgfy-kpis");
+    assert.ok(pin, "orgfy-kpis deve estar pinado em PINNED_HOST_COMMANDS");
+    assert.equal(pin.scriptPath, "ferramentas/esteira/gerar_kpis_esteira.py");
+    // 1. Pin = hash autorizado do script integrado em eef9480c (orgfy/main)
+    assert.equal(
+      pin.sha256,
+      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
+      "pin orgfy-kpis deve ser o SHA-256 autorizado de gerar_kpis_esteira.py pós-eef9480c"
+    );
+    // 2. Procedência: o conteúdo REAL do host bate com o hash autorizado (nunca substituição cega)
+    const realContent = fs.readFileSync("/Users/heltonfraga/.buzz/REPOS/orgfy/ferramentas/esteira/gerar_kpis_esteira.py", "utf8");
+    assert.equal(
+      crypto.createHash("sha256").update(realContent, "utf8").digest("hex"),
+      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
+      "hash do arquivo real deve bater com o pin autorizado"
+    );
+    // 3. Caminho feliz: conteúdo real -> verified
+    const okRes = await orgfyMod.verifyHostCommandIntegrity(
+      { host: { readFile: async () => realContent } },
+      "orgfy-kpis"
+    );
+    assert.equal(okRes.status, "verified");
+    assert.equal(okRes.expectedSha256, pin.sha256);
+    assert.equal(okRes.actualSha256, pin.sha256);
+    // 4. NEGATIVO fail-closed: conteúdo adulterado -> mismatch (nunca verified)
+    const tampered = realContent + "\n# TAMPERED-DRIFT\n";
+    const badRes = await orgfyMod.verifyHostCommandIntegrity(
+      { host: { readFile: async () => tampered } },
+      "orgfy-kpis"
+    );
+    assert.equal(badRes.status, "mismatch");
+    assert.equal(badRes.expectedSha256, pin.sha256);
+    assert.notEqual(badRes.actualSha256, pin.sha256);
+    assert.match(badRes.detail, /Drift detectado/);
+    // 5. Auditoria completa fail-closed: 7/7 verified, 0 mismatches no host real
+    const audit = await orgfyMod.auditAllHostCommandsIntegrity({
+      host: { readFile: async (p) => fs.readFileSync(p, "utf8") },
+    });
+    assert.equal(audit.total, 7);
+    assert.equal(audit.mismatches, 0);
+    assert.equal(audit.verified, 7);
+  });
+
   test("v17.12 (Pacote v17.7 completo · 100% Ondas 2 + 3): Automation-from-Session, bundled/usage, Modo Focus, SHA-256 host.commands, Holdout e CRDT Conselho/Locks", async () => {
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "manifest.json"), "utf8"));
@@ -2288,6 +2333,13 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
     // 5. Pinagem SHA-256 dos 7 scripts reais em host.commands
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 7);
+    const kpisPinV1712 = orgfyMod.PINNED_HOST_COMMANDS.find((c) => c.id === "orgfy-kpis");
+    assert.equal(kpisPinV1712?.scriptPath, "ferramentas/esteira/gerar_kpis_esteira.py");
+    assert.equal(
+      kpisPinV1712?.sha256,
+      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
+      "pin orgfy-kpis deve refletir o SHA-256 autorizado pós-eef9480c"
+    );
     const audit = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
         readFile: async (p) => fs.readFileSync(p, "utf8"),
