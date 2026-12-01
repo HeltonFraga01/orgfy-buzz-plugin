@@ -158,30 +158,28 @@ export function createAgentActivityDrawer(ctx: Context) {
     const resetKey = `${rawAgent?.key || target.agentKey || target.pubkey || ""}:${target.channelId || ""}:${target.rootId || ""}:${target.opening}`;
 
     return h(
-      "div",
+      "aside",
       {
-        className: "of-sheet-backdrop",
+        className: "of-sheet-panel",
         "data-agent-activity-drawer": "true",
-        onClick: (e: any) => {
-          if (e.target === e.currentTarget) onClose();
+        "data-activity-docked": "right",
+        role: "complementary",
+        "aria-label": `Atividade de ${displayName}`,
+        style: {
+          width: "min(480px, 46vw)",
+          minWidth: "min(340px, 90vw)",
+          height: "100%",
+          padding: 0,
+          gap: 0,
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          flexShrink: 0,
+          borderLeft: "1px solid var(--border-strong)",
+          background: "var(--card)",
+          boxShadow: "-8px 0 24px rgba(0, 0, 0, 0.22)",
         },
       },
-      h(
-        "aside",
-        {
-          className: "of-sheet-panel",
-          role: "complementary",
-          "aria-label": `Atividade de ${displayName}`,
-          style: {
-            width: "min(560px, 95vw)",
-            height: "100%",
-            padding: 0,
-            gap: 0,
-            overflow: "hidden",
-            display: "flex",
-            flexDirection: "column",
-          },
-        },
         h(
           "style",
           null,
@@ -387,7 +385,6 @@ export function createAgentActivityDrawer(ctx: Context) {
                   )
               )
         )
-      )
     );
   };
 }

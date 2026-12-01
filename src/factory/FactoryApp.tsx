@@ -1634,29 +1634,20 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         const pubkey = String(rawPubkey).trim().toLowerCase();
         const crewByPk = pubkey ? liveCrew.find((a) => a.pubkey?.toLowerCase() === pubkey) : undefined;
         const agentName = (resolved && "name" in resolved ? resolved.name : "") || crewByPk?.name || crewByKey?.name || "Agente";
+        const liveTurnMatch = pubkey ? telemetry.byPubkey[pubkey] || null : null;
         const targetChannel =
           (resolved && "channelId" in resolved && resolved.channelId ? String(resolved.channelId) : "") ||
+          (liveTurnMatch?.channelId ? String(liveTurnMatch.channelId) : "") ||
           resolveActiveChannelId(tenant) ||
           buzzCatalog.allChannels[0]?.id ||
           "";
-        const rawRoot = resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "";
+        const rawRoot =
+          (resolved && "rootId" in resolved && resolved.rootId ? String(resolved.rootId).trim() : "") ||
+          (liveTurnMatch?.threadRootId ? String(liveTurnMatch.threadRootId).trim() : "");
         const validRootId = /^[0-9a-f]{64}$/i.test(rawRoot) ? rawRoot.toLowerCase() : undefined;
 
-        // 1) Prioridade: abre o Transcript nativo do Buzz (ActivityTab + TranscriptPanel) no drawer lateral
-        // sem sair do Conselho 3D ou do Andar 3D (contorna a limitação do Map privado `transcriptRequests` do host).
-        // 1) Abre diretamente no painel lateral direito nativo do Buzz (ctx.conversation.ui.Tabs via openSideTabRef)
-        // mantendo OrgFy Factory intacto na área principal.
-        if (targetChannel && openSideTabRef.current) {
-          const openedRight = openSideTabRef.current(
-            validRootId ? { channelId: targetChannel, threadId: validRootId } : { channelId: targetChannel },
-            { keep: true }
-          );
-          if (openedRight) {
-            notify(`Atividade de ${agentName} aberta no painel direito.`);
-            return;
-          }
-        }
-
+        // 1) Prioridade: monta o Transcript nativo do Buzz (ActivityTab + TranscriptPanel) acoplado no painel lateral direito
+        // dentro do workspace, mantendo o Conselho 3D / Andar 3D 100% visível e interativo à esquerda.
         const nativeActivity = resolveNativeAgentActivityTab(ctx, {
           agentKey: resolvedKey,
           pubkey,
@@ -1710,7 +1701,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         // 3) Último fallback: abre o perfil nativo do agente
         await handleOpenNativeAgentProfile(target);
       },
-      [liveCrew, tenantAgents, tenant, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify, handleOpenNativeAgentProfile]
+      [liveCrew, tenantAgents, tenant, telemetry.byPubkey, buzzCatalog.allChannels, resolveActiveChannelId, resolveBuzzScope, notify, handleOpenNativeAgentProfile]
     );
 
     // Helper oficial de entrega no Buzz: posta mensagem real Kind 9 com NIP-27 (nostr:npub1... + tag p)
@@ -3066,7 +3057,41 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                       handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
                     onOpenFactoryPanel: () => setTab("overview"),
                   })
-            )
+            ),
+            h(AgentActivityDrawer, {
+              target: activityDrawerTarget,
+              liveTurn: activityDrawerTarget?.pubkey
+                ? telemetry.byPubkey[activityDrawerTarget.pubkey.toLowerCase()] || null
+                : null,
+              onOpenChat: () => {
+                if (!activityDrawerTarget) return;
+                const target = activityDrawerTarget;
+                setActivityDrawerTarget(null);
+                if (target.channelId && openSideTabRef.current) {
+                  openSideTabRef.current(
+                    target.rootId ? { channelId: target.channelId, threadId: target.rootId } : { channelId: target.channelId },
+                    { keep: true }
+                  );
+                } else {
+                  void handleOpenAgentDmInBuzz({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+                }
+              },
+              onOpenProfileInBuzz: () => {
+                if (!activityDrawerTarget) return;
+                const target = activityDrawerTarget;
+                setActivityDrawerTarget(null);
+                void handleOpenNativeAgentProfile({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
+              },
+              onOpenConversation: (chId: string, threadRootId?: string) => {
+                setActivityDrawerTarget(null);
+                if (chId && openSideTabRef.current) {
+                  openSideTabRef.current(threadRootId ? { channelId: chId, threadId: threadRootId } : { channelId: chId }, { keep: true });
+                } else if (chId) {
+                  void navigateToBuzzChannel(ctx, chId, { preferFullPage: true, sideTabOpener: openSideTabRef.current });
+                }
+              },
+              onClose: () => setActivityDrawerTarget(null),
+            })
           )
         )
       ),
@@ -3207,40 +3232,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null),
       }),
-      h(AgentActivityDrawer, {
-        target: activityDrawerTarget,
-        liveTurn: activityDrawerTarget?.pubkey
-          ? telemetry.byPubkey[activityDrawerTarget.pubkey.toLowerCase()] || null
-          : null,
-        onOpenChat: () => {
-          if (!activityDrawerTarget) return;
-          const target = activityDrawerTarget;
-          setActivityDrawerTarget(null);
-          if (target.channelId && openSideTabRef.current) {
-            openSideTabRef.current(
-              target.rootId ? { channelId: target.channelId, threadId: target.rootId } : { channelId: target.channelId },
-              { keep: true }
-            );
-          } else {
-            void handleOpenAgentDmInBuzz({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
-          }
-        },
-        onOpenProfileInBuzz: () => {
-          if (!activityDrawerTarget) return;
-          const target = activityDrawerTarget;
-          setActivityDrawerTarget(null);
-          void handleOpenNativeAgentProfile({ key: target.agentKey, pubkey: target.pubkey, name: target.name });
-        },
-        onOpenConversation: (chId: string, threadRootId?: string) => {
-          setActivityDrawerTarget(null);
-          if (chId && openSideTabRef.current) {
-            openSideTabRef.current(threadRootId ? { channelId: chId, threadId: threadRootId } : { channelId: chId }, { keep: true });
-          } else if (chId) {
-            void navigateToBuzzChannel(ctx, chId, { preferFullPage: true, sideTabOpener: openSideTabRef.current });
-          }
-        },
-        onClose: () => setActivityDrawerTarget(null),
-      }),
+
       renderCommandPalette(
         {
           h,

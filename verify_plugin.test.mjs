@@ -2660,7 +2660,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   });
 
 
-  test("v18.12: botão de Atividade (View activity) abre Transcript nativo via ActivityTab no Conselho 3D e na Fábrica 3D", () => {
+  test("v18.12: botão de Atividade (View activity) abre Transcript nativo via ActivityTab acoplado à direita sem short-circuit em openSideTabRef", () => {
     const fbf = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryBoardAndFloor.tsx"), "utf8");
     const fa = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
     const aad = fs.readFileSync(path.resolve(__dirname, "src/factory/AgentActivityDrawer.ts"), "utf8");
@@ -2668,7 +2668,12 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     const wiredCount = (fbf.match(/if \(props\.onOpenAgentActivity\) props\.onOpenAgentActivity\(ag\)/g) || []).length;
     assert.equal(wiredCount, 2, "FactoryBoardAndFloor deve conectar onOpenAgentActivity em Boardroom3D e Floor3D");
     assert.ok(fa.includes("resolveNativeAgentActivityTab"), "FactoryApp deve resolver a aba nativa role=activity do agente");
+    const fnStart = fa.indexOf("const handleOpenNativeAgentActivity");
+    const fnSlice = fa.slice(fnStart, fnStart + 2200);
+    assert.ok(!fnSlice.includes("openSideTabRef.current("), "handleOpenNativeAgentActivity NÃO pode dar short-circuit em openSideTabRef (chat tab) antes de resolveNativeAgentActivityTab");
     assert.ok(aad.includes("initialTranscript"), "AgentActivityDrawer deve passar initialTranscript para abrir direto no Transcript");
+    assert.ok(aad.includes('"data-activity-docked": "right"'), "AgentActivityDrawer deve acoplar no painel lateral direito sem bloquear a Fábrica 3D");
+    assert.ok(!aad.includes("of-sheet-backdrop"), "AgentActivityDrawer não deve usar backdrop modal escuro cobrindo a Fábrica 3D");
     assert.ok(bundle.includes("data-agent-activity-drawer"), "bundle deve conter o drawer nativo de atividade/Transcript");
     assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no balão do Floor3D");
     assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no balão do Boardroom3D");
