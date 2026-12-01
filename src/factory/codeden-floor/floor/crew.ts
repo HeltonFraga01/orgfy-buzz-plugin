@@ -347,13 +347,35 @@ export class Crew {
       this.avatars.set(f.key, av);
     }
     av.handle.root.position.set(f.x + pose.step.x, f.y + pose.lift, f.z + pose.step.z);
-    av.handle.root.rotation.y = f.facing;
+    av.handle.root.rotation.set(pose.lean, f.facing, pose.roll + mem.tilt);
+    av.handle.root.scale.set(0.72 * s, 0.72 * s * pose.breath, 0.72 * s);
     if (!still) {
       av.handle.animate(t, phaseOf(f.agent.seed), {
         working: status === "thinking" || status === "working" || f.stamping,
         error: status === "failed" || status === "blocked",
         celebrating: f.celebrateAt !== null || status === "done",
       });
+    }
+
+    // Restaura farol de status, acessórios por papel (lupa, óculos, headset, chave) e caneca idle sobre o avatar padronizado
+    const tipAnchor = upper.clone().multiply(new Matrix4().makeTranslation(0, 0.16, 0));
+    const glow = pose.tip.glow;
+    this.pool("tip", this.m.tip, { colours: true }).push(
+      tipAnchor,
+      mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow),
+    );
+    const accent = p.accent[f.agent.role];
+    this.pool("rim", this.m.clay, { colours: true }).push(tipAnchor, accent);
+
+    const tint = (c: AccentColour) => (c === "accent" ? accent : c === "steel" ? p.steel : p.ink);
+    for (const a of WORN[f.agent.role] ?? [])
+      this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
+    const inHand = atLocal(upper, pose.handR);
+    if (!f.carry) {
+      for (const a of HELD[f.agent.role] ?? []) {
+        this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(inHand, tint(a.colour));
+        if (a.part === "magnifier") this.pool("lens", this.m.lens, { order: 2 }).push(inHand);
+      }
     }
 
     this.extras(f, status, since, pose, upper, ctx, p);

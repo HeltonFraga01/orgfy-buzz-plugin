@@ -1644,6 +1644,19 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
 
         // 1) Prioridade: abre o Transcript nativo do Buzz (ActivityTab + TranscriptPanel) no drawer lateral
         // sem sair do Conselho 3D ou do Andar 3D (contorna a limitação do Map privado `transcriptRequests` do host).
+        // 1) Abre diretamente no painel lateral direito nativo do Buzz (ctx.conversation.ui.Tabs via openSideTabRef)
+        // mantendo OrgFy Factory intacto na área principal.
+        if (targetChannel && openSideTabRef.current) {
+          const openedRight = openSideTabRef.current(
+            validRootId ? { channelId: targetChannel, threadId: validRootId } : { channelId: targetChannel },
+            { keep: true }
+          );
+          if (openedRight) {
+            notify(`Atividade de ${agentName} aberta no painel direito.`);
+            return;
+          }
+        }
+
         const nativeActivity = resolveNativeAgentActivityTab(ctx, {
           agentKey: resolvedKey,
           pubkey,
@@ -1669,7 +1682,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         const activityTarget = `buzz:profile?agent=${pubkey}&tab=activity`;
         const scope = resolveBuzzScope();
 
-        // 2) Fallback: tenta abrir via navigation.open na conversa com detail.target = tab=activity
+        // 2) Fallback: abre no perfil/atividade somente se openSideTabRef e drawer não estiverem disponíveis
         if (targetChannel && scope && typeof (ctx as any)?.navigation?.open === "function") {
           const attempts = validRootId
             ? [
