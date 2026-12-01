@@ -19103,6 +19103,27 @@ function renderFactoryOverviewPanel(props) {
                   (turnCrew == null ? void 0 : turnCrew.picture) ? h("img", { src: turnCrew.picture, alt: t.agentName, style: { width: "18px", height: "18px", borderRadius: "5px", objectFit: "cover", border: "1px solid var(--status-running)", flexShrink: 0 } }) : h("span", { className: "of-dot", "data-tone": t.state === "error" ? "failed" : "running" }),
                   h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 } }, t.agentName)
                 ),
+                props.onOpenAgentActivity && h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "of-btn",
+                    "data-variant": "ghost",
+                    title: `Ver atividade / Transcript ao vivo de ${t.agentName}`,
+                    "aria-label": `Ver atividade de ${t.agentName}`,
+                    style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
+                    onClick: (e) => {
+                      var _a2;
+                      e.stopPropagation();
+                      props.onOpenAgentActivity({
+                        pubkey: t.agentPubkey,
+                        name: t.agentName,
+                        channelId: t.channelId || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || void 0
+                      });
+                    }
+                  },
+                  "Atividade"
+                ),
                 onInterruptTurn && t.stoppable && h(
                   "button",
                   {
@@ -19977,6 +19998,21 @@ function renderFactoryOverviewPanel(props) {
                             h(
                               "div",
                               { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                              props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "of-btn",
+                                  "data-variant": "ghost",
+                                  title: `Ver atividade / Transcript de ${ag.name}`,
+                                  style: { padding: "2px 6px", fontSize: "10.5px" },
+                                  onClick: () => {
+                                    var _a3;
+                                    return props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: ((_a3 = status.tenantManifest) == null ? void 0 : _a3.canal) || void 0 });
+                                  }
+                                },
+                                "Atividade"
+                              ),
                               props.onOpenAgentProfile && ag.pubkey && h(
                                 "button",
                                 {
@@ -20166,6 +20202,23 @@ function renderFactoryOverviewPanel(props) {
               )
             ),
             h("span", { className: "of-muted", style: { fontSize: "11px", flexShrink: 0 } }, liveTurn ? "Respondendo" : presence === "online" ? "Online" : "Disponível"),
+            props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+              "button",
+              {
+                type: "button",
+                className: "of-btn",
+                "data-variant": "ghost",
+                title: `Ver atividade / Transcript de ${ag.name}`,
+                "aria-label": `Ver atividade de ${ag.name}`,
+                style: { padding: "2px 7px", fontSize: "10.5px", flexShrink: 0 },
+                onClick: (e) => {
+                  var _a2;
+                  e.stopPropagation();
+                  props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: (liveTurn == null ? void 0 : liveTurn.channelId) || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || void 0 });
+                }
+              },
+              "Atividade"
+            ),
             h(
               "span",
               {
@@ -67418,16 +67471,19 @@ function renderFactorySecondaryPage(props) {
                         },
                         renderIcon(["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"])
                       ),
-                      props.onOpenAgentDrawer && a.inBuzz && a.agentKey && h(
+                      (props.onOpenAgentActivity || props.onOpenAgentDrawer) && a.inBuzz && a.agentKey && h(
                         "button",
                         {
                           type: "button",
                           className: "of-btn",
                           "data-variant": "ghost",
-                          title: `Transcript e perfil de ${a.name}`,
-                          "aria-label": `Transcript de ${a.name}`,
+                          title: `Ver atividade / Transcript ao vivo de ${a.name}`,
+                          "aria-label": `Ver atividade de ${a.name}`,
                           style: iconBtnStyle,
-                          onClick: () => props.onOpenAgentDrawer(a.agentKey)
+                          onClick: () => {
+                            var _a3;
+                            return props.onOpenAgentActivity ? props.onOpenAgentActivity({ key: a.agentKey, pubkey: a.pubkey, name: a.name, channelId: (liveTurn == null ? void 0 : liveTurn.channelId) || ((_a3 = status.tenantManifest) == null ? void 0 : _a3.canal) || void 0 }) : props.onOpenAgentDrawer(a.agentKey);
+                          }
                         },
                         renderIcon(["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8"])
                       ),
@@ -67898,6 +67954,20 @@ function renderFactorySecondaryPage(props) {
                         onClick: () => onOpenAgentDm({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor })
                       },
                       "DM ↗"
+                    ),
+                    props.onOpenAgentActivity && ((agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey) || (agSpec == null ? void 0 : agSpec.agentKey)) && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "ghost",
+                        style: { padding: "3px 8px", fontSize: "11px" },
+                        onClick: () => {
+                          var _a4;
+                          return props.onOpenAgentActivity({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
+                        }
+                      },
+                      "Atividade"
                     ),
                     props.onOpenAgentProfile && ((agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey) || (agSpec == null ? void 0 : agSpec.agentKey)) && h(
                       "button",

@@ -303,6 +303,27 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                         : h("span", { className: "of-dot", "data-tone": t.state === "error" ? "failed" : "running" }),
                       h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 } }, t.agentName)
                     ),
+                    props.onOpenAgentActivity &&
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "of-btn",
+                          "data-variant": "ghost",
+                          title: `Ver atividade / Transcript ao vivo de ${t.agentName}`,
+                          "aria-label": `Ver atividade de ${t.agentName}`,
+                          style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
+                          onClick: (e: any) => {
+                            e.stopPropagation();
+                            props.onOpenAgentActivity!({
+                              pubkey: t.agentPubkey,
+                              name: t.agentName,
+                              channelId: t.channelId || status.tenantManifest?.canal || undefined,
+                            });
+                          },
+                        },
+                        "Atividade"
+                      ),
                     onInterruptTurn && t.stoppable &&
                       h(
                         "button",
@@ -1259,6 +1280,19 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                         h(
                           "div",
                           { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                          props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) &&
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "of-btn",
+                                "data-variant": "ghost",
+                                title: `Ver atividade / Transcript de ${ag.name}`,
+                                style: { padding: "2px 6px", fontSize: "10.5px" },
+                                onClick: () => props.onOpenAgentActivity!({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: status.tenantManifest?.canal || undefined }),
+                              },
+                              "Atividade"
+                            ),
                           props.onOpenAgentProfile && ag.pubkey &&
                             h(
                               "button",
@@ -1457,6 +1491,23 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   )
                 ),
                 h("span", { className: "of-muted", style: { fontSize: "11px", flexShrink: 0 } }, liveTurn ? "Respondendo" : presence === "online" ? "Online" : "Disponível"),
+                props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) &&
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "of-btn",
+                      "data-variant": "ghost",
+                      title: `Ver atividade / Transcript de ${ag.name}`,
+                      "aria-label": `Ver atividade de ${ag.name}`,
+                      style: { padding: "2px 7px", fontSize: "10.5px", flexShrink: 0 },
+                      onClick: (e: any) => {
+                        e.stopPropagation();
+                        props.onOpenAgentActivity!({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: liveTurn?.channelId || status.tenantManifest?.canal || undefined });
+                      },
+                    },
+                    "Atividade"
+                  ),
                 h(
                   "span",
                   {

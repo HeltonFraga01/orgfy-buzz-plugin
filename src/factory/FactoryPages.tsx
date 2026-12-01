@@ -1144,17 +1144,20 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                   },
                                   renderIcon(["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"])
                                 ),
-                              props.onOpenAgentDrawer && a.inBuzz && a.agentKey &&
+                              (props.onOpenAgentActivity || props.onOpenAgentDrawer) && a.inBuzz && a.agentKey &&
                                 h(
                                   "button",
                                   {
                                     type: "button",
                                     className: "of-btn",
                                     "data-variant": "ghost",
-                                    title: `Transcript e perfil de ${a.name}`,
-                                    "aria-label": `Transcript de ${a.name}`,
+                                    title: `Ver atividade / Transcript ao vivo de ${a.name}`,
+                                    "aria-label": `Ver atividade de ${a.name}`,
                                     style: iconBtnStyle,
-                                    onClick: () => props.onOpenAgentDrawer!(a.agentKey),
+                                    onClick: () =>
+                                      props.onOpenAgentActivity
+                                        ? props.onOpenAgentActivity({ key: a.agentKey, pubkey: a.pubkey, name: a.name, channelId: liveTurn?.channelId || status.tenantManifest?.canal || undefined })
+                                        : props.onOpenAgentDrawer!(a.agentKey),
                                   },
                                   renderIcon(["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8"])
                                 ),
@@ -1686,6 +1689,18 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                   onClick: () => onOpenAgentDm({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor }),
                                 },
                                 "DM ↗"
+                              ),
+                            props.onOpenAgentActivity && (agSpec?.pubkey || liveMatch?.pubkey || agSpec?.agentKey) &&
+                              h(
+                                "button",
+                                {
+                                  type: "button",
+                                  className: "of-btn",
+                                  "data-variant": "ghost",
+                                  style: { padding: "3px 8px", fontSize: "11px" },
+                                  onClick: () => props.onOpenAgentActivity!({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor, channelId: status.tenantManifest?.canal || undefined }),
+                                },
+                                "Atividade"
                               ),
                             props.onOpenAgentProfile && (agSpec?.pubkey || liveMatch?.pubkey || agSpec?.agentKey) &&
                               h(
