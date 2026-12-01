@@ -21222,11 +21222,11 @@ const STATION_ORDER = [
 ];
 const ZONES = [
   { id: "intake", label: "INTAKE", station: null },
-  { id: "prep", label: "PREP", station: "prep" },
-  { id: "bench", label: "BUILD", station: "bench" },
-  { id: "review", label: "REVIEW", station: "review" },
-  { id: "merge", label: "MERGE", station: "merge" },
-  { id: "ship", label: "SHIP", station: "ship" }
+  { id: "prep", label: "PREP · RED", station: "prep" },
+  { id: "bench", label: "BUILD · GREEN", station: "bench" },
+  { id: "review", label: "REVIEW · GATE III", station: "review" },
+  { id: "merge", label: "MERGE · DLQ", station: "merge" },
+  { id: "ship", label: "SHIP · L-22", station: "ship" }
 ];
 const clampLimit = (n) => Math.min(MAX_START_LIMIT, Math.max(1, Math.floor(Number.isFinite(n) ? n : 1)));
 function startingSeats(n) {
@@ -21420,6 +21420,16 @@ const POD_LABEL = {
   bugs: "Bugs",
   docs: "Docs"
 };
+const SPECSFY_POD_LABELS = {
+  features: "Inbox / Backlog",
+  ux: "Specify (Ato I)",
+  performance: "Gate I · Definição",
+  tech_debt: "Gate II · Tasks",
+  test_gaps: "Specsfy Watch",
+  security: "Segurança / CRO",
+  bugs: "CFO / EVM",
+  docs: "CPO / Produto"
+};
 const AREAS = DiscoveryArea;
 const POD_PITCH = 1.2;
 const POD = { w: 0.8, d: 0.36, h: 0.32 };
@@ -21436,7 +21446,7 @@ function lookoutLayout(w, customPods) {
   const x0 = w.bounds.x0 + 0.3;
   const z0 = w.bounds.z0;
   const podsX0 = x0 + MARGIN$1 + HOPPER_W;
-  const specs = customPods && customPods.length > 0 ? customPods : AREAS.map((area) => ({ area, label: POD_LABEL[area] }));
+  const specs = customPods && customPods.length > 0 ? customPods : AREAS.map((area) => ({ area, label: SPECSFY_POD_LABELS[area] ?? POD_LABEL[area] }));
   const podsSpan = Math.max(specs.length * POD_PITCH, TABLE.w + 1.2);
   const startX = podsX0 + (podsSpan - specs.length * POD_PITCH) / 2;
   const pods = specs.map((spec, i) => {

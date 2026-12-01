@@ -158,11 +158,11 @@ const STATION_ORDER: StationId[] = [
 
 const ZONES: { id: ZoneId; label: string; station: StationId | null }[] = [
   { id: "intake", label: "INTAKE", station: null },
-  { id: "prep", label: "PREP", station: "prep" },
-  { id: "bench", label: "BUILD", station: "bench" },
-  { id: "review", label: "REVIEW", station: "review" },
-  { id: "merge", label: "MERGE", station: "merge" },
-  { id: "ship", label: "SHIP", station: "ship" },
+  { id: "prep", label: "PREP · RED", station: "prep" },
+  { id: "bench", label: "BUILD · GREEN", station: "bench" },
+  { id: "review", label: "REVIEW · GATE III", station: "review" },
+  { id: "merge", label: "MERGE · DLQ", station: "merge" },
+  { id: "ship", label: "SHIP · L-22", station: "ship" },
 ];
 
 const clampLimit = (n: number) =>

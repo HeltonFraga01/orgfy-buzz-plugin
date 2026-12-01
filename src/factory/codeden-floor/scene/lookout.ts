@@ -91,7 +91,7 @@ export function lookoutLayout(
   const specs: readonly LookoutPodSpec[] =
     customPods && customPods.length > 0
       ? customPods
-      : AREAS.map((area) => ({ area, label: POD_LABEL[area] }));
+      : AREAS.map((area) => ({ area, label: SPECSFY_POD_LABELS[area] ?? POD_LABEL[area] }));
   const podsSpan = Math.max(specs.length * POD_PITCH, TABLE.w + 1.2);
   const startX = podsX0 + (podsSpan - specs.length * POD_PITCH) / 2;
   const pods = specs.map((spec, i) => {
