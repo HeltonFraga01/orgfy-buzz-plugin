@@ -31,6 +31,7 @@ ACTIVE_WINDOW_MIN = 15.0
 ORGFY_REPO = Path("/Users/heltonfraga/.buzz/REPOS/orgfy")
 RESOLVED_ARCHIVE_PATH = Path("/Users/heltonfraga/.buzz/.scratch/resolved-issues-archive.json")
 RADAR_SNAPSHOT_PATH = Path("/Users/heltonfraga/.buzz/.scratch/goose-loop-radar.json")
+SESSION_LIMITS_PATH = Path("/Users/heltonfraga/.buzz/.scratch/orgfy-session-limits.json")
 
 RE_CHANNEL_ID = re.compile(r"Channel:\s*[^\n]*?\(#([0-9a-fA-F-]{36})\)")
 RE_THREAD_ROOT = re.compile(r"Thread root:\s*([0-9a-fA-F]{64})")
@@ -160,11 +161,65 @@ def _extract_event_content(raw_cj: str) -> str:
     return ""
 
 
-def sugerir_acao(flags: list[str], ativa: bool, closed_ev: str | None = None, compactions: int = 0) -> str:
+def _load_session_shell_limits(now_epoch: float, max_age_s: float = 3 * 3600) -> list[dict]:
+    if not SESSION_LIMITS_PATH.exists():
+        return []
+    try:
+        data = json.loads(SESSION_LIMITS_PATH.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return []
+    if not isinstance(data, dict):
+        return []
+    active_limits: list[dict] = []
+    for entry in data.values():
+        if not isinstance(entry, dict):
+            continue
+        ms = entry.get("max_shells")
+        set_at_ms = entry.get("set_at")
+        if not isinstance(ms, (int, float)) or ms <= 0:
+            continue
+        if isinstance(set_at_ms, (int, float)) and (now_epoch - (set_at_ms / 1000.0)) > max_age_s:
+            continue
+        active_limits.append(entry)
+    return active_limits
+
+
+def _match_session_max_shells(item: dict, limits: list[dict]) -> int | None:
+    if not limits:
+        return None
+    ag_low = str(item.get("ag") or "").strip().lower()
+    pk_low = str(item.get("agent_pubkey") or "").strip().lower()
+    ch_low = str(item.get("channel_id") or "").strip().lower()
+    tr_low = str(item.get("thread_root") or "").strip().lower()
+    best: int | None = None
+    for lim in limits:
+        l_ag = str(lim.get("agente") or "").strip().lower()
+        l_pk = str(lim.get("agent_pubkey") or "").strip().lower()
+        l_ch = str(lim.get("channel_id") or "").strip().lower()
+        l_tr = str(lim.get("thread_root") or "").strip().lower()
+        agent_ok = (pk_low and l_pk and pk_low == l_pk) or (ag_low and l_ag and ag_low == l_ag)
+        if not agent_ok:
+            continue
+        if l_ch and ch_low and l_ch != ch_low:
+            continue
+        if l_tr and tr_low and l_tr != tr_low:
+            continue
+        val = int(lim["max_shells"])
+        if best is None or val < best:
+            best = val
+    return best
+
+
+def sugerir_acao(flags: list[str], ativa: bool, closed_ev: str | None = None, compactions: int = 0, max_shells_limit: int | None = None) -> str:
     if not flags:
         return ""
     if not ativa:
         return "Sessão já encerrada (>15m sem atividade); usar apenas como insumo de RSI."
+    if "MAX_SHELLS_EXCEEDED" in flags:
+        return (
+            f"PARAR AGORA via orgfy_session_stop(action='interrupt'): limite mecânico max_shells={max_shells_limit} excedido — "
+            "interromper imediatamente sem estourar orçamento."
+        )
     if "ITEM_JA_FECHADO" in flags:
         return (
             f"PARAR AGORA via orgfy_session_stop(action='interrupt'): {closed_ev or 'item já fechado/merged na main'} — "
@@ -542,6 +597,8 @@ def main() -> int:
         duplicadas = 0
         duplicadas_ativas = 0
 
+        session_limits = _load_session_shell_limits(now.timestamp())
+
         for item in extracted:
             ativa = item["ativa"]
             if ativa:
@@ -555,6 +612,12 @@ def main() -> int:
 
             flags: list[str] = []
             severidade = "ok"
+            max_shells_limit = _match_session_max_shells(item, session_limits)
+
+            # 0. Enforcement mecânico de max_shells (relaunch com orçamento fechado)
+            if max_shells_limit is not None and shell_count > max_shells_limit:
+                flags.append("MAX_SHELLS_EXCEEDED")
+                severidade = "critical"
 
             # 1. Trabalho em item já fechado / merged na main
             if item["closed_ev"] and (shell_count >= 3 or item["turno_min"] >= 5.0 or item["compactions"] >= 1):
@@ -653,6 +716,7 @@ def main() -> int:
                     "ultima_atualizacao_min": item["age_upd_min"],
                     "msgs": item["total_msgs"],
                     "shells": shell_count,
+                    "max_shells_limit": max_shells_limit,
                     "comandos_unicos_pct": round(uniq_ratio * 100),
                     "max_repeticao_recente": rep_recent_max,
                     "erros_consecutivos": item["consecutive_errors"],
@@ -660,7 +724,7 @@ def main() -> int:
                     "severidade": severidade,
                     "flags": flags,
                     "ultimo_shell": item["last_shell"],
-                    "acao_sugerida": sugerir_acao(flags, ativa, item["closed_ev"], item["compactions"]),
+                    "acao_sugerida": sugerir_acao(flags, ativa, item["closed_ev"], item["compactions"], max_shells_limit),
                 })
 
         ordem = {"critical": 0, "warn": 1, "ok": 2}

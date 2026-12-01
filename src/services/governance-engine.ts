@@ -123,6 +123,7 @@ export interface DsapHybridResult {
 }
 
 export const LOCKS_FILE_PATH = `${SCRATCH_ROOT}/orgfy-locks.json`;
+export const SESSION_LIMITS_FILE_PATH = `${SCRATCH_ROOT}/orgfy-session-limits.json`;
 const DEFAULT_LOCK_TTL_MS = 30 * 60 * 1000; // 30 min
 const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000; // 15 min
 
@@ -864,6 +865,44 @@ export async function evaluateGovernanceAndReact(
           }
         }
 
+        // Enforcement mecânico imediato de max_shells (impede sessões relançadas de estourar o limite)
+        if (!options.dryRun && options.autoWake !== false) {
+          const maxShellsExceededSessions = radar.sessoes.filter(
+            (s) =>
+              !healedSessionIds.has(s.session_id) &&
+              !isSessionRecentlyStoppedForRadar(s, nowMs) &&
+              (typeof s.ativa === "boolean" ? s.ativa : s.ultima_atualizacao_min <= 15) &&
+              Array.isArray(s.flags) &&
+              s.flags.includes("MAX_SHELLS_EXCEEDED")
+          );
+          for (const s of maxShellsExceededSessions) {
+            const agentsApi = (ctx as any).agents;
+            if (agentsApi?.session && (s.agente || s.agent_pubkey)) {
+              const targetKey = resolveAgentKeyFromSnapshot(agentsApi, s.agent_pubkey || s.agente);
+              if (targetKey) {
+                try {
+                  const place = s.thread_root
+                    ? { channelId: s.channel_id || DEFAULT_ORGFY_CHANNEL, root: s.thread_root }
+                    : { channelId: s.channel_id || DEFAULT_ORGFY_CHANNEL };
+                  await agentsApi.session(targetKey, place, "interrupt");
+                  recordStoppedSessionForRadar({
+                    session_id: s.session_id,
+                    agente: s.agente,
+                    agent_pubkey: s.agent_pubkey || null,
+                    channel_id: s.channel_id || DEFAULT_ORGFY_CHANNEL,
+                    thread_root: s.thread_root || null,
+                    nowMs,
+                  });
+                  notificationsSent.push(`MAX_SHELLS_ENFORCED:${s.agente}`);
+                  healedSessionIds.add(s.session_id);
+                } catch {
+                  // Fallback: permanece como alerta crítico para o COO
+                }
+              }
+            }
+          }
+        }
+
         const activeCrit = radar.sessoes.filter(
           (s) =>
             !healedSessionIds.has(s.session_id) &&
@@ -1527,6 +1566,36 @@ export async function stopAgentSession(
       const maxShells = Number.isFinite(Number(input.max_shells)) && Number(input.max_shells) > 0
         ? Math.min(20, Math.max(3, Math.round(Number(input.max_shells))))
         : 10;
+      // Persiste o limite mecânico max_shells para o radar (goose_loop_radar.py) interromper se excedido
+      try {
+        const host = (ctx as any).host;
+        let limitsMap: Record<string, any> = {};
+        if (host?.readFile) {
+          try {
+            const prevRaw = await host.readFile(SESSION_LIMITS_FILE_PATH);
+            const parsed = JSON.parse(decodeHostBytes(prevRaw));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              limitsMap = parsed;
+            }
+          } catch {
+            // Arquivo ainda não existe
+          }
+        }
+        const limitKey = `${String(matched.pubkey || resolvedName).toLowerCase()}::${place.channelId}::${place.root || "*"}`;
+        limitsMap[limitKey] = {
+          agente: resolvedName,
+          agent_pubkey: matched.pubkey || input.agent_pubkey || null,
+          channel_id: place.channelId,
+          thread_root: place.root || null,
+          max_shells: maxShells,
+          set_at: Date.now(),
+        };
+        if (host?.writeFile) {
+          await host.writeFile(SESSION_LIMITS_FILE_PATH, JSON.stringify(limitsMap, null, 2));
+        }
+      } catch {
+        // Persistência best-effort
+      }
       const accCmd = String(input.acceptance_command || "").trim();
       const parts = [
         `@${resolvedName} [ORGFY AUTO-CURA · RELANÇAMENTO ESCOPO FECHADO]`,
@@ -1534,7 +1603,7 @@ export async function stopAgentSession(
         relaunchInstr ? `Objetivo único agora: ${relaunchInstr}` : "Retome a tarefa atual com foco estrito no escopo fechado.",
         files.length > 0 ? `Arquivos-alvo exclusivos: ${files.join(", ")}.` : null,
         accCmd ? `Comando de aceite L-22 obrigatório: ${accCmd}` : null,
-        `Limite estrito: máximo ${maxShells} comandos shell (sem --help, sem explorar fora do escopo). Ao passar o aceite, entregue imediatamente; se bater 2 falhas consecutivas, publique BLOQUEADO.`,
+        `Limite estrito (enforced): máximo ${maxShells} comandos shell (sem --help, sem explorar fora do escopo). Ao passar o aceite, entregue imediatamente; se bater 2 falhas consecutivas, publique BLOQUEADO.`,
       ].filter(Boolean);
       relaunchMessage = parts.join(" ");
       await agentsApi.wake(matched.key, {
