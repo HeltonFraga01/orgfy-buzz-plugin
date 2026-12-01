@@ -418,3 +418,35 @@ export function whiteboardCanvas(p: FloorPalette): HTMLCanvasElement {
   ctx.stroke();
   return canvas;
 }
+
+/** Crachá funcional no peito do bonequinho LEGO por tier Specsfy/OrgFy (L-01, CORE, T1-C). */
+export function tierBadgeCanvas(
+  tierKind: "ephemeral_t1" | "reviewer_l01" | "persistent",
+  badgeLabel: string,
+): HTMLCanvasElement {
+  const canvas = canvasOf(128, 128);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const accent =
+    tierKind === "reviewer_l01"
+      ? "#38bdf8"
+      : tierKind === "persistent"
+      ? "#facc15"
+      : "#34d399";
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(64, 64, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.fillRect(34, 30, 60, 10);
+  ctx.fillStyle = "#f8fafc";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `800 32px ${FONT}`;
+  const shortLabel = (badgeLabel || "T1").replace("T1-CLI", "T1-C").slice(0, 4);
+  ctx.fillText(shortLabel, 64, 74);
+  return canvas;
+}

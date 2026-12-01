@@ -52674,12 +52674,6 @@ function canvasOf(w, h) {
   canvas.height = Math.max(1, Math.round(h));
   return canvas;
 }
-const claudePath = "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z";
-const codexPath = "M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z";
-const openCodePath = "M16 6H8v12h8V6zm4 16H4V2h16v20z";
-const cursorPath = "M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z";
-const geminiChevronPath = "M16.793 10.358v3.867L7.236 18.82v-2.8l7.751-3.728-7.75-3.728V5.763l9.556 4.595z";
-const geminiFramePath = "M19.608 0A4.392 4.392 0 0124 4.392v15.216A4.392 4.392 0 0119.608 24H4.392A4.392 4.392 0 010 19.608V4.392A4.392 4.392 0 014.392 0h15.216zM4.26 1.444A2.816 2.816 0 001.444 4.26v15.48a2.816 2.816 0 002.816 2.816h15.48a2.816 2.816 0 002.816-2.816V4.26a2.816 2.816 0 00-2.816-2.816H4.26z";
 function normProvider(p) {
   const s = (p || "").toLowerCase();
   if (s.includes("anthropic") || s.includes("claude")) return "claude";
@@ -52689,16 +52683,6 @@ function normProvider(p) {
   if (s.includes("opencode")) return "opencode";
   return s;
 }
-const providerMarks = {
-  claude: [{ d: claudePath, fill: "#D97757", evenOdd: false }],
-  codex: [{ d: codexPath, fill: null, evenOdd: true }],
-  opencode: [{ d: openCodePath, fill: null, evenOdd: true }],
-  cursor: [{ d: cursorPath, fill: null, evenOdd: true }],
-  gemini: [
-    { d: geminiChevronPath, fill: null, evenOdd: false },
-    { d: geminiFramePath, fill: null, evenOdd: true }
-  ]
-};
 const providerTones = {
   claude: { l: 0.7, c: 0.11, h: 45 },
   gemini: { l: 0.7, c: 0.1, h: 265 },
@@ -52706,10 +52690,6 @@ const providerTones = {
   cursor: { l: 0.42, c: 0.01, h: 260 },
   opencode: { l: 0.62, c: 0.02, h: 250 }
 };
-function providerMark(provider) {
-  const k = normProvider(provider);
-  return Object.hasOwn(providerMarks, k) ? providerMarks[k] : void 0;
-}
 function providerHue(provider) {
   const k = normProvider(provider);
   if (k === "fake") return 300;
@@ -52953,31 +52933,6 @@ function dialCanvas(fraction, p) {
   ctx.fillText("BUDGET", c, c + 90);
   return canvas;
 }
-function badgeCanvas(providerId, name, hue) {
-  const canvas = canvasOf(128, 128);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  ctx.fillStyle = "#F6F4F0";
-  ctx.fillRect(0, 0, 128, 128);
-  const mark = providerId ? providerMark(providerId) : void 0;
-  if (mark && typeof Path2D !== "undefined") {
-    ctx.save();
-    ctx.translate(24, 24);
-    ctx.scale(80 / 24, 80 / 24);
-    for (const path of mark) {
-      ctx.fillStyle = path.fill ?? "#1D2129";
-      ctx.fill(new Path2D(path.d), path.evenOdd ? "evenodd" : "nonzero");
-    }
-    ctx.restore();
-    return canvas;
-  }
-  ctx.fillStyle = hex(oklchToSrgb(0.6, 0.14, hue));
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = `800 76px ${FONT}`;
-  ctx.fillText((name || providerId || "?").charAt(0).toUpperCase(), 64, 70);
-  return canvas;
-}
 function shadowCanvas() {
   const canvas = canvasOf(64, 64);
   const ctx = canvas.getContext("2d");
@@ -53072,6 +53027,28 @@ function whiteboardCanvas(p) {
   ctx.moveTo(16, 58);
   ctx.lineTo(80, 58);
   ctx.stroke();
+  return canvas;
+}
+function tierBadgeCanvas(tierKind, badgeLabel) {
+  const canvas = canvasOf(128, 128);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const accent = tierKind === "reviewer_l01" ? "#38bdf8" : tierKind === "persistent" ? "#facc15" : "#34d399";
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.arc(64, 64, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.fillRect(34, 30, 60, 10);
+  ctx.fillStyle = "#f8fafc";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `800 32px ${FONT}`;
+  const shortLabel = (badgeLabel || "T1").replace("T1-CLI", "T1-C").slice(0, 4);
+  ctx.fillText(shortLabel, 64, 74);
   return canvas;
 }
 const LAY = new Matrix4().makeRotationZ(Math.PI / 2);
@@ -54675,7 +54652,6 @@ class Crew {
     __publicField(this, "badges", /* @__PURE__ */ new Map());
     __publicField(this, "memory", /* @__PURE__ */ new Map());
     __publicField(this, "anchors", /* @__PURE__ */ new Map());
-    __publicField(this, "avatars", /* @__PURE__ */ new Map());
     __publicField(this, "primed", false);
     __publicField(this, "palette", null);
     __publicField(this, "m", {
@@ -54735,50 +54711,26 @@ class Crew {
   anchor(key) {
     return this.anchors.get(key);
   }
-  remember(f, t) {
+  remember(f, t, p) {
     let mem = this.memory.get(f.key);
     if (!mem) {
       const seed = f.agent.seed;
-      const labelTxt = `${f.agent.seed || ""} ${f.agent.role || ""} ${f.key || ""}`.toLowerCase();
-      const uniformPalette = [
-        [0.24, 0.54, 0.88],
-        // azul engenharia
-        [0.18, 0.68, 0.54],
-        // verde growth/ops
-        [0.86, 0.44, 0.2],
-        // laranja cto/coo
-        [0.54, 0.36, 0.84],
-        // roxo produto/oráculo
-        [0.2, 0.66, 0.78],
-        // ciano arquitetura
-        [0.82, 0.66, 0.2]
-        // dourado auditoria
-      ];
-      let shirtRgb;
-      if (/iris|ceo/.test(labelTxt)) {
-        shirtRgb = [0.86, 0.24, 0.28];
-      } else if (/segur|hugo|cro|risco/.test(labelTxt)) {
-        shirtRgb = [0.2, 0.56, 0.82];
-      } else if (/growth|val|mkt/.test(labelTxt)) {
-        shirtRgb = [0.16, 0.66, 0.56];
-      } else if (/or[aá]culo|scout|pesquisa|prompt/.test(labelTxt)) {
-        shirtRgb = [0.52, 0.36, 0.82];
-      } else if (/arquit|bento/.test(labelTxt)) {
-        shirtRgb = [0.22, 0.48, 0.88];
-      } else if (/qa|revis|teo|vera/.test(labelTxt)) {
-        shirtRgb = [0.84, 0.52, 0.18];
-      } else {
-        const idx = Math.floor(seeded(seed, 7) * uniformPalette.length) % uniformPalette.length;
-        shirtRgb = uniformPalette[idx] || toneRgb(f.agent.providerId ? providerTone(f.agent.providerId) : NO_PROVIDER);
-      }
+      const agentLabel = f.agent.label || f.agent.seed || f.key;
+      const arch = resolveAvatarArchetype(agentLabel, f.agent.role, p);
+      const tier = resolveAvatarTierBadge(agentLabel, f.agent.role);
+      const fallbackTone = f.agent.providerId ? toneRgb(providerTone(f.agent.providerId)) : toneRgb(NO_PROVIDER);
       mem = {
         status: f.status,
         since: this.primed ? t : Number.NEGATIVE_INFINITY,
         selectedAt: Number.NEGATIVE_INFINITY,
         from: null,
         last: null,
-        tone: shirtRgb,
-        feet: [0.14, 0.16, 0.21],
+        tone: arch.shirtRgb || fallbackTone,
+        skin: arch.skinRgb,
+        hair: arch.hairRgb,
+        feet: arch.pantsRgb,
+        tierKind: tier.tierKind,
+        badgeLabel: tier.badgeLabel,
         size: 0.96 + seeded(seed, 1) * 0.08,
         tilt: (seeded(seed, 2) - 0.5) * 8 * Math.PI / 180
       };
@@ -54814,18 +54766,11 @@ class Crew {
     }
     for (const pool of this.pools.values()) pool.end();
     for (const key of this.memory.keys()) if (!keys.has(key)) this.memory.delete(key);
-    for (const [key, av] of this.avatars.entries()) {
-      if (!keys.has(key)) {
-        this.group.remove(av.handle.root);
-        av.kit.dispose();
-        this.avatars.delete(key);
-      }
-    }
     this.primed = true;
   }
   figure(f, ctx, p) {
     const { t } = ctx;
-    const mem = this.remember(f, t);
+    const mem = this.remember(f, t, p);
     const still = ctx.still || ctx.reduced;
     const status = f.celebrateAt !== null ? "done" : f.status;
     const since = f.celebrateAt ?? mem.since;
@@ -54847,7 +54792,7 @@ class Crew {
     const base = new Matrix4().makeTranslation(f.x, f.y, f.z).multiply(new Matrix4().makeRotationY(f.facing)).multiply(new Matrix4().makeTranslation(pose.step.x, 0, pose.step.z));
     this.anchors.set(f.key, new Vector3().setFromMatrixPosition(base));
     const lifted = base.clone().multiply(new Matrix4().makeTranslation(0, pose.lift, 0));
-    lifted.clone().multiply(new Matrix4().makeScale(s, s, s));
+    const lower = lifted.clone().multiply(new Matrix4().makeScale(s, s, s));
     const upper = lifted.clone().multiply(new Matrix4().makeRotationX(pose.lean)).multiply(new Matrix4().makeRotationZ(pose.roll + mem.tilt)).multiply(new Matrix4().makeTranslation(pose.shift, 0, 0)).multiply(new Matrix4().makeScale(s, s * pose.breath, s));
     const atLocal = (m, v2) => m.clone().multiply(new Matrix4().makeTranslation(...v2));
     if (ctx.selected === f.key && !f.ghost) this.pool("ring", this.m.ring, { order: 1 }).push(base);
@@ -54855,48 +54800,37 @@ class Crew {
     this.pool("shadow", this.m.shadow).push(
       base.clone().multiply(new Matrix4().makeScale(s * shrink, 1, s * shrink))
     );
-    const avStatus = status === "failed" || status === "blocked" ? "error" : status === "thinking" || status === "working" ? "working" : "active";
-    const statusKey = `${avStatus}:${f.agent.role}`;
-    let av = this.avatars.get(f.key);
-    if (!av || av.statusKey !== statusKey) {
-      if (av) {
-        this.group.remove(av.handle.root);
-        av.kit.dispose();
-      }
-      const avKit = new Kit();
-      const agentLabel = f.agent.label || f.agent.seed || f.key;
-      const handle = buildCustomAvatar3D(
-        avKit,
-        p,
-        {
-          name: agentLabel,
-          role: f.agent.role,
-          status: avStatus
-        },
-        { seatHeight: 0, scale: 0.72 * s }
-      );
-      this.group.add(handle.root);
-      av = { handle, kit: avKit, statusKey };
-      this.avatars.set(f.key, av);
-    }
-    av.handle.root.position.set(f.x + pose.step.x, f.y + pose.lift, f.z + pose.step.z);
-    av.handle.root.rotation.set(pose.lean, f.facing, pose.roll + mem.tilt);
-    av.handle.root.scale.set(0.72 * s, 0.72 * s * pose.breath, 0.72 * s);
-    if (!still) {
-      av.handle.animate(t, phaseOf(f.agent.seed), {
-        working: status === "thinking" || status === "working" || f.stamping,
-        error: status === "failed" || status === "blocked",
-        celebrating: f.celebrateAt !== null || status === "done"
-      });
-    }
-    const tipAnchor = upper.clone().multiply(new Matrix4().makeTranslation(0, 0.16, 0));
+    const feet = this.pool("foot", this.m.clay, { colours: true, cast: true });
+    pose.feet.forEach((lift, i) => {
+      feet.push(atLocal(lower, [i === 0 ? -0.1 : 0.1, 0.035 + lift, 0.04]), mem.feet);
+    });
+    this.pool("body", this.m.clay, { colours: true, cast: true }).push(upper, mem.tone);
+    this.pool("shirtCollar", this.m.white).push(upper);
+    this.pool("tie", this.m.clay, { colours: true }).push(upper, p.accent[f.agent.role]);
+    this.pool("head", this.m.clay, { colours: true, cast: true }).push(upper, mem.skin);
+    this.pool("hair", this.m.clay, { colours: true, cast: true }).push(upper, mem.hair);
+    const sleeves = this.pool("sleeve", this.m.clay, { colours: true, cast: true });
+    sleeves.push(armMatrix(upper, [-0.185, 0.315, 0], pose.handL), mem.tone);
+    sleeves.push(armMatrix(upper, [0.185, 0.315, 0], pose.handR), mem.tone);
+    const hands = this.pool("hand", this.m.clay, { colours: true, cast: true });
+    hands.push(atLocal(upper, pose.handL), mem.skin);
+    hands.push(atLocal(upper, pose.handR), mem.skin);
+    const eyes = atLocal(upper, [0, EYE_Y + pose.eyes.up, 0]).multiply(new Matrix4().makeScale(1, pose.eyes.open, 1)).multiply(new Matrix4().makeTranslation(0, -EYE_Y, 0));
+    this.pool("eyes", this.m.ink).push(eyes);
+    if (pose.eyes.open > BLINK_OPEN) this.pool("catchlights", this.m.white).push(eyes);
+    this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper);
     const glow = pose.tip.glow;
     this.pool("tip", this.m.tip, { colours: true }).push(
-      tipAnchor,
+      upper,
       mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow)
     );
     const accent = p.accent[f.agent.role];
-    this.pool("rim", this.m.clay, { colours: true }).push(tipAnchor, accent);
+    const tierRimRgb = mem.tierKind === "reviewer_l01" ? [0.22, 0.74, 0.97] : mem.tierKind === "persistent" ? [0.98, 0.8, 0.08] : [0.2, 0.83, 0.6];
+    this.pool("rim", this.m.clay, { colours: true }).push(upper, tierRimRgb);
+    const badgeKey = `${mem.tierKind}:${mem.badgeLabel}`;
+    this.pool("badge", this.tierBadge(mem.tierKind, mem.badgeLabel), {}, `badge:${badgeKey}`).push(
+      upper
+    );
     const tint = (c) => c === "accent" ? accent : c === "steel" ? p.steel : p.ink;
     for (const a of WORN[f.agent.role] ?? [])
       this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
@@ -54994,14 +54928,13 @@ class Crew {
         break;
     }
   }
-  badge(providerId, name) {
-    const cached = this.badges.get(providerId);
+  tierBadge(tierKind, badgeLabel) {
+    const key = `${tierKind}:${badgeLabel}`;
+    const cached = this.badges.get(key);
     if (cached) return cached;
-    const map = this.kit.canvasTexture(
-      badgeCanvas(providerId || null, name, providerHue(providerId))
-    );
-    const material = this.kit.own(new MeshStandardMaterial({ map, roughness: 0.55 }));
-    this.badges.set(providerId, material);
+    const map = this.kit.canvasTexture(tierBadgeCanvas(tierKind, badgeLabel));
+    const material = this.kit.own(new MeshStandardMaterial({ map, roughness: 0.45 }));
+    this.badges.set(key, material);
     return material;
   }
   dispose() {
@@ -55015,6 +54948,22 @@ class Crew {
 }
 const spinEuler = new Euler();
 const eulerOf = (spin) => spinEuler.set(spin, spin * 0.7, spin * 0.3);
+const _armUp = new Vector3(0, 1, 0);
+const _armStart = new Vector3();
+const _armEnd = new Vector3();
+const _armDir = new Vector3();
+const _armQuat = new Quaternion();
+const _armScale = new Vector3();
+function armMatrix(parent, shoulder, hand) {
+  _armStart.set(shoulder[0], shoulder[1], shoulder[2]);
+  _armEnd.set(hand[0], hand[1], hand[2]);
+  _armDir.subVectors(_armEnd, _armStart);
+  const len = Math.max(0.06, _armDir.length());
+  _armDir.multiplyScalar(1 / len);
+  _armQuat.setFromUnitVectors(_armUp, _armDir);
+  _armScale.set(1, len, 1);
+  return parent.clone().multiply(new Matrix4().compose(_armStart, _armQuat, _armScale));
+}
 const SHADOW_MAP = 1024;
 const SUN = new Vector3(-0.2, 1.5, 1).normalize();
 const STOPPED_LIGHT = 0.4;

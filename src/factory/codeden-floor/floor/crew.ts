@@ -11,7 +11,7 @@ import {
   Quaternion,
   Vector3,
 } from "three";
-import { providerHue, providerTone, type Tone } from "../provider-marks";
+import { providerTone, type Tone } from "../provider-marks";
 import { oklchToSrgb, type Rgb } from "../oklch";
 import type { AgentRole } from "../scene/agents";
 import { crewGeometry, EYE_Y, type Part, TIP_Y } from "./crew-geometry";
@@ -32,8 +32,8 @@ import {
 import type { FigureFrame } from "./frames";
 import { colour, Kit, Pool } from "./kit";
 import type { FloorPalette } from "./palette";
-import { badgeCanvas, shadowCanvas } from "./textures";
-import { buildCustomAvatar3D, type Avatar3DHandle } from "../../Avatar3DBuilder";
+import { shadowCanvas, tierBadgeCanvas } from "./textures";
+import { resolveAvatarArchetype, resolveAvatarTierBadge, type AvatarTierKind } from "../../Avatar3DBuilder";
 
 /**
  * Floor mode's crew (#420, #476): every agent is the same small figure, toned by its provider,
@@ -90,7 +90,11 @@ interface Memory {
   from: FigurePose | null;
   last: FigurePose | null;
   tone: Rgb;
+  skin: Rgb;
+  hair: Rgb;
   feet: Rgb;
+  tierKind: AvatarTierKind;
+  badgeLabel: string;
   size: number;
   tilt: number;
 }
@@ -114,7 +118,6 @@ export class Crew {
   private readonly badges = new Map<string, Material>();
   private readonly memory = new Map<string, Memory>();
   private readonly anchors = new Map<string, Vector3>();
-  private readonly avatars = new Map<string, { handle: Avatar3DHandle; kit: Kit; statusKey: string }>();
   private primed = false;
   private palette: FloorPalette | null = null;
   private readonly m = {
@@ -186,44 +189,26 @@ export class Crew {
     return this.anchors.get(key);
   }
 
-  private remember(f: FigureFrame, t: number): Memory {
+  private remember(f: FigureFrame, t: number, p: FloorPalette): Memory {
     let mem = this.memory.get(f.key);
     if (!mem) {
       const seed = f.agent.seed;
-      const labelTxt = `${f.agent.seed || ""} ${f.agent.role || ""} ${f.key || ""}`.toLowerCase();
-      const uniformPalette: Rgb[] = [
-        [0.24, 0.54, 0.88], // azul engenharia
-        [0.18, 0.68, 0.54], // verde growth/ops
-        [0.86, 0.44, 0.2],  // laranja cto/coo
-        [0.54, 0.36, 0.84], // roxo produto/oráculo
-        [0.2, 0.66, 0.78],  // ciano arquitetura
-        [0.82, 0.66, 0.2],  // dourado auditoria
-      ];
-      let shirtRgb: Rgb;
-      if (/iris|ceo/.test(labelTxt)) {
-        shirtRgb = [0.86, 0.24, 0.28];
-      } else if (/segur|hugo|cro|risco/.test(labelTxt)) {
-        shirtRgb = [0.2, 0.56, 0.82];
-      } else if (/growth|val|mkt/.test(labelTxt)) {
-        shirtRgb = [0.16, 0.66, 0.56];
-      } else if (/or[aá]culo|scout|pesquisa|prompt/.test(labelTxt)) {
-        shirtRgb = [0.52, 0.36, 0.82];
-      } else if (/arquit|bento/.test(labelTxt)) {
-        shirtRgb = [0.22, 0.48, 0.88];
-      } else if (/qa|revis|teo|vera/.test(labelTxt)) {
-        shirtRgb = [0.84, 0.52, 0.18];
-      } else {
-        const idx = Math.floor(seeded(seed, 7) * uniformPalette.length) % uniformPalette.length;
-        shirtRgb = uniformPalette[idx] || toneRgb(f.agent.providerId ? providerTone(f.agent.providerId) : NO_PROVIDER);
-      }
+      const agentLabel = (f.agent as { label?: string }).label || f.agent.seed || f.key;
+      const arch = resolveAvatarArchetype(agentLabel, f.agent.role, p);
+      const tier = resolveAvatarTierBadge(agentLabel, f.agent.role);
+      const fallbackTone = f.agent.providerId ? toneRgb(providerTone(f.agent.providerId)) : toneRgb(NO_PROVIDER);
       mem = {
         status: f.status,
         since: this.primed ? t : Number.NEGATIVE_INFINITY,
         selectedAt: Number.NEGATIVE_INFINITY,
         from: null,
         last: null,
-        tone: shirtRgb,
-        feet: [0.14, 0.16, 0.21],
+        tone: arch.shirtRgb || fallbackTone,
+        skin: arch.skinRgb,
+        hair: arch.hairRgb,
+        feet: arch.pantsRgb,
+        tierKind: tier.tierKind,
+        badgeLabel: tier.badgeLabel,
         size: 0.96 + seeded(seed, 1) * 0.08,
         tilt: ((seeded(seed, 2) - 0.5) * 8 * Math.PI) / 180,
       };
@@ -261,19 +246,12 @@ export class Crew {
     }
     for (const pool of this.pools.values()) pool.end();
     for (const key of this.memory.keys()) if (!keys.has(key)) this.memory.delete(key);
-    for (const [key, av] of this.avatars.entries()) {
-      if (!keys.has(key)) {
-        this.group.remove(av.handle.root);
-        av.kit.dispose();
-        this.avatars.delete(key);
-      }
-    }
     this.primed = true;
   }
 
   private figure(f: FigureFrame, ctx: CrewFrame, p: FloorPalette): void {
     const { t } = ctx;
-    const mem = this.remember(f, t);
+    const mem = this.remember(f, t, p);
     const still = ctx.still || ctx.reduced;
     // A celebration shows as a merge's hop and confetti, from when it began.
     const status = f.celebrateAt !== null ? "done" : f.status;
@@ -316,57 +294,53 @@ export class Crew {
       base.clone().multiply(new Matrix4().makeScale(s * shrink, 1, s * shrink)),
     );
 
-    // Padronizado 1:1 com os bonecos LEGO/Voxel da Torre e do Conselho (Avatar3DBuilder + crachá no peito)
-    const avStatus: "active" | "working" | "planned" | "error" =
-      status === "failed" || status === "blocked"
-        ? "error"
-        : status === "thinking" || status === "working"
-        ? "working"
-        : "active";
-    const statusKey = `${avStatus}:${f.agent.role}`;
-    let av = this.avatars.get(f.key);
-    if (!av || av.statusKey !== statusKey) {
-      if (av) {
-        this.group.remove(av.handle.root);
-        av.kit.dispose();
-      }
-      const avKit = new Kit();
-      const agentLabel = (f.agent as { label?: string }).label || f.agent.seed || f.key;
-      const handle = buildCustomAvatar3D(
-        avKit,
-        p,
-        {
-          name: agentLabel,
-          role: f.agent.role,
-          status: avStatus,
-        },
-        { seatHeight: 0, scale: 0.72 * s, showPortraitMedallion: false }
-      );
-      this.group.add(handle.root);
-      av = { handle, kit: avKit, statusKey };
-      this.avatars.set(f.key, av);
-    }
-    av.handle.root.position.set(f.x + pose.step.x, f.y + pose.lift, f.z + pose.step.z);
-    av.handle.root.rotation.set(pose.lean, f.facing, pose.roll + mem.tilt);
-    av.handle.root.scale.set(0.72 * s, 0.72 * s * pose.breath, 0.72 * s);
-    if (!still) {
-      av.handle.animate(t, phaseOf(f.agent.seed), {
-        working: status === "thinking" || status === "working" || f.stamping,
-        error: status === "failed" || status === "blocked",
-        celebrating: f.celebrateAt !== null || status === "done",
-      });
-    }
+    // Motor LEGO/Voxel instanciado calibrado (SPEC-0021): proporções exatas, mãos articuladas na mesa/ferramentas e paleta harmonizada com a Torre
+    const feet = this.pool("foot", this.m.clay, { colours: true, cast: true });
+    pose.feet.forEach((lift, i) => {
+      feet.push(atLocal(lower, [i === 0 ? -0.1 : 0.1, 0.035 + lift, 0.04]), mem.feet);
+    });
+    this.pool("body", this.m.clay, { colours: true, cast: true }).push(upper, mem.tone);
+    this.pool("shirtCollar", this.m.white).push(upper);
+    this.pool("tie", this.m.clay, { colours: true }).push(upper, p.accent[f.agent.role]);
+    this.pool("head", this.m.clay, { colours: true, cast: true }).push(upper, mem.skin);
+    this.pool("hair", this.m.clay, { colours: true, cast: true }).push(upper, mem.hair);
+    const sleeves = this.pool("sleeve", this.m.clay, { colours: true, cast: true });
+    sleeves.push(armMatrix(upper, [-0.185, 0.315, 0], pose.handL), mem.tone);
+    sleeves.push(armMatrix(upper, [0.185, 0.315, 0], pose.handR), mem.tone);
+    const hands = this.pool("hand", this.m.clay, { colours: true, cast: true });
+    hands.push(atLocal(upper, pose.handL), mem.skin);
+    hands.push(atLocal(upper, pose.handR), mem.skin);
 
-    // Restaura farol de status, acessórios por papel (lupa, óculos, headset, chave) e caneca idle sobre o avatar padronizado
-    const tipAnchor = upper.clone().multiply(new Matrix4().makeTranslation(0, 0.16, 0));
+    // Rosto expressivo: olhos piscando em EYE_Y + boca correspondente ao estado
+    const eyes = atLocal(upper, [0, EYE_Y + pose.eyes.up, 0])
+      .multiply(new Matrix4().makeScale(1, pose.eyes.open, 1))
+      .multiply(new Matrix4().makeTranslation(0, -EYE_Y, 0));
+    this.pool("eyes", this.m.ink).push(eyes);
+    if (pose.eyes.open > BLINK_OPEN) this.pool("catchlights", this.m.white).push(eyes);
+    this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper);
+
+    // Farol luminoso acoplado diretamente no pino LEGO da cabeça (TIP_Y = 0.685)
     const glow = pose.tip.glow;
     this.pool("tip", this.m.tip, { colours: true }).push(
-      tipAnchor,
+      upper,
       mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow),
     );
-    const accent = p.accent[f.agent.role];
-    this.pool("rim", this.m.clay, { colours: true }).push(tipAnchor, accent);
 
+    // Crachá funcional de tier (L-01 / CORE / T1-C) ancorado no peito (y = 0.225)
+    const accent = p.accent[f.agent.role];
+    const tierRimRgb: Rgb =
+      mem.tierKind === "reviewer_l01"
+        ? [0.22, 0.74, 0.97]
+        : mem.tierKind === "persistent"
+        ? [0.98, 0.8, 0.08]
+        : [0.2, 0.83, 0.6];
+    this.pool("rim", this.m.clay, { colours: true }).push(upper, tierRimRgb);
+    const badgeKey = `${mem.tierKind}:${mem.badgeLabel}`;
+    this.pool("badge", this.tierBadge(mem.tierKind, mem.badgeLabel), {}, `badge:${badgeKey}`).push(
+      upper,
+    );
+
+    // Acessórios vestidos na cabeça/pescoço (headset+mic, óculos, lenço, gola) e ferramentas na mão direita
     const tint = (c: AccentColour) => (c === "accent" ? accent : c === "steel" ? p.steel : p.ink);
     for (const a of WORN[f.agent.role] ?? [])
       this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
@@ -481,14 +455,13 @@ export class Crew {
     }
   }
 
-  private badge(providerId: string, name: string | null): Material {
-    const cached = this.badges.get(providerId);
+  private tierBadge(tierKind: AvatarTierKind, badgeLabel: string): Material {
+    const key = `${tierKind}:${badgeLabel}`;
+    const cached = this.badges.get(key);
     if (cached) return cached;
-    const map = this.kit.canvasTexture(
-      badgeCanvas(providerId || null, name, providerHue(providerId)),
-    );
-    const material = this.kit.own(new MeshStandardMaterial({ map, roughness: 0.55 }));
-    this.badges.set(providerId, material);
+    const map = this.kit.canvasTexture(tierBadgeCanvas(tierKind, badgeLabel));
+    const material = this.kit.own(new MeshStandardMaterial({ map, roughness: 0.45 }));
+    this.badges.set(key, material);
     return material;
   }
 

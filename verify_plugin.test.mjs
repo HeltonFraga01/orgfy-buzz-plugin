@@ -2734,4 +2734,26 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(towerSrc.includes("specsfyHealth") || towerSrc.includes("specsfyComplete"), "HoldingTower3DCanvas deve exibir saúde Specsfy por andar");
     assert.ok(indexSrc.includes("ORGFY_BASE_INSTRUCTION_SECTIONS"), "src/index.tsx deve exportar ORGFY_BASE_INSTRUCTION_SECTIONS para sectionPlugins");
   });
+
+  // SPECSFY: US-001, FR-001, FR-002, NFR-001, AC-001, AC-002
+  test("SPEC-0021 T001: crew.ts restaura motor LEGO/Voxel instanciado sem dupla escala, sem tipAnchor flutuante e com armMatrix nas mãos", () => {
+    const crewSrc = fs.readFileSync(path.join(__dirname, "src/factory/codeden-floor/floor/crew.ts"), "utf8");
+    assert.ok(!crewSrc.includes("buildCustomAvatar3D("), "crew.ts não deve instanciar buildCustomAvatar3D com dupla escala na Fábrica 3D");
+    assert.ok(!crewSrc.includes("makeTranslation(0, 0.16, 0)"), "crew.ts não deve deslocar tip/rim em +0.16 flutuando acima da cabeça");
+    assert.ok(crewSrc.includes("armMatrix(upper, [-0.185, 0.315, 0], pose.handL)"), "crew.ts deve articular o braço esquerdo via armMatrix até pose.handL");
+    assert.ok(crewSrc.includes("armMatrix(upper, [0.185, 0.315, 0], pose.handR)"), "crew.ts deve articular o braço direito via armMatrix até pose.handR");
+    assert.ok(crewSrc.includes('this.pool("tip", this.m.tip, { colours: true }).push(\n      upper,') || crewSrc.includes('this.pool("tip", this.m.tip, { colours: true }).push(upper,'), "farol tip deve ancorar diretamente em upper (TIP_Y = 0.685)");
+    assert.ok(crewSrc.includes('this.pool("eyes", this.m.ink).push(eyes)'), "crew.ts deve renderizar olhos piscantes em EYE_Y");
+    assert.ok(crewSrc.includes('this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper)'), "crew.ts deve renderizar bocas expressivas por status");
+  });
+
+  // SPECSFY: US-002, FR-003, FR-004, NFR-001, AC-003
+  test("SPEC-0021 T002: crew.ts harmoniza paleta com resolveAvatarArchetype e crachá de tier no peito via tierBadgeCanvas", () => {
+    const crewSrc = fs.readFileSync(path.join(__dirname, "src/factory/codeden-floor/floor/crew.ts"), "utf8");
+    const texSrc = fs.readFileSync(path.join(__dirname, "src/factory/codeden-floor/floor/textures.ts"), "utf8");
+    assert.ok(crewSrc.includes("resolveAvatarArchetype"), "crew.ts deve usar resolveAvatarArchetype para harmonizar uniformes e cabelos com a Torre");
+    assert.ok(crewSrc.includes("resolveAvatarTierBadge"), "crew.ts deve usar resolveAvatarTierBadge para o crachá no peito");
+    assert.ok(texSrc.includes("export function tierBadgeCanvas"), "textures.ts deve exportar tierBadgeCanvas para o crachá L-01/CORE/T1-C no peito");
+    assert.ok(crewSrc.includes('this.pool("rim", this.m.clay, { colours: true }).push(upper,'), "moldura rim do crachá deve ancorar no peito em upper");
+  });
 }
