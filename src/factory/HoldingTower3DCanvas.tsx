@@ -245,7 +245,13 @@ function makeFloorWallScreenTexture(
     } else if (unitKey.includes("lumen")) {
       cards = [
         { k: "PRIORIDADE #1", v: "100% LIVE", sub: "PAUTA-0002 · Foco Total" },
-        { k: "AUDITORIA & QA", v: `${floor.packets.length}/${floor.openPrsCount}`, sub: "cards · PRs na esteira" },
+        {
+          k: "SPECSFY 2.0",
+          v: floor.specsfyHealth
+            ? `${floor.specsfyHealth.specsfyComplete}/${floor.specsfyHealth.specsfyTotal}`
+            : `${floor.packets.length}/${floor.openPrsCount}`,
+          sub: floor.specsfyHealth ? "specs completas · L-01" : "cards · PRs na esteira",
+        },
         { k: "SERVIDOR SWARM", v: "VERIFICAR", sub: "código + infra autônoma" },
       ];
     } else {
@@ -1020,6 +1026,10 @@ export function createHoldingTower3DComponent(ctx: Context) {
           errorCount,
           openPrsCount,
           openIssuesCount,
+          specsfyHealth: {
+            specsfyComplete: Number(emp.specsCompletas ?? emp.specs_complete ?? (slugLower === "orgfy" ? 11 : 0)),
+            specsfyTotal: Number(emp.specsTotal ?? emp.specs_total ?? (slugLower === "orgfy" ? 22 : 0)),
+          },
           packets,
           agents:
             agents.length > 0

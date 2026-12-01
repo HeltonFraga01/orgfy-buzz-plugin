@@ -293,7 +293,8 @@ function makeVoxelTorsoTexture(
   kit: Kit,
   style: ArchetypeStyle,
   accentRgb: Rgb,
-  isPlanned: boolean
+  isPlanned: boolean,
+  tierBadge?: { tierKind: AvatarTierKind; badgeLabel: string }
 ): THREE.CanvasTexture {
   const c = canvasOf(128, 128);
   const g = c.getContext("2d")!;
@@ -329,15 +330,25 @@ function makeVoxelTorsoTexture(
   g.fillStyle = "rgba(255,255,255,0.22)";
   g.fillRect(61, 24, 4, 68);
 
-  // Crachá funcional no bolso esquerdo com LED de status
+  // Crachá funcional no peito (bolso esquerdo) com tier Specsfy/OrgFy e LED de status (nunca flutuando na cabeça)
+  const badgeColor =
+    tierBadge?.tierKind === "reviewer_l01"
+      ? "#38bdf8"
+      : tierBadge?.tierKind === "persistent"
+      ? "#facc15"
+      : "#34d399";
   g.fillStyle = "#0f172a";
-  g.fillRect(78, 42, 30, 20);
-  g.fillStyle = rgbCss(accentRgb);
-  g.fillRect(82, 46, 18, 5);
+  g.fillRect(74, 40, 38, 24);
+  g.strokeStyle = badgeColor;
+  g.lineWidth = 2;
+  g.strokeRect(75, 41, 36, 22);
+  g.fillStyle = badgeColor;
+  g.fillRect(78, 44, 24, 4);
   g.fillStyle = "#f8fafc";
-  g.fillRect(82, 54, 14, 3);
-  g.fillStyle = "#34d399";
-  g.fillRect(102, 46, 4, 4);
+  g.font = "700 8px ui-monospace, Menlo, monospace";
+  g.fillText((tierBadge?.badgeLabel || "T1").slice(0, 4), 78, 59);
+  g.fillStyle = badgeColor;
+  g.fillRect(104, 44, 4, 4);
 
   // Pin dourado "Mônaco" na lapela direita para diretoria / Conselho
   if (
@@ -382,6 +393,7 @@ export function buildCustomAvatar3D(
   const isError = input.status === "error";
 
   const style = resolveAvatarArchetype(input.name, input.role, p);
+  const tierBadge = resolveAvatarTierBadge(input.name, input.role);
   const accentRgb: Rgb = isError
     ? [0.95, 0.3, 0.34]
     : isWorking
@@ -440,7 +452,7 @@ export function buildCustomAvatar3D(
 
   // ── 2. TRONCO LEGO/VOXEL COM TEXTURA DE UNIFORME + CRACHÁ ──
   const torsoY = isSeated ? 0.26 : 0.36;
-  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned);
+  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge);
   const torsoFrontMat = kit.own(
     new THREE.MeshStandardMaterial({
       map: torsoTex,

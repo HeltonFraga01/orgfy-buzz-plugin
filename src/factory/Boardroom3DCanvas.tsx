@@ -328,7 +328,8 @@ function makeTableVisionBoardTexture(kit: Kit, seats: BoardroomSeat[], p: FloorP
     "rgba(192, 132, 252, 0.3)",
     "rgba(251, 191, 36, 0.32)",
   ];
-  const cols = Math.min(4, Math.max(2, seats.length));
+  const cols = 4;
+  const specsfyCols = ["INBOX · TESE", "SPECIFY · ATO I", "DEF GATE · I", "PLAN GATE · II"];
   const bw = Math.floor((c.width - 72 - (cols - 1) * 14) / cols);
   for (let i = 0; i < cols; i++) {
     const bx = 36 + i * (bw + 14);
@@ -340,8 +341,9 @@ function makeTableVisionBoardTexture(kit: Kit, seats: BoardroomSeat[], p: FloorP
     g.strokeRect(bx, by, bw, 152);
 
     g.fillStyle = "#1e293b";
-    g.font = "700 13px ui-monospace, Menlo, monospace";
-    g.fillText((seats[i]?.label || `EMPRESA ${i + 1}`).slice(0, 12).toUpperCase(), bx + 8, by + 26);
+    g.font = "700 12px ui-monospace, Menlo, monospace";
+    const colLabel = specsfyCols[i] || (seats[i]?.label || `ATO ${i + 1}`).slice(0, 12).toUpperCase();
+    g.fillText(colLabel, bx + 8, by + 26);
 
     // Linhas de especificação simuladas
     g.fillStyle = "rgba(30,41,59,0.25)";

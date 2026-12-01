@@ -57518,6 +57518,16 @@ function createFloor3DComponent(ctx) {
     );
   };
 }
+function resolveAvatarTierBadge(name, role = "") {
+  const txt = `${name} ${role}`.toLowerCase();
+  if (/revisor|teo|hugo|vera|qa|auditor|l-01/.test(txt)) {
+    return { tierKind: "reviewer_l01", badgeLabel: "L-01", carryDefault: "gate_crate" };
+  }
+  if (/iris|bento|sol|atlas|ravi|lia|otto|livia|or[aá]culo|ceo|coo|cto|cpo|cfo|cro|cgo/.test(txt)) {
+    return { tierKind: "persistent", badgeLabel: "CORE", carryDefault: "spec_ticket" };
+  }
+  return { tierKind: "ephemeral_t1", badgeLabel: "T1-CLI", carryDefault: "spec_ticket" };
+}
 function hashPick(str, items) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i += 1) {
@@ -57712,7 +57722,7 @@ function makeVoxelFaceTexture(kit, style, accentRgb, isPlanned) {
   }
   return kit.canvasTexture(c);
 }
-function makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned) {
+function makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge) {
   const c = canvasOf(128, 128);
   const g = c.getContext("2d");
   g.fillStyle = isPlanned ? "#475569" : rgbCss(style.shirtRgb);
@@ -57738,14 +57748,19 @@ function makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned) {
   g.fillRect(58, 22, 12, 72);
   g.fillStyle = "rgba(255,255,255,0.22)";
   g.fillRect(61, 24, 4, 68);
+  const badgeColor = (tierBadge == null ? void 0 : tierBadge.tierKind) === "reviewer_l01" ? "#38bdf8" : (tierBadge == null ? void 0 : tierBadge.tierKind) === "persistent" ? "#facc15" : "#34d399";
   g.fillStyle = "#0f172a";
-  g.fillRect(78, 42, 30, 20);
-  g.fillStyle = rgbCss(accentRgb);
-  g.fillRect(82, 46, 18, 5);
+  g.fillRect(74, 40, 38, 24);
+  g.strokeStyle = badgeColor;
+  g.lineWidth = 2;
+  g.strokeRect(75, 41, 36, 22);
+  g.fillStyle = badgeColor;
+  g.fillRect(78, 44, 24, 4);
   g.fillStyle = "#f8fafc";
-  g.fillRect(82, 54, 14, 3);
-  g.fillStyle = "#34d399";
-  g.fillRect(102, 46, 4, 4);
+  g.font = "700 8px ui-monospace, Menlo, monospace";
+  g.fillText(((tierBadge == null ? void 0 : tierBadge.badgeLabel) || "T1").slice(0, 4), 78, 59);
+  g.fillStyle = badgeColor;
+  g.fillRect(104, 44, 4, 4);
   if (!isPlanned && (style.kind === "iris_ceo" || style.kind === "horned_cto" || style.kind === "giraffe_cro" || style.kind === "hat_cpo" || style.kind === "hover_cgo")) {
     g.fillStyle = "#facc15";
     g.fillRect(26, 42, 10, 10);
@@ -57770,6 +57785,7 @@ function buildCustomAvatar3D(kit, p, input, opts) {
   const isWorking = input.status === "working";
   const isError = input.status === "error";
   const style = resolveAvatarArchetype(input.name, input.role, p);
+  const tierBadge = resolveAvatarTierBadge(input.name, input.role);
   const accentRgb = isError ? [0.95, 0.3, 0.34] : isWorking ? p.accent.reviewer : isPlanned ? [0.5, 0.55, 0.62] : style.accentRgb;
   const matSkin = kit.matte(isPlanned ? [0.52, 0.56, 0.62] : style.skinRgb, {
     roughness: 0.5,
@@ -57815,7 +57831,7 @@ function buildCustomAvatar3D(kit, p, input, opts) {
     bodyGroup.add(shoe);
   }
   const torsoY = isSeated ? 0.26 : 0.36;
-  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned);
+  const torsoTex = makeVoxelTorsoTexture(kit, style, accentRgb, isPlanned, tierBadge);
   const torsoFrontMat = kit.own(
     new MeshStandardMaterial({
       map: torsoTex,
@@ -58250,7 +58266,8 @@ function makeTableVisionBoardTexture(kit, seats, p) {
     "rgba(192, 132, 252, 0.3)",
     "rgba(251, 191, 36, 0.32)"
   ];
-  const cols = Math.min(4, Math.max(2, seats.length));
+  const cols = 4;
+  const specsfyCols = ["INBOX · TESE", "SPECIFY · ATO I", "DEF GATE · I", "PLAN GATE · II"];
   const bw = Math.floor((c.width - 72 - (cols - 1) * 14) / cols);
   for (let i = 0; i < cols; i++) {
     const bx = 36 + i * (bw + 14);
@@ -58261,8 +58278,9 @@ function makeTableVisionBoardTexture(kit, seats, p) {
     g.lineWidth = 2;
     g.strokeRect(bx, by, bw, 152);
     g.fillStyle = "#1e293b";
-    g.font = "700 13px ui-monospace, Menlo, monospace";
-    g.fillText((((_a = seats[i]) == null ? void 0 : _a.label) || `EMPRESA ${i + 1}`).slice(0, 12).toUpperCase(), bx + 8, by + 26);
+    g.font = "700 12px ui-monospace, Menlo, monospace";
+    const colLabel = specsfyCols[i] || (((_a = seats[i]) == null ? void 0 : _a.label) || `ATO ${i + 1}`).slice(0, 12).toUpperCase();
+    g.fillText(colLabel, bx + 8, by + 26);
     g.fillStyle = "rgba(30,41,59,0.25)";
     g.fillRect(bx + 8, by + 44, bw - 20, 7);
     g.fillRect(bx + 8, by + 60, bw - 34, 7);
@@ -60022,7 +60040,11 @@ function makeFloorWallScreenTexture(kit, floorNum, floor, accent, status, holdin
     } else if (unitKey.includes("lumen")) {
       cards = [
         { k: "PRIORIDADE #1", v: "100% LIVE", sub: "PAUTA-0002 · Foco Total" },
-        { k: "AUDITORIA & QA", v: `${floor.packets.length}/${floor.openPrsCount}`, sub: "cards · PRs na esteira" },
+        {
+          k: "SPECSFY 2.0",
+          v: floor.specsfyHealth ? `${floor.specsfyHealth.specsfyComplete}/${floor.specsfyHealth.specsfyTotal}` : `${floor.packets.length}/${floor.openPrsCount}`,
+          sub: floor.specsfyHealth ? "specs completas · L-01" : "cards · PRs na esteira"
+        },
         { k: "SERVIDOR SWARM", v: "VERIFICAR", sub: "código + infra autônoma" }
       ];
     } else {
@@ -60632,6 +60654,10 @@ function createHoldingTower3DComponent(ctx) {
           errorCount,
           openPrsCount,
           openIssuesCount,
+          specsfyHealth: {
+            specsfyComplete: Number(emp.specsCompletas ?? emp.specs_complete ?? (slugLower === "orgfy" ? 11 : 0)),
+            specsfyTotal: Number(emp.specsTotal ?? emp.specs_total ?? (slugLower === "orgfy" ? 22 : 0))
+          },
           packets,
           agents: agents.length > 0 ? agents : emp.estagio === "planejado" ? [{ name: `${emp.nome} PO`, status: "planned" }] : [{ name: `${emp.nome} Dev`, status: "active" }]
         };
