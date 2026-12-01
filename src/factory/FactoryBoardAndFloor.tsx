@@ -88,6 +88,14 @@ function cardStateOf(item: FactoryWorkItem): "running" | "person" | "failed" | "
   return "idle";
 }
 
+function sanitizeBoardMetaText(raw: string | null | undefined): string {
+  return String(raw || "")
+    .replace(/\s*\(pubkey\s+[0-9a-f]{12,64}[^)]*\)/gi, "")
+    .replace(/\b[0-9a-f]{32,64}\b/gi, (hex) => `${hex.slice(0, 8)}…`)
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
   const {
     h,
@@ -394,12 +402,12 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                       },
                       h(
                         "div",
-                        { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                        { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 } },
                         h("span", { className: "of-mono", style: { fontSize: "11px", color: "var(--status-waiting)" } }, `#${item.id.slice(0, 8)}`),
                         h("span", { className: "of-pill", "data-tone": "waiting" }, item.stage)
                       ),
-                      h("div", { style: { fontSize: "12px", fontWeight: 600 } }, item.title),
-                      item.reason && h("div", { className: "of-muted", style: { fontSize: "11px" } }, item.reason)
+                      h("div", { style: { fontSize: "12px", fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
+                      item.reason && h("div", { className: "of-muted", style: { fontSize: "11px", overflowWrap: "anywhere", wordBreak: "break-word" } }, sanitizeBoardMetaText(item.reason))
                     )
                   )
                 )
@@ -417,16 +425,17 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                 h(
                   "header",
                   { className: "of-stage-head", title: stage.hint },
-                  h("span", null, stage.label),
+                  h("span", { style: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, stage.label),
                   h("span", { className: "of-pill of-num" }, String(items.length))
                 ),
                 h(
                   "div",
-                  { style: { padding: "8px", display: "flex", flexDirection: "column", gap: "6px", flex: 1 } },
+                  { style: { padding: "8px", display: "flex", flexDirection: "column", gap: "6px", flex: 1, minWidth: 0, overflow: "hidden" } },
                   items.length === 0
                     ? h("div", { className: "of-muted", style: { fontSize: "11px", padding: "6px 4px" } }, "Nada aqui")
                     : items.slice(0, 20).map((item) => {
                         const st = cardStateOf(item);
+                        const cleanMeta = sanitizeBoardMetaText(item.note || item.step || item.stage);
                         return h(
                           "button",
                           {
@@ -438,14 +447,14 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                           },
                           h(
                             "div",
-                            { style: { display: "flex", alignItems: "center", gap: "5px" } },
+                            { style: { display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", minWidth: 0 } },
                             h("span", { className: "of-dot", "data-tone": st === "person" ? "waiting" : st }),
                             h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item.id.slice(0, 8)}`),
                             item.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item.type),
                             item.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item.attempts}`)
                           ),
-                          h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3 } }, item.title),
-                          h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, item.note || item.step || item.stage)
+                          h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
+                          h("div", { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.35, overflowWrap: "anywhere", wordBreak: "break-word" } }, cleanMeta)
                         );
                       })
                 )

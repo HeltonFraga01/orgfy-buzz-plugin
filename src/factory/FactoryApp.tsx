@@ -253,9 +253,11 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return relay.subscribe(() => setRelayTick((n) => n + 1));
     }, []);
 
+    const liveRelaySession = (ctx as any)?.relay?.snapshot?.()?.session || null;
+
     // Ativa e assina telemetria ao vivo nativa do Buzz (session.agentActivity + unread + mainAgent)
     React.useEffect(() => {
-      const session = (ctx as any)?.relay?.snapshot?.()?.session;
+      const session = liveRelaySession;
       if (!session) return;
       const disposers: Array<() => void> = [];
       const bump = () => setActivityTick((n) => n + 1);
@@ -273,10 +275,11 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           try { d(); } catch {}
         }
       };
-    }, [relayTick]);
+    }, [liveRelaySession]);
 
     // Carrega catálogo ao vivo de Workspaces (sidebarPreferences) e Canais do Buzz Desktop
     React.useEffect(() => {
+      if (!liveRelaySession) return;
       let cancelled = false;
       listBuzzWorkspaces(ctx)
         .then((cat) => {
@@ -286,7 +289,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return () => {
         cancelled = true;
       };
-    }, [relayTick]);
+    }, [liveRelaySession, tenant]);
 
     // Resolve vínculo ativo Workspace + Canal Principal para a empresa selecionada (localStorage -> manifesto -> auto-match)
     React.useEffect(() => {
@@ -853,15 +856,19 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       }
     }, [status.lastTickAt, relayTick]);
 
+    const liveCrewRef = React.useRef(liveCrew);
+    liveCrewRef.current = liveCrew;
+
     // Carrega o roster vivo de agentes membros do Canal Principal vinculado (fonte de verdade do time)
     React.useEffect(() => {
       let cancelled = false;
       const activeCh = linkedChannelId || status.tenantManifest?.canal || null;
-      if (!activeCh || liveCrew.length === 0) {
+      const crewSnapshot = liveCrewRef.current;
+      if (!activeCh || crewSnapshot.length === 0) {
         setLiveChannelAgents([]);
         return;
       }
-      loadLiveChannelAgentRoster(ctx, activeCh, liveCrew)
+      loadLiveChannelAgentRoster(ctx, activeCh, crewSnapshot)
         .then((list) => {
           if (!cancelled) setLiveChannelAgents(list);
         })
@@ -869,7 +876,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return () => {
         cancelled = true;
       };
-    }, [linkedChannelId, status.tenantManifest?.canal, liveCrew, relayTick]);
+    }, [linkedChannelId, status.tenantManifest?.canal, liveCrew.length]);
 
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => buildEffectiveTenantAgents(status.tenantManifest?.agentes || [], liveChannelAgents),

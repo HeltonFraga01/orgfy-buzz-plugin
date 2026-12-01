@@ -1569,10 +1569,13 @@ export const FACTORY_SHADOW_CSS = `
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 300px;
   border-radius: 11px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .of-stage-head {
@@ -1580,6 +1583,7 @@ export const FACTORY_SHADOW_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
@@ -1591,6 +1595,10 @@ export const FACTORY_SHADOW_CSS = `
   flex-direction: column;
   gap: 4px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
@@ -1598,7 +1606,16 @@ export const FACTORY_SHADOW_CSS = `
   background: var(--card);
   color: var(--foreground);
   cursor: pointer;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   animation: of-rise 180ms ease both;
+}
+
+.of-view-card > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .of-view-card:hover {
