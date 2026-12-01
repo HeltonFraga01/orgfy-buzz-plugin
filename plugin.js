@@ -17960,10 +17960,13 @@ const FACTORY_SHADOW_CSS = `
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 300px;
   border-radius: 11px;
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .of-stage-head {
@@ -17971,6 +17974,7 @@ const FACTORY_SHADOW_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
@@ -17982,6 +17986,10 @@ const FACTORY_SHADOW_CSS = `
   flex-direction: column;
   gap: 4px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
@@ -17989,7 +17997,16 @@ const FACTORY_SHADOW_CSS = `
   background: var(--card);
   color: var(--foreground);
   cursor: pointer;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   animation: of-rise 180ms ease both;
+}
+
+.of-view-card > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .of-view-card:hover {
@@ -20501,6 +20518,9 @@ function cardStateOf(item) {
   if (item.stage === "building" || item.stage === "verifying" || item.stage === "watching") return "running";
   return "idle";
 }
+function sanitizeBoardMetaText(raw) {
+  return String(raw || "").replace(/\s*\(pubkey\s+[0-9a-f]{12,64}[^)]*\)/gi, "").replace(/\b[0-9a-f]{32,64}\b/gi, (hex2) => `${hex2.slice(0, 8)}…`).replace(/\s{2,}/g, " ").trim();
+}
 function renderFactoryBoardAndFloor(props) {
   var _a, _b, _c, _d, _e, _f;
   const {
@@ -20781,12 +20801,12 @@ function renderFactoryBoardAndFloor(props) {
               },
               h(
                 "div",
-                { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 } },
                 h("span", { className: "of-mono", style: { fontSize: "11px", color: "var(--status-waiting)" } }, `#${item.id.slice(0, 8)}`),
                 h("span", { className: "of-pill", "data-tone": "waiting" }, item.stage)
               ),
-              h("div", { style: { fontSize: "12px", fontWeight: 600 } }, item.title),
-              item.reason && h("div", { className: "of-muted", style: { fontSize: "11px" } }, item.reason)
+              h("div", { style: { fontSize: "12px", fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
+              item.reason && h("div", { className: "of-muted", style: { fontSize: "11px", overflowWrap: "anywhere", wordBreak: "break-word" } }, sanitizeBoardMetaText(item.reason))
             )
           )
         )
@@ -20803,14 +20823,15 @@ function renderFactoryBoardAndFloor(props) {
             h(
               "header",
               { className: "of-stage-head", title: stage.hint },
-              h("span", null, stage.label),
+              h("span", { style: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, stage.label),
               h("span", { className: "of-pill of-num" }, String(items.length))
             ),
             h(
               "div",
-              { style: { padding: "8px", display: "flex", flexDirection: "column", gap: "6px", flex: 1 } },
+              { style: { padding: "8px", display: "flex", flexDirection: "column", gap: "6px", flex: 1, minWidth: 0, overflow: "hidden" } },
               items.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11px", padding: "6px 4px" } }, "Nada aqui") : items.slice(0, 20).map((item) => {
                 const st = cardStateOf(item);
+                const cleanMeta = sanitizeBoardMetaText(item.note || item.step || item.stage);
                 return h(
                   "button",
                   {
@@ -20822,14 +20843,14 @@ function renderFactoryBoardAndFloor(props) {
                   },
                   h(
                     "div",
-                    { style: { display: "flex", alignItems: "center", gap: "5px" } },
+                    { style: { display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", minWidth: 0 } },
                     h("span", { className: "of-dot", "data-tone": st === "person" ? "waiting" : st }),
                     h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item.id.slice(0, 8)}`),
                     item.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item.type),
                     item.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item.attempts}`)
                   ),
-                  h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3 } }, item.title),
-                  h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, item.note || item.step || item.stage)
+                  h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
+                  h("div", { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.35, overflowWrap: "anywhere", wordBreak: "break-word" } }, cleanMeta)
                 );
               })
             )
