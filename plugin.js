@@ -9431,13 +9431,32 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     }
     return false;
   };
-  const kanbanBacklog = cards.filter((c) => c.stage === "triagem").map(toWorkItem).filter((w) => !isLocallyResolvedOrClosed(w.id));
-  const kanbanInProgress = cards.filter((c) => c.stage === "despachado" || c.stage === "execucao" || c.stage === "revisao").map(toWorkItem).filter((w) => !isLocallyResolvedOrClosed(w.id));
-  const recent = cards.filter((c) => c.stage === "feito").slice(0, 20).map(toWorkItem);
   const boardSnap = (esteiraState == null ? void 0 : esteiraState.board_snapshot) && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
   const openPrsRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_prs) ? boardSnap.open_prs : [];
   const openIssuesRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_issues) ? boardSnap.open_issues : [];
-  const seenIds = new Set([...kanbanBacklog, ...kanbanInProgress].map((w) => w.id));
+  const despachosMap = (esteiraState == null ? void 0 : esteiraState.despachos) && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
+  const openPrIssueIds = new Set(
+    openPrsRaw.map((p) => String((p == null ? void 0 : p.issue_id) || "").toLowerCase()).filter(Boolean)
+  );
+  const assignedIssueIds = new Set(
+    openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && (i.assigned || Boolean(despachosMap[String(i.id)]))).map((i) => String(i.id).toLowerCase())
+  );
+  const isPromotedOutOfTriagem = (rawId) => {
+    const low = String(rawId || "").trim().toLowerCase();
+    if (!low) return false;
+    if (openPrIssueIds.has(low) || assignedIssueIds.has(low)) return true;
+    for (const pid of openPrIssueIds) {
+      if (pid.startsWith(low) || low.startsWith(pid)) return true;
+    }
+    for (const aid of assignedIssueIds) {
+      if (aid.startsWith(low) || low.startsWith(aid)) return true;
+    }
+    return false;
+  };
+  const kanbanBacklog = cards.filter((c) => c.stage === "triagem").map(toWorkItem).filter((w) => !isLocallyResolvedOrClosed(w.id) && !isPromotedOutOfTriagem(w.id));
+  const kanbanInProgress = cards.filter((c) => c.stage === "despachado" || c.stage === "execucao" || c.stage === "revisao").map(toWorkItem).filter((w) => !isLocallyResolvedOrClosed(w.id));
+  const recent = cards.filter((c) => c.stage === "feito").slice(0, 20).map(toWorkItem);
+  const seenIds = new Set([...kanbanBacklog, ...kanbanInProgress].map((w) => w.id.toLowerCase()));
   const quarentenaMap = (esteiraState == null ? void 0 : esteiraState.quarentena) && typeof esteiraState.quarentena === "object" ? esteiraState.quarentena : {};
   const ciMap = (esteiraState == null ? void 0 : esteiraState.ci) && typeof esteiraState.ci === "object" ? esteiraState.ci : {};
   const timingsMap = (esteiraState == null ? void 0 : esteiraState.timings) && typeof esteiraState.timings === "object" ? esteiraState.timings : {};
@@ -9454,8 +9473,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   }
   const prWorkItems = openPrsRaw.filter((p) => {
     if (!(p == null ? void 0 : p.id)) return false;
-    const canonicalId = p.issue_id ? String(p.issue_id) : String(p.id);
-    return !seenIds.has(String(p.id)) && !seenIds.has(canonicalId);
+    const canonicalId = (p.issue_id ? String(p.issue_id) : String(p.id)).toLowerCase();
+    return !seenIds.has(String(p.id).toLowerCase()) && !seenIds.has(canonicalId);
   }).map((p) => {
     const pid = String(p.id);
     const canonicalId = p.issue_id ? String(p.issue_id) : pid;
@@ -9477,7 +9496,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     const noteParts = [
       execAg ? `Executor: ${execAg.name}` : null,
       `Revisor: ${revName}`,
-      hasGateApproved ? "GATE aprovado · fila de merge" : p.branch ? `PR · ${p.branch}` : "PR aberto"
+      hasGateApproved ? "GATE aprovado · fila de merge" : ciWaiting ? "CI em execução" : p.branch ? `PR · ${p.branch}` : "PR aberto"
     ].filter(Boolean);
     return {
       id: canonicalId,
@@ -9485,7 +9504,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       workKey: `pr:${pid.slice(0, 12)}`,
       // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris), nunca direto para "Aguardando você" (Fundador)
       stage: isQuarantined ? "failed" : "verifying",
-      step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : "review",
+      step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
       type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
       attempts: 1,
       sessionId: (reviewerAgent == null ? void 0 : reviewerAgent.agentKey) || null,
@@ -9496,7 +9515,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       executorPubkeys: execPk ? [execPk] : (execAg == null ? void 0 : execAg.pubkey) ? [execAg.pubkey.toLowerCase()] : []
     };
   });
-  const issueBacklogItems = openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && !i.assigned && !seenIds.has(String(i.id))).map((i) => {
+  const issueBacklogItems = openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && !i.assigned && !despachosMap[String(i.id)] && !seenIds.has(String(i.id).toLowerCase())).map((i) => {
     const iid = String(i.id);
     const title = String(i.title || `Issue ${iid.slice(0, 8)}`);
     return {
@@ -9514,13 +9533,9 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       updatedAt: typeof i.created_at === "number" ? i.created_at < 1e12 ? i.created_at * 1e3 : i.created_at : Date.now()
     };
   });
-  const despachosMap = (esteiraState == null ? void 0 : esteiraState.despachos) && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
-  const openPrIssueIds = new Set(
-    openPrsRaw.map((p) => String((p == null ? void 0 : p.issue_id) || "").toLowerCase()).filter(Boolean)
-  );
   const STALL_THRESHOLD_MIN = 20;
   const nowMs = Date.now();
-  const issueActiveItems = openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && i.assigned && !seenIds.has(String(i.id)) && !openPrIssueIds.has(String(i.id).toLowerCase())).map((i) => {
+  const issueActiveItems = openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && (i.assigned || Boolean(despachosMap[String(i.id)])) && !seenIds.has(String(i.id).toLowerCase()) && !openPrIssueIds.has(String(i.id).toLowerCase())).map((i) => {
     const iid = String(i.id);
     const title = String(i.title || `Issue ${iid.slice(0, 8)}`);
     const desp = despachosMap[iid];
@@ -9553,7 +9568,14 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     };
   });
   const backlog = kanbanBacklog.length > 0 ? kanbanBacklog : issueBacklogItems;
-  const inProgress = [...kanbanInProgress, ...prWorkItems, ...kanbanInProgress.length === 0 ? issueActiveItems.slice(0, 12) : []];
+  const inProgressSeen = /* @__PURE__ */ new Set();
+  const inProgress = [];
+  for (const w of [...kanbanInProgress, ...prWorkItems, ...issueActiveItems.slice(0, 12)]) {
+    const k = w.id.toLowerCase();
+    if (inProgressSeen.has(k)) continue;
+    inProgressSeen.add(k);
+    inProgress.push(w);
+  }
   const wipLimit = Number(((_s = controle == null ? void 0 : controle.limits) == null ? void 0 : _s.prsAbertos) ?? 6);
   const realOpenPrs = openPrsRaw.length;
   const wipHolding = realOpenPrs >= wipLimit;
@@ -69286,6 +69308,9 @@ function buildBuzzWorkspaceCanvas(input) {
   ] : ["## Project folders", "", ...folders.map((folder) => `- \`${folder}\``)];
   return [`${WS_PREFIX}${metadata} -->`, ...lines, WS_END, "", cleanInstructions].join("\n");
 }
+const WORKSPACE_REFRESH_TTL_MS = 12e4;
+let lastSidebarRefreshAt = 0;
+const lastRosterRefreshByChannel = /* @__PURE__ */ new Map();
 async function listBuzzWorkspaces(ctx) {
   var _a, _b, _c, _d, _e, _f, _g;
   try {
@@ -69293,7 +69318,9 @@ async function listBuzzWorkspaces(ctx) {
     if (!session) {
       return { available: false, workspaces: [], allChannels: [], assignments: {} };
     }
-    if (typeof ((_d = session.sidebarPreferences) == null ? void 0 : _d.refresh) === "function") {
+    const now = Date.now();
+    if (typeof ((_d = session.sidebarPreferences) == null ? void 0 : _d.refresh) === "function" && now - lastSidebarRefreshAt >= WORKSPACE_REFRESH_TTL_MS) {
+      lastSidebarRefreshAt = now;
       try {
         await session.sidebarPreferences.refresh();
       } catch {
@@ -69404,7 +69431,10 @@ async function loadLiveChannelAgentRoster(ctx, channelId, liveCrew) {
   try {
     const session = (_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session;
     if (!(session == null ? void 0 : session.channels)) return [];
-    if (typeof session.channels.refreshRoster === "function") {
+    const now = Date.now();
+    const lastRefresh = lastRosterRefreshByChannel.get(channelId) || 0;
+    if (typeof session.channels.refreshRoster === "function" && now - lastRefresh >= WORKSPACE_REFRESH_TTL_MS) {
+      lastRosterRefreshByChannel.set(channelId, now);
       try {
         await session.channels.refreshRoster(channelId);
       } catch {
@@ -70717,7 +70747,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp() {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState("");
@@ -70847,17 +70877,18 @@ function createFactoryAppComponent(ctx, opts = {}) {
       if (typeof (relay == null ? void 0 : relay.subscribe) !== "function") return;
       return relay.subscribe(() => setRelayTick((n) => n + 1));
     }, []);
+    const liveRelaySession = ((_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session) || null;
     React.useEffect(() => {
-      var _a2, _b2, _c2, _d2, _e2, _f3, _g2;
-      const session = (_c2 = (_b2 = (_a2 = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a2.snapshot) == null ? void 0 : _b2.call(_a2)) == null ? void 0 : _c2.session;
+      var _a2, _b2, _c2, _d2;
+      const session = liveRelaySession;
       if (!session) return;
       const disposers = [];
       const bump = () => setActivityTick((n) => n + 1);
       try {
-        if (typeof ((_d2 = session.agentActivity) == null ? void 0 : _d2.activate) === "function") disposers.push(session.agentActivity.activate());
-        if (typeof ((_e2 = session.agentActivity) == null ? void 0 : _e2.subscribe) === "function") disposers.push(session.agentActivity.subscribe(bump));
-        if (typeof ((_f3 = session.agentActivity) == null ? void 0 : _f3.subscribeWorking) === "function") disposers.push(session.agentActivity.subscribeWorking(bump));
-        if (typeof ((_g2 = session.unread) == null ? void 0 : _g2.subscribe) === "function") disposers.push(session.unread.subscribe(bump));
+        if (typeof ((_a2 = session.agentActivity) == null ? void 0 : _a2.activate) === "function") disposers.push(session.agentActivity.activate());
+        if (typeof ((_b2 = session.agentActivity) == null ? void 0 : _b2.subscribe) === "function") disposers.push(session.agentActivity.subscribe(bump));
+        if (typeof ((_c2 = session.agentActivity) == null ? void 0 : _c2.subscribeWorking) === "function") disposers.push(session.agentActivity.subscribeWorking(bump));
+        if (typeof ((_d2 = session.unread) == null ? void 0 : _d2.subscribe) === "function") disposers.push(session.unread.subscribe(bump));
       } catch {
       }
       readBuzzMainAgentPubkey(ctx).then((pk) => {
@@ -70872,8 +70903,9 @@ function createFactoryAppComponent(ctx, opts = {}) {
           }
         }
       };
-    }, [relayTick]);
+    }, [liveRelaySession]);
     React.useEffect(() => {
+      if (!liveRelaySession) return;
       let cancelled = false;
       listBuzzWorkspaces(ctx).then((cat) => {
         if (!cancelled) setBuzzCatalog(cat);
@@ -70882,7 +70914,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return () => {
         cancelled = true;
       };
-    }, [relayTick]);
+    }, [liveRelaySession, tenant]);
     React.useEffect(() => {
       var _a2, _b2, _c2, _d2;
       let savedWs = "";
@@ -70900,7 +70932,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const resolvedChId = (savedChExists ? savedCh : "") || (manifestCanalExists ? manifestCanal : "") || ((_d2 = matchedWs == null ? void 0 : matchedWs.channels[0]) == null ? void 0 : _d2.id) || manifestCanal || "";
       setLinkedWorkspaceId(resolvedWsId);
       setLinkedChannelId(resolvedChId);
-    }, [tenant, buzzCatalog, (_a = status.tenantManifest) == null ? void 0 : _a.canal, (_b = status.tenantManifest) == null ? void 0 : _b.nome, holding]);
+    }, [tenant, buzzCatalog, (_d = status.tenantManifest) == null ? void 0 : _d.canal, (_e = status.tenantManifest) == null ? void 0 : _e.nome, holding]);
     React.useEffect(() => {
       var _a2;
       let cancelled = false;
@@ -70926,7 +70958,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return () => {
         cancelled = true;
       };
-    }, [linkedWorkspaceId, buzzCatalog.workspaces, tenant, (_c = status.tenantManifest) == null ? void 0 : _c.nome]);
+    }, [linkedWorkspaceId, buzzCatalog.workspaces, tenant, (_f = status.tenantManifest) == null ? void 0 : _f.nome]);
     const lastRepoKeyRef = React.useRef("");
     React.useEffect(() => {
       var _a2, _b2, _c2;
@@ -70965,7 +70997,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return () => {
         cancelled = true;
       };
-    }, [tenant, linkedChannelId, (_d = status.tenantManifest) == null ? void 0 : _d.canal, (_e = status.tenantManifest) == null ? void 0 : _e.repoId]);
+    }, [tenant, linkedChannelId, (_g = status.tenantManifest) == null ? void 0 : _g.canal, (_h = status.tenantManifest) == null ? void 0 : _h.repoId]);
     React.useEffect(() => {
       var _a2;
       let cancelled = false;
@@ -71057,7 +71089,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return () => {
         cancelled = true;
       };
-    }, [selectedItem == null ? void 0 : selectedItem.id, liveRepo == null ? void 0 : liveRepo.owner, liveRepo == null ? void 0 : liveRepo.dtag, (_f = status.tenantManifest) == null ? void 0 : _f.repoId, tenant]);
+    }, [selectedItem == null ? void 0 : selectedItem.id, liveRepo == null ? void 0 : liveRepo.owner, liveRepo == null ? void 0 : liveRepo.dtag, (_i = status.tenantManifest) == null ? void 0 : _i.repoId, tenant]);
     const [scorecardView, setScorecardView] = React.useState("builders");
     const [scorecardDays, setScorecardDays] = React.useState(30);
     const [storeyFocus, setStoreyFocus] = React.useState("both");
@@ -71401,28 +71433,31 @@ function createFactoryAppComponent(ctx, opts = {}) {
         return [];
       }
     }, [status.lastTickAt, relayTick]);
+    const liveCrewRef = React.useRef(liveCrew);
+    liveCrewRef.current = liveCrew;
     React.useEffect(() => {
       var _a2;
       let cancelled = false;
       const activeCh = linkedChannelId || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || null;
-      if (!activeCh || liveCrew.length === 0) {
+      const crewSnapshot = liveCrewRef.current;
+      if (!activeCh || crewSnapshot.length === 0) {
         setLiveChannelAgents([]);
         return;
       }
-      loadLiveChannelAgentRoster(ctx, activeCh, liveCrew).then((list) => {
+      loadLiveChannelAgentRoster(ctx, activeCh, crewSnapshot).then((list) => {
         if (!cancelled) setLiveChannelAgents(list);
       }).catch(() => {
       });
       return () => {
         cancelled = true;
       };
-    }, [linkedChannelId, (_g = status.tenantManifest) == null ? void 0 : _g.canal, liveCrew, relayTick]);
+    }, [linkedChannelId, (_j = status.tenantManifest) == null ? void 0 : _j.canal, liveCrew.length]);
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => {
         var _a2;
         return buildEffectiveTenantAgents(((_a2 = status.tenantManifest) == null ? void 0 : _a2.agentes) || [], liveChannelAgents);
       },
-      [(_h = status.tenantManifest) == null ? void 0 : _h.agentes, liveChannelAgents]
+      [(_k = status.tenantManifest) == null ? void 0 : _k.agentes, liveChannelAgents]
     );
     const effectiveStatus = React.useMemo(
       () => status.tenantManifest ? {
@@ -71496,7 +71531,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
           setSavingEnterpriseLink(false);
         }
       },
-      [tenant, buzzCatalog, liveCrew, (_i = status.tenantManifest) == null ? void 0 : _i.agentes, notify2, refresh]
+      [tenant, buzzCatalog, liveCrew, (_l = status.tenantManifest) == null ? void 0 : _l.agentes, notify2, refresh]
     );
     const handleSaveWorkspaceSettings = React.useCallback(async () => {
       if (!workspaceDetails) {
@@ -72586,7 +72621,7 @@ ${body}`
         setAutomationView("detail");
         notify2(`Automação criada em 1 clique a partir da sessão de ${input.agentName}.`);
       },
-      [tenant, (_j = status.tenantManifest) == null ? void 0 : _j.nome, handleCreateAutomation, notify2]
+      [tenant, (_m2 = status.tenantManifest) == null ? void 0 : _m2.nome, handleCreateAutomation, notify2]
     );
     const handleEvaluateTrustEngine = React.useCallback(
       async (override) => {
@@ -72727,7 +72762,7 @@ Nota: ${evidence.note}`
       var _a2;
       return ((_a2 = a.pubkey) == null ? void 0 : _a2.toLowerCase()) === mainAgentPubkey;
     }) || liveCrew.find((a) => a.name.toLowerCase().includes("iris")) || liveCrew[0] || null;
-    const masterAgentName = (masterLive == null ? void 0 : masterLive.name) || ((_k = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _k.nome) || "OrgFy Iris";
+    const masterAgentName = (masterLive == null ? void 0 : masterLive.name) || ((_n = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _n.nome) || "OrgFy Iris";
     const masterTurn = (masterLive == null ? void 0 : masterLive.pubkey) ? telemetry.byPubkey[masterLive.pubkey.toLowerCase()] || null : null;
     const workspaces = (holding == null ? void 0 : holding.empresas) && holding.empresas.length > 0 ? holding.empresas.map((e) => ({
       slug: e.slug,
@@ -72738,8 +72773,8 @@ Nota: ${evidence.note}`
     })) : DEFAULT_WORKSPACES.map((w) => ({ ...w, agentesInfo: "" }));
     const isBoardTenant = tenant === "board";
     const activeWorkspace = workspaces.find((w) => w.slug === tenant) || workspaces[0];
-    const empresaNome = isBoardTenant ? "Conselho da Holding" : ((_l = status.tenantManifest) == null ? void 0 : _l.nome) || (activeWorkspace == null ? void 0 : activeWorkspace.nome) || tenant;
-    const empresaRepo = isBoardTenant ? "holding" : ((_m2 = status.tenantManifest) == null ? void 0 : _m2.repoId) || tenant;
+    const empresaNome = isBoardTenant ? "Conselho da Holding" : ((_o = status.tenantManifest) == null ? void 0 : _o.nome) || (activeWorkspace == null ? void 0 : activeWorkspace.nome) || tenant;
+    const empresaRepo = isBoardTenant ? "holding" : ((_p = status.tenantManifest) == null ? void 0 : _p.repoId) || tenant;
     const isGlobalView = GLOBAL_TABS.has(tab);
     const pendingApprovals = ((holding == null ? void 0 : holding.approvals) || []).filter((a) => a.status === "pendente").length;
     const pendingQuestionCardsCount = questionCards.filter((c) => c.status === "pending").length;
@@ -72882,7 +72917,7 @@ Nota: ${evidence.note}`
       }] : [],
       { id: "settings", label: PT_BR.nav.settings }
     ];
-    const NativeTabs = (_o = (_n = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _n.ui) == null ? void 0 : _o.Tabs;
+    const NativeTabs = (_r = (_q = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _q.ui) == null ? void 0 : _r.Tabs;
     const relaySnap = React.useMemo(() => {
       var _a2;
       try {
@@ -72892,7 +72927,7 @@ Nota: ${evidence.note}`
       }
     }, [relayTick, status.lastTickAt]);
     const useNativeSideTabs = Boolean(
-      NativeTabs && (relaySnap == null ? void 0 : relaySnap.session) && typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" && relaySnap.scope.length > 0 && typeof ((_p = relaySnap == null ? void 0 : relaySnap.session) == null ? void 0 : _p.viewer) === "string" && relaySnap.session.viewer.length > 0
+      NativeTabs && (relaySnap == null ? void 0 : relaySnap.session) && typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" && relaySnap.scope.length > 0 && typeof ((_s = relaySnap == null ? void 0 : relaySnap.session) == null ? void 0 : _s.viewer) === "string" && relaySnap.session.viewer.length > 0
     );
     const pageContent = h(
       "div",
@@ -72940,7 +72975,7 @@ Nota: ${evidence.note}`
             status,
             telemetry,
             masterAgentName,
-            masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_q = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _q.pubkey) || "",
+            masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_t = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _t.pubkey) || "",
             masterTurn,
             pendingApprovals,
             inboxCount,
@@ -73099,7 +73134,7 @@ Nota: ${evidence.note}`
                     if (picked) handleOpenAgentDmInBuzz(picked);
                   }
                 },
-                dmPool.length > 0 ? dmPool.map((a) => h("option", { key: a.key, value: a.key }, a.label)) : h("option", { value: "" }, ((_r = status.tenantManifest) == null ? void 0 : _r.coo) || "OrgFy Bento (COO)")
+                dmPool.length > 0 ? dmPool.map((a) => h("option", { key: a.key, value: a.key }, a.label)) : h("option", { value: "" }, ((_u = status.tenantManifest) == null ? void 0 : _u.coo) || "OrgFy Bento (COO)")
               )
             ),
             toast && h("span", { className: "of-pill", "data-tone": "done" }, toast),
@@ -73421,18 +73456,18 @@ Nota: ${evidence.note}`
         item: selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
-        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_s = status.tenantManifest) == null ? void 0 : _s.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_t = status.tenantManifest) == null ? void 0 : _t.repoId) || tenant,
+        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_v = status.tenantManifest) == null ? void 0 : _v.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant,
         repoDetail: selectedItemDetail,
         repoLoading: selectedItemDetailLoading,
-        linkedPr: selectedItem && ((_u = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _u.length) ? liveRepo.prs.find(
+        linkedPr: selectedItem && ((_x2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _x2.length) ? liveRepo.prs.find(
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-        EmbeddedThread: (_w = (_v = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _v.ui) == null ? void 0 : _w.Thread,
-        threadChannelId: ((_x2 = status.tenantManifest) == null ? void 0 : _x2.canal) || ((_y2 = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _y2.canal) || null,
+        EmbeddedThread: (_z2 = (_y2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _y2.ui) == null ? void 0 : _z2.Thread,
+        threadChannelId: ((_A = status.tenantManifest) == null ? void 0 : _A.canal) || ((_B = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _B.canal) || null,
         relaySession: relaySnap == null ? void 0 : relaySnap.session,
         relayScope: typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" ? relaySnap.scope : null,
         onOpenInBuzz: handleOpenInBuzz,
@@ -73530,8 +73565,8 @@ Nota: ${evidence.note}`
           const ag = liveCrew.find((a) => a.key === selectedAgentKey);
           return (ag == null ? void 0 : ag.pubkey) ? telemetry.byPubkey[ag.pubkey.toLowerCase()] || null : null;
         })(),
-        TranscriptComponent: (_A = (_z2 = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Transcript,
-        channelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
+        TranscriptComponent: (_D = (_C = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _C.ui) == null ? void 0 : _D.Transcript,
+        channelId: ((_E = status.tenantManifest) == null ? void 0 : _E.canal) || ((_F = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _F.canal) || null,
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
@@ -73560,7 +73595,7 @@ Nota: ${evidence.note}`
           status,
           telemetry,
           masterAgentName,
-          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_D = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _D.pubkey) || "",
+          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_G = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _G.pubkey) || "",
           masterTurn,
           pendingApprovals,
           inboxCount,

@@ -115,6 +115,10 @@ export function buildBuzzWorkspaceCanvas(input: {
   return [`${WS_PREFIX}${metadata} -->`, ...lines, WS_END, "", cleanInstructions].join("\n");
 }
 
+const WORKSPACE_REFRESH_TTL_MS = 120_000;
+let lastSidebarRefreshAt = 0;
+const lastRosterRefreshByChannel = new Map<string, number>();
+
 /** Lista todos os Workspaces (seções da sidebar) e canais do Buzz Desktop em tempo real. */
 export async function listBuzzWorkspaces(ctx: Context): Promise<BuzzWorkspacesCatalog> {
   try {
@@ -122,7 +126,12 @@ export async function listBuzzWorkspaces(ctx: Context): Promise<BuzzWorkspacesCa
     if (!session) {
       return { available: false, workspaces: [], allChannels: [], assignments: {} };
     }
-    if (typeof session.sidebarPreferences?.refresh === "function") {
+    const now = Date.now();
+    if (
+      typeof session.sidebarPreferences?.refresh === "function" &&
+      now - lastSidebarRefreshAt >= WORKSPACE_REFRESH_TTL_MS
+    ) {
+      lastSidebarRefreshAt = now;
       try {
         await session.sidebarPreferences.refresh();
       } catch {}
@@ -265,7 +274,13 @@ export async function loadLiveChannelAgentRoster(
   try {
     const session = (ctx as any)?.relay?.snapshot?.()?.session;
     if (!session?.channels) return [];
-    if (typeof session.channels.refreshRoster === "function") {
+    const now = Date.now();
+    const lastRefresh = lastRosterRefreshByChannel.get(channelId) || 0;
+    if (
+      typeof session.channels.refreshRoster === "function" &&
+      now - lastRefresh >= WORKSPACE_REFRESH_TTL_MS
+    ) {
+      lastRosterRefreshByChannel.set(channelId, now);
       try {
         await session.channels.refreshRoster(channelId);
       } catch {}
