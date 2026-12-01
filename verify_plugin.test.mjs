@@ -2758,4 +2758,74 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(texSrc.includes("export function tierBadgeCanvas"), "textures.ts deve exportar tierBadgeCanvas para o crachá L-01/CORE/T1-C no peito");
     assert.ok(crewSrc.includes('this.pool("rim", this.m.clay, { colours: true }).push(upper,'), "moldura rim do crachá deve ancorar no peito em upper");
   });
+
+  // === resolveKanbanStage: precedência autoritativa + fail-closed em divergência (L-22 fail-closed) ===
+  // Não confiar cegamente em override local (local_overrides); autoridade (merged/relay) sempre vence.
+  test("resolveKanbanStage é exportada pelo plugin (bundle re-export)", () => {
+    assert.equal(typeof orgfyMod.resolveKanbanStage, "function", "resolveKanbanStage deve estar exportada pelo bundle");
+  });
+
+  test("autoridade merged -> feito (override 'despachado' divergente é descartado, divergencia=true)", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, relayStatus: "open", hasFrozenAceite: true, localOverride: "despachado" });
+    assert.equal(r.stage, "feito", JSON.stringify(r));
+    assert.equal(r.divergencia, true, JSON.stringify(r));
+  });
+
+  test("relayStatus resolved/closed -> feito (autoridade, não depende de override)", () => {
+    for (const s of ["resolved", "closed", "merged", "feito"]) {
+      assert.equal(orgfyMod.resolveKanbanStage({ relayStatus: s, hasFrozenAceite: true }).stage, "feito", s);
+    }
+  });
+
+  test("FAIL-CLOSED: override local 'resolved'/'feito' SEM confirmação da autoridade NÃO promove para feito", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: false, relayStatus: "open", hasFrozenAceite: true, localOverride: "resolved" });
+    assert.notEqual(r.stage, "feito", JSON.stringify(r));
+    assert.equal(r.stage, "despachado", "autoridade conservadora: há aceite congelado -> despachado");
+    assert.equal(r.divergencia, true, JSON.stringify(r));
+  });
+
+  test("precedência: statusText com 'gate'/'revisão'/'ci ok'/'aguardando ci' -> revisao", () => {
+    for (const t of ["aguardando gate", "em revisão", "ci ok", "aguardando ci"]) {
+      assert.equal(orgfyMod.resolveKanbanStage({ statusText: t, hasFrozenAceite: true }).stage, "revisao", t);
+    }
+  });
+
+  test("precedência: seção fila ou 'aguardando despacho'/'aguardando reatrib' -> triagem", () => {
+    assert.equal(orgfyMod.resolveKanbanStage({ section: "fila" }).stage, "triagem");
+    assert.equal(orgfyMod.resolveKanbanStage({ statusText: "aguardando despacho", hasFrozenAceite: true }).stage, "triagem");
+    assert.equal(orgfyMod.resolveKanbanStage({ statusText: "aguardando reatrib", hasFrozenAceite: true }).stage, "triagem");
+  });
+
+  test("aceite congelado sem marcadores -> despachado (sem divergência)", () => {
+    const r = orgfyMod.resolveKanbanStage({ hasFrozenAceite: true });
+    assert.equal(r.stage, "despachado", JSON.stringify(r));
+    assert.equal(r.divergencia, false, JSON.stringify(r));
+  });
+
+  test("sem aceite e sem marcadores -> execucao (default neutro, fail-safe)", () => {
+    const r = orgfyMod.resolveKanbanStage({});
+    assert.equal(r.stage, "execucao", JSON.stringify(r));
+    assert.equal(r.divergencia, false);
+  });
+
+  test("override alinhado à autoridade não gera divergência", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, localOverride: "feito" });
+    assert.equal(r.stage, "feito");
+    assert.equal(r.divergencia, false, JSON.stringify(r));
+  });
+
+  test("autoridade feito vence override 'revisao' (divergência marcada)", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, statusText: "aguardando gate", localOverride: "revisao" });
+    assert.equal(r.stage, "feito");
+    assert.equal(r.divergencia, true);
+  });
+
+  test("integração: fallback de aceites em orgfy-bridge.ts invoca resolveKanbanStage e consulta local_overrides/issue_statuses", () => {
+    const bridgeSrc = fs.readFileSync(path.resolve(__dirname, "src", "services", "orgfy-bridge.ts"), "utf8");
+    assert.ok(bridgeSrc.includes("export function resolveKanbanStage"), "orgfy-bridge.ts deve definir e exportar resolveKanbanStage");
+    assert.ok(/localOverrides\[fullId\]/.test(bridgeSrc) || bridgeSrc.includes("local_overrides"), "fallback deve ler local_overrides");
+    assert.ok(bridgeSrc.includes("issue_statuses") || bridgeSrc.includes("issueStatuses"), "fallback deve consultar status autoritativo");
+    // O padrão antigo e inseguro não deve mais fixar o estágio sem precedência:
+    assert.ok(!/stage:\s*isMerged\s*\?\s*"feito"\s*:\s*"despachado"/.test(bridgeSrc), "não deve fixar stage sem resolveKanbanStage");
+  });
 }
