@@ -18534,9 +18534,10 @@ Na fila aguardando agente livre`,
           kind: "llm",
           badge: PT_BR.pipelines.classifyBadge,
           title: PT_BR.pipelines.classifyLabel,
-          help: PT_BR.pipelines.classifyHelp,
+          help: `${PT_BR.pipelines.classifyHelp} · Specsfy Ato I/II (Definition + Plan Gate)`,
           items: status.backlog.filter((i) => i.step === "intake"),
-          width: "138px"
+          width: "138px",
+          footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "Specsfy Ato I/II")
         })
       ),
       Fan("out"),
@@ -18575,8 +18576,9 @@ Na fila aguardando agente livre`,
                 kind: "workspace",
                 badge: "Revisor L-01",
                 title: PT_BR.pipelines.lanes.bug.steps[2].label,
-                help: PT_BR.pipelines.lanes.bug.steps[2].help,
-                items: laneBuckets.review_bug
+                help: `${PT_BR.pipelines.lanes.bug.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
+                items: laneBuckets.review_bug,
+                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence")
               }),
               RevisePill(revising("bug"))
             )
@@ -18613,8 +18615,9 @@ Na fila aguardando agente livre`,
                 kind: "workspace",
                 badge: "Revisor L-01",
                 title: PT_BR.pipelines.lanes.feature.steps[2].label,
-                help: PT_BR.pipelines.lanes.feature.steps[2].help,
-                items: laneBuckets.review_feature
+                help: `${PT_BR.pipelines.lanes.feature.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
+                items: laneBuckets.review_feature,
+                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence")
               }),
               RevisePill(revising("feature"))
             )
@@ -73800,6 +73803,14 @@ Nota: ${evidence.note}`
     return pageContent;
   };
 }
+const ORGFY_BASE_INSTRUCTION_SECTIONS = {
+  publishing: "Post only verified outputs. Cite exact file paths, command results, and test counts observed after the last edit. Never claim unverified checks or hidden state.",
+  progress: "Send brief status updates only when blocked or finished. Do not narrate intermediate tool calls; execute and return proof.",
+  etiquette: "Be direct, technical, and concise. Respect L-01: authors never approve their own PR/gate; route review to the designated independent reviewer.",
+  memory: "Read local RESEARCH/ and GUIDES/ before external search. Persist durable findings in files or buzz mem; never store secrets in memory or markdown.",
+  "commit-identity": "Commit only inside your assigned worktree and card scope using your agent identity with Co-authored-by for the human operator. Follow repo DCO/sign-off rules.",
+  autonomy: "Work autonomously within card scope and worktree. Never push to protected branches, bypass gates, or alter infra/credentials without explicit approval."
+};
 const inject = [
   "react",
   "pages",
@@ -74010,6 +74021,7 @@ export {
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
+  ORGFY_BASE_INSTRUCTION_SECTIONS,
   ORGFY_FAILOVER_REQUEST_EVENT,
   ORGFY_GATE_SNIPPETS,
   OrgfyCrdtStore,

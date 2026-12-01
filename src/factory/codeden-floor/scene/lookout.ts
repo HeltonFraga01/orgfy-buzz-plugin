@@ -23,6 +23,18 @@ export const POD_LABEL: Record<DiscoveryArea, string> = {
   docs: "Docs",
 };
 
+/** Mapeamento dos 8 pods do Lookout para os estágios/comitês Specsfy/2.0 (Ato I & II). */
+export const SPECSFY_POD_LABELS: Record<DiscoveryArea, string> = {
+  features: "Inbox / Backlog",
+  ux: "Specify (Ato I)",
+  performance: "Gate I · Definição",
+  tech_debt: "Gate II · Tasks",
+  test_gaps: "Specsfy Watch",
+  security: "Segurança / CRO",
+  bugs: "CFO / EVM",
+  docs: "CPO / Produto",
+};
+
 export const AREAS: readonly DiscoveryArea[] = Areas;
 
 /** Pods sit this far apart along x. */

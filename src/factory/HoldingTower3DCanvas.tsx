@@ -40,6 +40,10 @@ export interface HoldingTowerFloorInfo {
   errorCount: number;
   openPrsCount: number;
   openIssuesCount: number;
+  specsfyHealth?: {
+    specsfyComplete: number;
+    specsfyTotal: number;
+  };
   packets: TowerLivePacket[];
   agents: Array<{
     key?: string;

@@ -495,9 +495,10 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
           kind: "llm",
           badge: PT_BR.pipelines.classifyBadge,
           title: PT_BR.pipelines.classifyLabel,
-          help: PT_BR.pipelines.classifyHelp,
+          help: `${PT_BR.pipelines.classifyHelp} · Specsfy Ato I/II (Definition + Plan Gate)`,
           items: status.backlog.filter((i) => i.step === "intake"),
           width: "138px",
+          footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "Specsfy Ato I/II"),
         })
       ),
 
@@ -538,8 +539,9 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
                 kind: "workspace",
                 badge: "Revisor L-01",
                 title: PT_BR.pipelines.lanes.bug.steps[2].label,
-                help: PT_BR.pipelines.lanes.bug.steps[2].help,
+                help: `${PT_BR.pipelines.lanes.bug.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
                 items: laneBuckets.review_bug,
+                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence"),
               }),
               RevisePill(revising("bug"))
             ),
@@ -577,8 +579,9 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
                 kind: "workspace",
                 badge: "Revisor L-01",
                 title: PT_BR.pipelines.lanes.feature.steps[2].label,
-                help: PT_BR.pipelines.lanes.feature.steps[2].help,
+                help: `${PT_BR.pipelines.lanes.feature.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
                 items: laneBuckets.review_feature,
+                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence"),
               }),
               RevisePill(revising("feature"))
             ),

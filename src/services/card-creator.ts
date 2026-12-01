@@ -562,3 +562,27 @@ export async function createCanonicalCard(
     publishCommand,
   };
 }
+
+export async function resolveSpecsfyMetadata(
+  ctx: Context,
+  specPath: string | null
+): Promise<{ status?: string; definitionGate?: string; planGate?: string; effort?: number } | null> {
+  if (!specPath || !ctx.host.readFile) return null;
+  try {
+    const abs = specPath.startsWith("/") ? specPath : `/Users/heltonfraga/.buzz/REPOS/orgfy/${specPath}`;
+    const raw = await ctx.host.readFile(abs);
+    const md = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    const status = md.match(/\|\s*Status\s*\|\s*([^|\n]+)\|/i)?.[1]?.trim();
+    const definitionGate = md.match(/\|\s*Definition Gate\s*\|\s*([^|\n]+)\|/i)?.[1]?.trim();
+    const planGate = md.match(/\|\s*Plan Gate\s*\|\s*([^|\n]+)\|/i)?.[1]?.trim();
+    const effRaw = md.match(/\|\s*Effort\s*\|\s*(\d+)/i)?.[1];
+    return {
+      status,
+      definitionGate,
+      planGate,
+      effort: effRaw ? Number(effRaw) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}

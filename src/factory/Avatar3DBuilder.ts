@@ -9,6 +9,23 @@ import { Kit, colour, canvasOf } from "./codeden-floor/floor/kit";
 import type { FloorPalette } from "./codeden-floor/floor/palette";
 import type { Rgb } from "./codeden-floor/oklch";
 
+export type AvatarTierKind = "ephemeral_t1" | "reviewer_l01" | "persistent";
+export type AvatarCarryKind = "spec_ticket" | "gate_crate" | null;
+
+export function resolveAvatarTierBadge(
+  name: string,
+  role = ""
+): { tierKind: AvatarTierKind; badgeLabel: string; carryDefault: AvatarCarryKind } {
+  const txt = `${name} ${role}`.toLowerCase();
+  if (/revisor|teo|hugo|vera|qa|auditor|l-01/.test(txt)) {
+    return { tierKind: "reviewer_l01", badgeLabel: "L-01", carryDefault: "gate_crate" };
+  }
+  if (/iris|bento|sol|atlas|ravi|lia|otto|livia|or[aá]culo|ceo|coo|cto|cpo|cfo|cro|cgo/.test(txt)) {
+    return { tierKind: "persistent", badgeLabel: "CORE", carryDefault: "spec_ticket" };
+  }
+  return { tierKind: "ephemeral_t1", badgeLabel: "T1-CLI", carryDefault: "spec_ticket" };
+}
+
 export interface Avatar3DInput {
   name: string;
   role?: string;

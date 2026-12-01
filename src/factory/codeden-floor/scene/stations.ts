@@ -34,6 +34,12 @@ export type StationTable = Readonly<Record<StationId, StationSeats>>;
  * waiting on CI stays where it is (at the review desk, or on the conveyor); a merged one whose
  * CI is still watched stands by the shipping door.
  */
+/** Condiciona a descida da calha (`chute`) do Lookout para o Workshop à aprovação de Definition + Plan Gate. */
+export function canDescendChute(spec?: { definition_gate?: string; plan_gate?: string } | null): boolean {
+  if (!spec) return true; // Hotfix Z2 (Effort 1-2) sem spec pai
+  return spec.definition_gate === "Passed" && spec.plan_gate === "Passed";
+}
+
 export function stationOf(a: Pick<SceneAgent, "role" | "step" | "card">): StationId {
   if (a.role === "pm" || a.role === "scout" || a.role === "area") return a.role;
   switch (a.step) {
