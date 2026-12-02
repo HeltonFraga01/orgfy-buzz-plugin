@@ -2902,4 +2902,46 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(writes[0].id, "orgfy-card-write");
     assert.ok(writes[0].stdin.content.includes("- [x] **P1:**"));
   });
+
+  // Guarda permanente contra manifest inválido no Buzz Desktop (crates/plugin-manager/src/lib.rs)
+  test("manifest.json respeita limites rígidos do Buzz Desktop (MAX_HOST_COMMAND_INPUT_BYTES=65536, OUTPUT<=1MiB, HTTPS origins)", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "manifest.json"), "utf8"));
+    const host = manifest.host || {};
+    const commands = host.commands || [];
+    const processes = host.processes || [];
+    const origins = host.networkOrigins || [];
+
+    assert.ok(commands.length <= 16, `host.commands excede limite de 16 (${commands.length})`);
+    assert.ok(processes.length <= 16, `host.processes excede limite de 16 (${processes.length})`);
+    assert.ok(origins.length <= 16, `host.networkOrigins excede limite de 16 (${origins.length})`);
+
+    const cmdIds = new Set();
+    for (const c of commands) {
+      assert.match(c.id, /^[a-z][a-z0-9.-]*$/, `command id inválido: ${c.id}`);
+      assert.ok(!cmdIds.has(c.id), `command id duplicado: ${c.id}`);
+      cmdIds.add(c.id);
+      assert.ok(Array.isArray(c.args) && c.args.length <= 16, `args inválidos em ${c.id}`);
+      for (const a of c.args) {
+        assert.ok(typeof a === "string" && a.length <= 1024 && !a.includes("\0"), `arg excede 1024 bytes em ${c.id}`);
+      }
+      if (c.maxInputBytes !== undefined) {
+        assert.ok(
+          Number.isInteger(c.maxInputBytes) && c.maxInputBytes >= 1 && c.maxInputBytes <= 65536,
+          `maxInputBytes de ${c.id} (${c.maxInputBytes}) excede o limite do Buzz Desktop (65536)`
+        );
+      }
+      if (c.maxOutputBytes !== undefined) {
+        assert.ok(
+          Number.isInteger(c.maxOutputBytes) && c.maxOutputBytes >= 1 && c.maxOutputBytes <= 1048576,
+          `maxOutputBytes de ${c.id} (${c.maxOutputBytes}) excede o limite do Buzz Desktop (1048576)`
+        );
+      }
+    }
+
+    for (const origin of origins) {
+      const u = new URL(origin);
+      assert.equal(u.protocol, "https:", `networkOrigin deve ser https: ${origin}`);
+      assert.equal(u.origin, origin, `networkOrigin não pode ter path/query/porta redundante: ${origin}`);
+    }
+  });
 }
