@@ -65,8 +65,15 @@ const STATUS_TO_MARK: Record<StepStatus, string> = {
 
 function decodeBytes(raw: unknown): string {
   if (typeof raw === "string") return raw;
-  if (raw instanceof Uint8Array) return new TextDecoder("utf-8").decode(raw);
-  if (raw instanceof ArrayBuffer) return new TextDecoder("utf-8").decode(new Uint8Array(raw));
+  if (ArrayBuffer.isView(raw)) {
+    return new TextDecoder("utf-8").decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+  }
+  if (raw instanceof ArrayBuffer || Object.prototype.toString.call(raw) === "[object ArrayBuffer]") {
+    return new TextDecoder("utf-8").decode(new Uint8Array(raw as ArrayBuffer));
+  }
+  if (Array.isArray(raw) && (raw.length === 0 || typeof raw[0] === "number")) {
+    return new TextDecoder("utf-8").decode(Uint8Array.from(raw as number[]));
+  }
   return String(raw ?? "");
 }
 
@@ -346,6 +353,17 @@ export async function executeCardProgress(
   if (typeof host.writeFile === "function") {
     await host.writeFile(absCardFile, applied.updatedMarkdown);
     writtenToDisk = true;
+  } else if (typeof host.runCommand === "function") {
+    try {
+      const out = await host.runCommand(
+        "orgfy-card-write",
+        JSON.stringify({ rel_path: foundPath, content: applied.updatedMarkdown })
+      );
+      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+      writtenToDisk = Boolean(parsedOut?.ok);
+    } catch {
+      writtenToDisk = false;
+    }
   } else if (typeof host.spawn === "function") {
     try {
       const b64 = typeof (globalThis as any).Buffer !== "undefined"

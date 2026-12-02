@@ -4673,8 +4673,15 @@ const STATUS_TO_MARK = {
 };
 function decodeBytes$1(raw) {
   if (typeof raw === "string") return raw;
-  if (raw instanceof Uint8Array) return new TextDecoder("utf-8").decode(raw);
-  if (raw instanceof ArrayBuffer) return new TextDecoder("utf-8").decode(new Uint8Array(raw));
+  if (ArrayBuffer.isView(raw)) {
+    return new TextDecoder("utf-8").decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+  }
+  if (raw instanceof ArrayBuffer || Object.prototype.toString.call(raw) === "[object ArrayBuffer]") {
+    return new TextDecoder("utf-8").decode(new Uint8Array(raw));
+  }
+  if (Array.isArray(raw) && (raw.length === 0 || typeof raw[0] === "number")) {
+    return new TextDecoder("utf-8").decode(Uint8Array.from(raw));
+  }
   return String(raw ?? "");
 }
 function summarizeSteps(steps) {
@@ -4883,6 +4890,17 @@ async function executeCardProgress(ctx, input) {
   if (typeof host.writeFile === "function") {
     await host.writeFile(absCardFile, applied.updatedMarkdown);
     writtenToDisk = true;
+  } else if (typeof host.runCommand === "function") {
+    try {
+      const out = await host.runCommand(
+        "orgfy-card-write",
+        JSON.stringify({ rel_path: foundPath, content: applied.updatedMarkdown })
+      );
+      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+      writtenToDisk = Boolean(parsedOut == null ? void 0 : parsedOut.ok);
+    } catch {
+      writtenToDisk = false;
+    }
   } else if (typeof host.spawn === "function") {
     try {
       const b64 = typeof globalThis.Buffer !== "undefined" ? globalThis.Buffer.from(applied.updatedMarkdown, "utf-8").toString("base64") : btoa(unescape(encodeURIComponent(applied.updatedMarkdown)));
@@ -7257,7 +7275,7 @@ function renderCanonicalCardMarkdown(params) {
   const tipo = input.tipo || "execucao";
   const modoKanban = tipo === "execucao" || tipo === "infraestrutura" || tipo === "seguranca" ? "goal" : "simples";
   const goalMaxTurns = modoKanban === "goal" ? "20" : "n/a";
-  const modeloSugerido = triage.modeloRecomendadoHint || "gemini-3.8-flash-medium";
+  const modeloSugerido = triage.modeloRecomendadoHint || "gemini-2.5-flash";
   const providerSugerido = /claude/i.test(modeloSugerido) ? "nexusmind_anthropic" : /gemini/i.test(modeloSugerido) ? "nexusmind_antigravity" : /grok/i.test(modeloSugerido) ? "nexusmind_grok" : "nexusmind_openai";
   const provaLinhas = [];
   if (input.prova_positiva) {
@@ -7383,7 +7401,7 @@ function renderCanonicalCardMarkdown(params) {
   return lines.join("\n");
 }
 async function createCanonicalCard(ctx, input) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2;
   const slug = sanitizeSlug(input.slug || input.id_tarefa || input.titulo);
   const branch = `feat/${slug}`;
   const worktreePath = `.worktrees/${slug}`;
@@ -7521,7 +7539,21 @@ async function createCanonicalCard(ctx, input) {
     } catch (err) {
       lintOutput = `Falha ao gravar ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
     }
-  } else if (shouldWrite && typeof ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.spawn) === "function") {
+  } else if (shouldWrite && typeof ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.runCommand) === "function") {
+    try {
+      const out = await ctx.host.runCommand(
+        "orgfy-card-write",
+        JSON.stringify({ rel_path: cardPath, content: markdown })
+      );
+      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+      writtenToDisk = Boolean(parsedOut == null ? void 0 : parsedOut.ok);
+      if (!writtenToDisk) {
+        lintOutput = `Falha ao gravar via orgfy-card-write: ${(parsedOut == null ? void 0 : parsedOut.error) || "erro desconhecido"}`;
+      }
+    } catch (err) {
+      lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
+    }
+  } else if (shouldWrite && typeof ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.spawn) === "function") {
     try {
       const b64 = typeof globalThis.Buffer !== "undefined" ? globalThis.Buffer.from(markdown, "utf-8").toString("base64") : btoa(unescape(encodeURIComponent(markdown)));
       const proc = await ctx.host.spawn("python3", {
@@ -7533,7 +7565,7 @@ async function createCanonicalCard(ctx, input) {
       lintOutput = `Falha ao gravar via spawn ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
     }
   }
-  if (input.run_lint && writtenToDisk && ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.spawn)) {
+  if (input.run_lint && writtenToDisk && ((_m2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _m2.spawn)) {
     try {
       let combined = "";
       const proc = await ctx.host.spawn("./ferramentas/card-lint.sh", {
@@ -71249,6 +71281,11 @@ const PINNED_HOST_COMMANDS = Object.freeze([
     id: "orgfy-holding-scaffold",
     scriptPath: "ferramentas/esteira/holding_scaffold.py",
     sha256: "7afa5411c40c4fb7779a0f4675d5479fe4f378614fab83fe3f2dda74e197b3c7"
+  },
+  {
+    id: "orgfy-card-write",
+    scriptPath: "ferramentas/esteira/card_write.py",
+    sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1"
   }
 ]);
 const SHA256_K = new Uint32Array([

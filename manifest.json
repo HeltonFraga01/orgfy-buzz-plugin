@@ -149,6 +149,16 @@
         ],
         "maxInputBytes": 65536,
         "maxOutputBytes": 65536
+      },
+      {
+        "id": "orgfy-card-write",
+        "program": "python3",
+        "args": [
+          "-c",
+          "import os,runpy,sys; r=os.path.expanduser('~/.buzz/REPOS/orgfy'); sys.path.insert(0,r); sys.argv=[r+'/ferramentas/esteira/card_write.py']; runpy.run_path(sys.argv[0],run_name='__main__')"
+        ],
+        "maxInputBytes": 262144,
+        "maxOutputBytes": 16384
       }
     ]
   }

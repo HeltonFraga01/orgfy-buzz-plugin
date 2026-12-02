@@ -2286,16 +2286,16 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(rCrit.delivered, true);
     assert.equal(delivered.length, 1);
 
-    // 5. Pinagem SHA-256 dos 7 scripts reais em host.commands
-    assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 7);
+    // 5. Pinagem SHA-256 dos 8 scripts reais em host.commands (inclui orgfy-card-write)
+    assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
     const audit = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
         readFile: async (p) => fs.readFileSync(p, "utf8"),
       },
     });
-    assert.equal(audit.total, 7);
-    assert.equal(audit.mismatches, 0, `Todos os 7 scripts host.commands devem bater SHA-256: ${JSON.stringify(audit.results)}`);
-    assert.equal(audit.verified, 7);
+    assert.equal(audit.total, 8);
+    assert.equal(audit.mismatches, 0, `Todos os 8 scripts host.commands devem bater SHA-256: ${JSON.stringify(audit.results)}`);
+    assert.equal(audit.verified, 8);
 
     // 6. CRDT Conselho & Locks Distribuídos
     const store = orgfyMod.getOrgfyCrdtStore(null);
@@ -2878,5 +2878,28 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(boardDocs.length, 2, "Conselho da Holding enxerga visão consolidada");
 
     assert.equal(orgfyMod.decodeReadFileResult(Array.from(new TextEncoder().encode("ok-cross-realm"))), "ok-cross-realm");
+  });
+
+  // SPECSFY: SPEC-0028 (Persistência real de orgfy_card_progress via host.runCommand orgfy-card-write)
+  test("SPEC-0028: executeCardProgress persiste em disco via host.runCommand('orgfy-card-write') quando host.writeFile não existe", async () => {
+    const writes = [];
+    const sampleMd = "# SPEC-0028\n\n## O que fazer\n- [ ] **P1:** Teste persistencia\n";
+    const res = await orgfyMod.executeCardProgress(
+      {
+        host: {
+          readFile: async () => new TextEncoder().encode(sampleMd),
+          runCommand: async (id, stdin) => {
+            writes.push({ id, stdin: JSON.parse(stdin) });
+            return JSON.stringify({ ok: true, rel_path: "cards/DEMO.md" });
+          },
+        },
+      },
+      { slug: "DEMO", action: "update", step_id: "P1", status: "done", note: "ok" }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.writtenToDisk, true, "writtenToDisk deve ser true via orgfy-card-write no Buzz Desktop");
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].id, "orgfy-card-write");
+    assert.ok(writes[0].stdin.content.includes("- [x] **P1:**"));
   });
 }

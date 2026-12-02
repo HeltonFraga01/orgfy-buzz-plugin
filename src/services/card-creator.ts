@@ -179,7 +179,7 @@ function renderCanonicalCardMarkdown(params: {
   const tipo = input.tipo || "execucao";
   const modoKanban = tipo === "execucao" || tipo === "infraestrutura" || tipo === "seguranca" ? "goal" : "simples";
   const goalMaxTurns = modoKanban === "goal" ? "20" : "n/a";
-  const modeloSugerido = triage.modeloRecomendadoHint || "gemini-3.8-flash-medium";
+  const modeloSugerido = triage.modeloRecomendadoHint || "gemini-2.5-flash";
   const providerSugerido = /claude/i.test(modeloSugerido)
     ? "nexusmind_anthropic"
     : /gemini/i.test(modeloSugerido)
@@ -484,6 +484,20 @@ export async function createCanonicalCard(
       writtenToDisk = true;
     } catch (err: any) {
       lintOutput = `Falha ao gravar ${absCardPath}: ${err?.message || err}`;
+    }
+  } else if (shouldWrite && typeof ctx?.host?.runCommand === "function") {
+    try {
+      const out = await ctx.host.runCommand(
+        "orgfy-card-write",
+        JSON.stringify({ rel_path: cardPath, content: markdown })
+      );
+      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+      writtenToDisk = Boolean(parsedOut?.ok);
+      if (!writtenToDisk) {
+        lintOutput = `Falha ao gravar via orgfy-card-write: ${parsedOut?.error || "erro desconhecido"}`;
+      }
+    } catch (err: any) {
+      lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${err?.message || err}`;
     }
   } else if (shouldWrite && typeof ctx?.host?.spawn === "function") {
     try {
