@@ -5461,11 +5461,17 @@ async function buildLiveAgentRoster(ctx, options = {}) {
       (s) => (typeof s.ativa === "boolean" ? s.ativa : s.ultima_atualizacao_min <= 15) && (namesMatch(s.agente || "", name) || pubkey && s.agent_pubkey && namesMatch(s.agent_pubkey, pubkey))
     );
     const radarFlags = Array.isArray(agentRadar == null ? void 0 : agentRadar.flags) ? agentRadar.flags : [];
+    // HYG-ROSTER-MODEL-UNSUPPORTED (card bcbf106e): MODEL_UNSUPPORTED só com erro de API real
+    // no log do último turno do agente (radar last_msg_is_provider_error) — espelho cirúrgico de
+    // src/services/presence-dispatcher.ts (sem node_modules no ambiente, bundle não regenerado).
+    const lastTurnProviderError = Boolean(agentRadar?.last_msg_is_provider_error);
     const hasCriticalRadar = Boolean(
-      agentRadar && (agentRadar.severidade === "critical" || agentRadar.last_msg_is_provider_error)
+      agentRadar && agentRadar.severidade === "critical" && !lastTurnProviderError
     );
     let status = "FREE";
-    if (hasCriticalRadar) {
+    if (lastTurnProviderError) {
+      status = "MODEL_UNSUPPORTED";
+    } else if (hasCriticalRadar) {
       status = "ALERT_RADAR";
     } else if (sessionState === "active" || sessionState === "running" || Boolean(activeLockRec) || isRunningInBuzz && sessionState !== "idle") {
       status = "WORKING_REAL";

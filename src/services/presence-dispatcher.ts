@@ -25,7 +25,6 @@ import {
   type BuzzAttentionContract,
 } from "./decision-router";
 import { recordGenAISpan, recordDecisionTelemetry } from "./telemetry-otel";
-import { isUnsupportedAgentModel } from "./model-failover";
 
 export const DEFAULT_LEASE_MS = 8 * 60 * 1000; // 8 min lease curto renovável
 export const DEFAULT_ORPHAN_GRACE_MS = 3 * 60 * 1000; // 3 min sem sessão ativa => órfão
@@ -421,11 +420,18 @@ export async function buildLiveAgentRoster(
     );
 
     const radarFlags = Array.isArray(agentRadar?.flags) ? agentRadar.flags : [];
+    // HYG-ROSTER-MODEL-UNSUPPORTED (card bcbf106e; DECIDIDO OrgFy Iris 8e684394):
+    // MODEL_UNSUPPORTED só pode nascer de erro de API real no log do ÚLTIMO turno do
+    // agente (radar: last_msg_is_provider_error = erro 4xx/5xx do provider), nunca de
+    // inferência por nome de modelo (a lista estática segue valendo só para failover).
+    const lastTurnProviderError = Boolean(agentRadar?.last_msg_is_provider_error);
     const hasCriticalRadar = Boolean(
-      agentRadar && (agentRadar.severidade === "critical" || agentRadar.last_msg_is_provider_error)
+      agentRadar && agentRadar.severidade === "critical" && !lastTurnProviderError
     );
     let status: LiveRosterAgent["status"] = "FREE";
-    if (hasCriticalRadar) {
+    if (lastTurnProviderError) {
+      status = "MODEL_UNSUPPORTED";
+    } else if (hasCriticalRadar) {
       status = "ALERT_RADAR";
     } else if (sessionState === "active" || sessionState === "running" || Boolean(activeLockRec) || (isRunningInBuzz && sessionState !== "idle")) {
       status = "WORKING_REAL";

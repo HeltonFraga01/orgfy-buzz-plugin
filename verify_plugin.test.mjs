@@ -1353,6 +1353,96 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   console.log("[v13.5 ROSTER LIVE OK]", JSON.stringify(rosterRes.resumo));
 }
 
+// 22b. HYG-ROSTER-MODEL-UNSUPPORTED (card bcbf106e, DECIDIDO Iris 8e684394):
+// MODEL_UNSUPPORTED só com erro de API real no log do último turno do agente
+// (radar last_msg_is_provider_error) — nunca por inferência de nome de modelo.
+{
+  const MISTRAL = "mistralai/mistral-large-4-1t-a52b"; // consta na lista estática de isUnsupportedAgentModel
+  const atlasPk = "bbc9cc9355a8e1a043cca4d2542680c57d3e1284ac5b100bfdfe1b2856beedc0";
+
+  // A) modelo da lista estática SEM erro de API no último turno => NUNCA MODEL_UNSUPPORTED
+  const semErro = await orgfyMod.buildLiveAgentRoster(
+    {
+      agents: {
+        snapshot: () => ({
+          agents: [
+            { key: "local:orgfy-atlas", pubkey: atlasPk, name: "OrgFy Atlas", config: { model: MISTRAL, provider: "nexusmind_openai" } },
+            { key: "local:orgfy-teo", name: "OrgFy Teo", config: { model: MISTRAL, provider: "nexusmind_openai" } },
+          ],
+          running: [{ key: "local:orgfy-teo", name: "OrgFy Teo", config: { model: MISTRAL, provider: "nexusmind_openai" } }],
+        }),
+        sessionState: (k) => (k === "local:orgfy-teo" ? "active" : "idle"),
+      },
+      host: { readFile: async () => { throw new Error("ENOENT"); }, writeFile: async () => {} },
+    },
+    { empresa: "orgfy", reconcile: true }
+  );
+  assert.equal(semErro.ok, true);
+  assert.equal(semErro.resumo.modelo_invalido, 0, "sem erro de API no último turno, nenhum agente pode ser MODEL_UNSUPPORTED");
+  const teoSemErro = semErro.agentes.find((a) => a.name === "OrgFy Teo");
+  assert.equal(teoSemErro.status, "WORKING_REAL", "Teo rodando com modelo da lista estática deve seguir WORKING_REAL");
+  assert.notEqual(teoSemErro.status, "MODEL_UNSUPPORTED");
+  const atlasSemErro = semErro.agentes.find((a) => a.name === "OrgFy Atlas");
+  assert.equal(atlasSemErro.status, "FREE");
+  assert.notEqual(atlasSemErro.status, "MODEL_UNSUPPORTED", "modelo da lista estática sem erro no último turno NÃO pode virar MODEL_UNSUPPORTED");
+
+  // B) erro de API (4xx/5xx do provider) no log do último turno => MODEL_UNSUPPORTED
+  const radarComErro = JSON.stringify({
+    ok: true,
+    gerado_em: new Date().toISOString(),
+    resumo: { criticos: 1, criticos_ativos: 1, avisos: 0, duplicadas: 0 },
+    sessoes: [
+      {
+        session_id: "20261202_atlas_erro_api_ultimo_turno",
+        agente: "OrgFy Atlas",
+        agent_pubkey: atlasPk,
+        severidade: "critical",
+        ativa: true,
+        ultima_atualizacao_min: 1.2,
+        duracao_min: 3,
+        shells: 2,
+        errors_5xx: 1,
+        recent_provider_errors: 1,
+        last_msg_is_provider_error: true,
+        last_provider_error_ts: Date.now(),
+        last_provider_error_text: "Request failed: Resource not found (404): Model requires available accounts",
+        flags: ["ERRO_PROVIDER_ULTIMO_TURNO"],
+        channel_id: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03",
+        thread_root: "fbca2b836e6c158af98b01f371013f3dd96bfd40a8c6383d209481159300090f",
+      },
+    ],
+  });
+  const comErro = await orgfyMod.buildLiveAgentRoster(
+    {
+      agents: {
+        snapshot: () => ({
+          agents: [
+            { key: "local:orgfy-atlas", pubkey: atlasPk, name: "OrgFy Atlas", config: { model: MISTRAL, provider: "nexusmind_openai" } },
+            { key: "local:orgfy-teo", name: "OrgFy Teo", config: { model: "claude-sonnet-4-6", provider: "nexusmind_anthropic" } },
+          ],
+          running: [],
+        }),
+        sessionState: () => "idle",
+      },
+      host: {
+        readFile: async (p) => {
+          if (p.endsWith("goose-loop-radar.json")) return new TextEncoder().encode(radarComErro);
+          throw new Error("ENOENT");
+        },
+        writeFile: async () => {},
+      },
+    },
+    { empresa: "orgfy", reconcile: true }
+  );
+  assert.equal(comErro.ok, true);
+  const atlasComErro = comErro.agentes.find((a) => a.name === "OrgFy Atlas");
+  assert.equal(atlasComErro.status, "MODEL_UNSUPPORTED", "erro de API (provider) no último turno => MODEL_UNSUPPORTED");
+  assert.equal(comErro.resumo.modelo_invalido, 1, "resumo.modelo_invalido deve contar exatamente o agente com erro de API no último turno");
+  const teoComErro = comErro.agentes.find((a) => a.name === "OrgFy Teo");
+  assert.notEqual(teoComErro.status, "MODEL_UNSUPPORTED", "agente sem erro no último turno nunca é MODEL_UNSUPPORTED, mesmo com radar crítico de outro agente");
+  console.log("[HYG-ROSTER-MODEL-UNSUPPORTED OK]", JSON.stringify(comErro.resumo));
+}
+
 // 23. v13.5: orgfy_handoff_pack (Pacote de retomada P1..Pn + L-22 + Escrita exclusiva)
 {
   const handoffTool = h1.tools.get("orgfy_handoff_pack");
