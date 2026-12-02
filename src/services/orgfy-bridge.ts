@@ -852,6 +852,19 @@ export async function fetchLiveKanbanSnapshot(
           const stage: PipelineCard["stage"] = resolvedStageEntry.stage;
           const title = String(entry?.title || fields.title || `Issue #${shortId}`).trim();
 
+          const despMap = (esteiraStateRaw.despachos && typeof esteiraStateRaw.despachos === "object"
+            ? esteiraStateRaw.despachos
+            : {}) as Record<string, any>;
+          const despEntry = despMap[fullId] || despMap[shortId] || null;
+          const fallbackExec =
+            typeof despEntry?.dono_operacional === "string" && despEntry.dono_operacional.trim()
+              ? despEntry.dono_operacional.trim()
+              : undefined;
+          const fallbackRev =
+            typeof despEntry?.triagem_decisor?.suggestedReviewer === "string" && despEntry.triagem_decisor.suggestedReviewer.trim()
+              ? despEntry.triagem_decisor.suggestedReviewer.trim()
+              : undefined;
+
           cardMap.set(shortId, {
             id: `card-${shortId}`,
             issueId: shortId,
@@ -860,8 +873,8 @@ export async function fetchLiveKanbanSnapshot(
             title,
             priority: title.includes("P0") ? "P0" : title.includes("P1") ? "P1" : "P2",
             empresa: String(entry?.repo_id || "orgfy"),
-            executor: resolveAgentDisplay(fields.executor, "A definir"),
-            revisor: resolveAgentDisplay(fields.revisor, "A definir"),
+            executor: resolveAgentDisplay(fields.executor || fallbackExec, "A definir"),
+            revisor: resolveAgentDisplay(fields.revisor || fallbackRev, "A definir"),
             decisor: fields.decisor || "OrgFy Iris",
             tier: "tier_1_exec_barato",
             stage,

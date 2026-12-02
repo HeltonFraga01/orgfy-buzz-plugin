@@ -130,7 +130,7 @@ async function fetchLiveEsteiraState(ctx, empresa) {
   };
 }
 async function fetchLiveKanbanSnapshot(ctx, filter) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter == null ? void 0 : filter.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md")
@@ -634,6 +634,10 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
           });
           const stage = resolvedStageEntry.stage;
           const title = String((entry == null ? void 0 : entry.title) || fields.title || `Issue #${shortId}`).trim();
+          const despMap = esteiraStateRaw.despachos && typeof esteiraStateRaw.despachos === "object" ? esteiraStateRaw.despachos : {};
+          const despEntry = despMap[fullId] || despMap[shortId] || null;
+          const fallbackExec = typeof (despEntry == null ? void 0 : despEntry.dono_operacional) === "string" && despEntry.dono_operacional.trim() ? despEntry.dono_operacional.trim() : void 0;
+          const fallbackRev = typeof ((_o = despEntry == null ? void 0 : despEntry.triagem_decisor) == null ? void 0 : _o.suggestedReviewer) === "string" && despEntry.triagem_decisor.suggestedReviewer.trim() ? despEntry.triagem_decisor.suggestedReviewer.trim() : void 0;
           cardMap.set(shortId, {
             id: `card-${shortId}`,
             issueId: shortId,
@@ -642,8 +646,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
             title,
             priority: title.includes("P0") ? "P0" : title.includes("P1") ? "P1" : "P2",
             empresa: String((entry == null ? void 0 : entry.repo_id) || "orgfy"),
-            executor: resolveAgentDisplay(fields.executor, "A definir"),
-            revisor: resolveAgentDisplay(fields.revisor, "A definir"),
+            executor: resolveAgentDisplay(fields.executor || fallbackExec, "A definir"),
+            revisor: resolveAgentDisplay(fields.revisor || fallbackRev, "A definir"),
             decisor: fields.decisor || "OrgFy Iris",
             tier: "tier_1_exec_barato",
             stage,
