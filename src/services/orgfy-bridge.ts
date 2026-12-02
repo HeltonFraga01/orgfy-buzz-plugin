@@ -785,11 +785,43 @@ export async function fetchLiveKanbanSnapshot(
           : String(rawIdx ?? "");
       const parsedIdx = JSON.parse(idxTxt);
       if (parsedIdx && typeof parsedIdx === "object" && !Array.isArray(parsedIdx)) {
+        const snapObj = esteiraStateRaw?.board_snapshot && typeof esteiraStateRaw.board_snapshot === "object"
+          ? esteiraStateRaw.board_snapshot
+          : null;
+        const snapUpdatedMs = snapObj?.atualizado_em
+          ? (Number(snapObj.atualizado_em) < 1e12 ? Number(snapObj.atualizado_em) * 1000 : Number(snapObj.atualizado_em))
+          : 0;
+        const snapOpenIds = new Set<string>();
+        if (snapObj) {
+          for (const oi of Array.isArray(snapObj.open_issues) ? snapObj.open_issues : []) {
+            if (oi?.id) snapOpenIds.add(String(oi.id).toLowerCase());
+          }
+          for (const op of Array.isArray(snapObj.open_prs) ? snapObj.open_prs : []) {
+            if (op?.id) snapOpenIds.add(String(op.id).toLowerCase());
+            if (op?.issue_id) snapOpenIds.add(String(op.issue_id).toLowerCase());
+          }
+        }
         for (const [rawKey, entry] of Object.entries(parsedIdx as Record<string, any>)) {
           const fullId = String(entry?.issue_id || rawKey || "").trim().toLowerCase();
           if (!/^[0-9a-f]{64}$/i.test(fullId)) continue;
           const shortId = fullId.slice(0, 8);
           if (mergedSet.has(fullId) || mergedSet.has(shortId) || cardMap.has(shortId)) continue;
+
+          const entryStatus = String(entry?.status || "").trim().toLowerCase();
+          const entryCreatedMs = Number(entry?.created_at || 0);
+          const entryNormMs = entryCreatedMs > 0 ? (entryCreatedMs < 1e12 ? entryCreatedMs * 1000 : entryCreatedMs) : 0;
+          // Evita cards fantasmas do índice local: se o snapshot vivo da esteira é mais novo (+2m de propagação)
+          // e a issue não está em open_issues nem open_prs (ex.: já fechada no Relay ou publicada sob owner errado),
+          // não re-injeta na coluna Executando.
+          if (
+            !entryStatus &&
+            snapUpdatedMs > 0 &&
+            entryNormMs > 0 &&
+            (snapUpdatedMs - entryNormMs) > 120_000 &&
+            !snapOpenIds.has(fullId)
+          ) {
+            continue;
+          }
 
           const relCardPath = String(entry?.card_path || "").replace(/^\/Users\/heltonfraga\/\.buzz\/REPOS\/orgfy\//, "").trim();
           let fields: ReturnType<typeof parseCardMdFields> = {
@@ -809,7 +841,6 @@ export async function fetchLiveKanbanSnapshot(
 
           const aceiteRecord = aceites[fullId] || aceites[shortId] || null;
           const hasFrozenAceite = Boolean(aceiteRecord);
-          const entryStatus = String(entry?.status || "").trim().toLowerCase();
           const isEntryDone = entryStatus === "merged" || entryStatus === "resolved" || entryStatus === "closed" || entryStatus === "feito";
           const localOverrideEntry = localOverrides[fullId]?.status || localOverrides[shortId]?.status || null;
           const resolvedStageEntry = resolveKanbanStage({

@@ -402,10 +402,11 @@ def main() -> int:
                                 break
                     if is_real_provider_err:
                         errors_5xx += 1
-                        if isinstance(ts, (int, float)) and (now_epoch - ts) <= 720:
-                            recent_provider_errors += 1
+                        last_msg_is_provider_error = True
+                        if isinstance(ts, (int, float)):
                             last_provider_error_ts = int(ts)
-                            last_msg_is_provider_error = True
+                            if (now_epoch - ts) <= max(720, int(ACTIVE_WINDOW_MIN * 60)):
+                                recent_provider_errors += 1
                 elif role == "assistant":
                     # Resposta bem-sucedida do assistente zera a sequência de erros recentes do provider
                     if '"type":"text"' in raw_cj or '"type":"toolRequest"' in raw_cj:
