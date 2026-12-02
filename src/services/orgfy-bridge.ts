@@ -218,6 +218,10 @@ export async function fetchLiveKanbanSnapshot(
   const cardMap = new Map<string, PipelineCard>();
   const aceites = (live.esteiraState?.aceites || {}) as Record<string, any>;
   const aceiteCache = (live.esteiraState?.aceite_cache || {}) as Record<string, any>;
+  // Status autoritativo do relay/índice e overrides locais (local_overrides NÃO é autoridade)
+  const esteiraStateRaw = (live.esteiraState || {}) as Record<string, any>;
+  const issueStatuses = (esteiraStateRaw.issue_statuses || {}) as Record<string, any>;
+  const localOverrides = (esteiraStateRaw.local_overrides || {}) as Record<string, any>;
   const mergedSet = new Set<string>(
     Array.isArray(live.esteiraState?.merged)
       ? (live.esteiraState.merged as string[])
@@ -450,6 +454,23 @@ export async function fetchLiveKanbanSnapshot(
       const shortId = fullId.slice(0, 8);
       const cachedAceite = aceiteCacheByIssue.get(fullId) || aceiteCacheByIssue.get(shortId) || null;
       const isMerged = mergedSet.has(fullId) || mergedSet.has(shortId);
+      // Fail-closed: status autoritativo (merged/relay) tem precedência explícita; override
+      // local (local_overrides) só é honrado quando alinhado à autoridade — nunca promove
+      // sozinho para "feito" (evita falso resolved, ex.: auto_hygiene_pr_already_in_main).
+      const relayStatus =
+        (typeof issueStatuses[fullId] === "string" && issueStatuses[fullId]) ||
+        (typeof issueStatuses[shortId] === "string" && issueStatuses[shortId]) ||
+        null;
+      const localOverride =
+        (typeof localOverrides[fullId] === "object" && localOverrides[fullId]?.status) ||
+        (typeof localOverrides[shortId] === "object" && localOverrides[shortId]?.status) ||
+        null;
+      const resolvedStage = resolveKanbanStage({
+        merged: isMerged,
+        relayStatus,
+        hasFrozenAceite: true,
+        localOverride,
+      });
       cardMap.set(shortId, {
         id: `card-${shortId}`,
         issueId: shortId,
@@ -460,7 +481,7 @@ export async function fetchLiveKanbanSnapshot(
         executor: "A definir",
         revisor: "A definir",
         tier: "tier_1_exec_barato",
-        stage: isMerged ? "feito" : "despachado",
+        stage: resolvedStage.stage,
         commitSha: cachedAceite?.sha_pr ? String(cachedAceite.sha_pr).slice(0, 7) : undefined,
         ciStatus: cachedAceite?.status === "VERDE" ? "pass" : undefined,
         acceptanceCommand: (item as any).comando || cachedAceite?.comando || undefined,
@@ -790,7 +811,14 @@ export async function fetchLiveKanbanSnapshot(
           const hasFrozenAceite = Boolean(aceiteRecord);
           const entryStatus = String(entry?.status || "").trim().toLowerCase();
           const isEntryDone = entryStatus === "merged" || entryStatus === "resolved" || entryStatus === "closed" || entryStatus === "feito";
-          const stage: PipelineCard["stage"] = isEntryDone ? "feito" : hasFrozenAceite ? "despachado" : "triagem";
+          const localOverrideEntry = localOverrides[fullId]?.status || localOverrides[shortId]?.status || null;
+          const resolvedStageEntry = resolveKanbanStage({
+            relayStatus: entryStatus,
+            merged: mergedSet.has(fullId) || mergedSet.has(shortId),
+            hasFrozenAceite,
+            localOverride: localOverrideEntry,
+          });
+          const stage: PipelineCard["stage"] = resolvedStageEntry.stage;
           const title = String(entry?.title || fields.title || `Issue #${shortId}`).trim();
 
           cardMap.set(shortId, {
@@ -836,6 +864,103 @@ export async function fetchLiveKanbanSnapshot(
       esteira_minima_state: hasEsteiraState,
     },
     cards: result,
+  };
+}
+
+/**
+ * Resolve o estágio (raia) de um card do Kanban com PRECEDÊNCIA AUTORITATIVA explícita
+ * e FALHA FECHADA em divergência, sem confiar cegamente em override local.
+ *
+ * Precedência (da maior autoridade para a menor), aplicada nesta ordem:
+ *   1. feito      — autoridade confirma merge/resolved/closed/fechado OU seção "feito".
+ *   2. revisao    — status autoritativo indica revisão/gate/ci ok/aguardando ci.
+ *   3. triagem    — status indica aguardando reatribuição/despacho OU seção "fila".
+ *   4. despachado — há aceite L-22 congelado (indica despacho) e nada acima se aplica.
+ *   5. execucao   — default neutro (em andamento) sem aceite nem marcador.
+ *
+ * Fail-closed em divergência (nunca confiar cegamente em `localOverride`):
+ *   - Um override local afirmando "feito"/"resolved" NÃO promove o card sozinho: exige
+ *     confirmação da autoridade (merged/relayStatus). Sem ela, o override é descartado
+ *     e o card permanece no estágio autoritativo conservador, com `divergencia=true`.
+ *   - Um override local afirmando um estágio DIFERENTE do autoritativo é sempre
+ *     sobrescrito pela autoridade, com `divergencia=true` (a autoridade sempre vence).
+ */
+export interface ResolveKanbanStageInput {
+  /** Autoridade real: a issue consta no conjunto merged da esteira. */
+  merged?: boolean;
+  /** Status autoritativo do relay/índice (ex.: "open" | "closed" | "resolved" | "merged" | "feito"). */
+  relayStatus?: string | null;
+  /** Texto de status/branch do canvas (pode conter "revisão", "gate", "ci ok" etc.). */
+  statusText?: string | null;
+  /** Seção do canvas quando conhecida. */
+  section?: "feito" | "fila" | "execucao" | "other";
+  /** Existe aceite L-22 congelado (indica que o card foi despachado). */
+  hasFrozenAceite?: boolean;
+  /** Override LOCAL (local_overrides) — NÃO autoritativo; validado contra a autoridade. */
+  localOverride?: string | null;
+}
+
+export interface ResolveKanbanStageResult {
+  stage: PipelineCard["stage"];
+  divergencia: boolean;
+  motivo: string;
+}
+
+const RESOLVE_KANBAN_DONE_TOKENS = new Set(["merged", "resolved", "closed", "feito", "done", "integrado"]);
+
+export function resolveKanbanStage(input: ResolveKanbanStageInput): ResolveKanbanStageResult {
+  const merged = input.merged === true;
+  const relay = String(input.relayStatus ?? "").trim().toLowerCase();
+  const override = String(input.localOverride ?? "").trim().toLowerCase();
+  const lower = String(input.statusText ?? "").toLowerCase();
+  const section = input.section || "other";
+
+  // --- 1. Autoridade: feito/merge (sinais autoritativos, nunca apenas override local) ---
+  const authorityDone =
+    merged ||
+    section === "feito" ||
+    RESOLVE_KANBAN_DONE_TOKENS.has(relay) ||
+    lower.includes("integrado em origin/main") ||
+    lower.includes("merged") ||
+    lower.includes("mesclado");
+
+  // --- marcadores autoritativos intermediários (só relevantes se não for feito) ---
+  const authorityRevisao =
+    lower.includes("revisão") ||
+    lower.includes("revisao") ||
+    lower.includes("gate") ||
+    lower.includes("ci ok") ||
+    lower.includes("aguardando ci");
+  const authorityTriagem =
+    section === "fila" ||
+    lower.includes("aguardando reatrib") ||
+    lower.includes("aguardando despacho");
+
+  const overrideDone = RESOLVE_KANBAN_DONE_TOKENS.has(override);
+  const hasAceite = input.hasFrozenAceite === true;
+
+  // Estágio AUTORITATIVO (computado ignorando completamente o override local)
+  let authorityStage: PipelineCard["stage"];
+  if (authorityDone) authorityStage = "feito";
+  else if (authorityRevisao) authorityStage = "revisao";
+  else if (authorityTriagem) authorityStage = "triagem";
+  else if (hasAceite) authorityStage = "despachado";
+  else authorityStage = "execucao";
+
+  // --- Fail-closed em divergência de override local: a autoridade SEMPRE vence ---
+  if (override && override !== authorityStage) {
+    const detail = authorityDone
+      ? "autoridade confirma 'feito'"
+      : "autoridade='" + authorityStage + "' (override '" + override + "' descartado, fail-closed)";
+    return { stage: authorityStage, divergencia: true, motivo: "override divergente; " + detail };
+  }
+
+  // Sem divergência: override ausente ou alinhado à autoridade.
+  const aligned = !!override && override === authorityStage;
+  return {
+    stage: authorityStage,
+    divergencia: false,
+    motivo: aligned ? "override alinhado à autoridade" : "autoridade",
   };
 }
 

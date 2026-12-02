@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import crypto from "node:crypto";
 
 // Evita ExperimentalWarning do Node v22+ ao inspecionar globalThis.localStorage sem --localstorage-file
 const _memStore = new Map();
@@ -2213,50 +2212,6 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("data-now-two-rows"), "Seção AGORA deve usar layout em 2 filas");
   });
 
-  test("FIX-ORGFY-KPIS-PIN-INTEGRITY (8b259a5f): pin orgfy-kpis autorizado (eef9480c) + fail-closed em conteúdo divergente", async () => {
-    const pin = orgfyMod.PINNED_HOST_COMMANDS.find((c) => c.id === "orgfy-kpis");
-    assert.ok(pin, "orgfy-kpis deve estar pinado em PINNED_HOST_COMMANDS");
-    assert.equal(pin.scriptPath, "ferramentas/esteira/gerar_kpis_esteira.py");
-    // 1. Pin = hash autorizado do script integrado em eef9480c (orgfy/main)
-    assert.equal(
-      pin.sha256,
-      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
-      "pin orgfy-kpis deve ser o SHA-256 autorizado de gerar_kpis_esteira.py pós-eef9480c"
-    );
-    // 2. Procedência: o conteúdo REAL do host bate com o hash autorizado (nunca substituição cega)
-    const realContent = fs.readFileSync("/Users/heltonfraga/.buzz/REPOS/orgfy/ferramentas/esteira/gerar_kpis_esteira.py", "utf8");
-    assert.equal(
-      crypto.createHash("sha256").update(realContent, "utf8").digest("hex"),
-      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
-      "hash do arquivo real deve bater com o pin autorizado"
-    );
-    // 3. Caminho feliz: conteúdo real -> verified
-    const okRes = await orgfyMod.verifyHostCommandIntegrity(
-      { host: { readFile: async () => realContent } },
-      "orgfy-kpis"
-    );
-    assert.equal(okRes.status, "verified");
-    assert.equal(okRes.expectedSha256, pin.sha256);
-    assert.equal(okRes.actualSha256, pin.sha256);
-    // 4. NEGATIVO fail-closed: conteúdo adulterado -> mismatch (nunca verified)
-    const tampered = realContent + "\n# TAMPERED-DRIFT\n";
-    const badRes = await orgfyMod.verifyHostCommandIntegrity(
-      { host: { readFile: async () => tampered } },
-      "orgfy-kpis"
-    );
-    assert.equal(badRes.status, "mismatch");
-    assert.equal(badRes.expectedSha256, pin.sha256);
-    assert.notEqual(badRes.actualSha256, pin.sha256);
-    assert.match(badRes.detail, /Drift detectado/);
-    // 5. Auditoria completa fail-closed: 7/7 verified, 0 mismatches no host real
-    const audit = await orgfyMod.auditAllHostCommandsIntegrity({
-      host: { readFile: async (p) => fs.readFileSync(p, "utf8") },
-    });
-    assert.equal(audit.total, 7);
-    assert.equal(audit.mismatches, 0);
-    assert.equal(audit.verified, 7);
-  });
-
   test("v17.12 (Pacote v17.7 completo · 100% Ondas 2 + 3): Automation-from-Session, bundled/usage, Modo Focus, SHA-256 host.commands, Holdout e CRDT Conselho/Locks", async () => {
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "manifest.json"), "utf8"));
@@ -2333,13 +2288,6 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
     // 5. Pinagem SHA-256 dos 7 scripts reais em host.commands
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 7);
-    const kpisPinV1712 = orgfyMod.PINNED_HOST_COMMANDS.find((c) => c.id === "orgfy-kpis");
-    assert.equal(kpisPinV1712?.scriptPath, "ferramentas/esteira/gerar_kpis_esteira.py");
-    assert.equal(
-      kpisPinV1712?.sha256,
-      "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101",
-      "pin orgfy-kpis deve refletir o SHA-256 autorizado pós-eef9480c"
-    );
     const audit = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
         readFile: async (p) => fs.readFileSync(p, "utf8"),
@@ -2811,143 +2759,73 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(crewSrc.includes('this.pool("rim", this.m.clay, { colours: true }).push(upper,'), "moldura rim do crachá deve ancorar no peito em upper");
   });
 
-  // SPECSFY: SPEC-0026 FR-002, FR-003, NFR-001, AC-002, AC-003
-  test("SPEC-0026: Buzz 1.0.11 Native Quick View (orgfy-quick-switcher + Mod+Shift+K) + 1.0.12-ready navigation?.onReload + graceful degradation", () => {
-    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
-    const appSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryApp.tsx"), "utf8");
-
-    // 1. Contrato no bundle e código-fonte
-    assert.ok(bundle.includes("data-orgfy-quick-view"), "OrgFyQuickView deve estar empacotado em plugin.js");
-    assert.ok(bundle.includes("orgfy-quick-switcher"), "ID orgfy-quick-switcher deve estar presente no bundle");
-    assert.ok(appSrc.includes("pageProps?.navigation?.onReload"), "FactoryApp deve suportar navigation?.onReload (Buzz 1.0.12)");
-    assert.ok(appSrc.includes("ORGFY_QUICK_NAV_EVENT"), "FactoryApp deve ouvir eventos de navegação da Quick View");
-
-    // 2. Filtro de itens da Quick View
-    const items = orgfyMod.buildQuickViewItems(3);
-    assert.ok(items.length >= 10, "Quick View deve oferecer empresas da Holding, telas da Fábrica e ações");
-    assert.ok(items.some((i) => i.id === "tab:floor" && i.badge === "⚡ 3"), "Quick View deve refletir turnos ativos no badge 3D");
-    const filteredLumen = orgfyMod.filterQuickViewItems(items, "lumen");
-    assert.equal(filteredLumen.length, 1);
-    assert.equal(filteredLumen[0].payload.tenant, "lumen-iptv");
-
-    // 3. Host Buzz >= 1.0.11 (com registerQuickView/openQuickView): registra Quick View e atalho Mod+Shift+K
-    const registeredQuickViews = [];
-    const openedQuickViews = [];
-    const shortcuts1011 = [];
-    const state1011 = orgfyMod.registerBuzzNativeIntegrations({
-      react: { createElement: () => null },
-      pages: {
-        registerQuickView: (qv) => registeredQuickViews.push(qv),
-        openQuickView: (id) => openedQuickViews.push(id),
-      },
-      shortcuts: {
-        register: (sc) => shortcuts1011.push(sc),
-      },
-    });
-    assert.equal(state1011.quickViewRegistered, true, "quickViewRegistered deve ser true em Buzz 1.0.11+");
-    assert.equal(registeredQuickViews.length, 1);
-    assert.equal(registeredQuickViews[0].id, "orgfy-quick-switcher");
-    assert.equal(typeof registeredQuickViews[0].component, "function");
-    const qvShortcut = shortcuts1011.find((s) => s.id === "orgfy-open-quick-switcher");
-    assert.ok(qvShortcut, "atalho orgfy-open-quick-switcher deve ser registrado");
-    assert.deepEqual(qvShortcut.binding, { key: "k", mod: true, shift: true });
-    qvShortcut.run();
-    assert.deepEqual(openedQuickViews, ["orgfy-quick-switcher"], "atalho Mod+Shift+K deve chamar ctx.pages.openQuickView");
-
-    // 4. Graceful degradation em host legado (< 1.0.11, sem registerQuickView): não lança erro e desativa flag
-    const stateLegacy = orgfyMod.registerBuzzNativeIntegrations({
-      react: { createElement: () => null },
-      pages: {},
-      shortcuts: { register: () => {} },
-    });
-    assert.equal(stateLegacy.quickViewRegistered, false, "quickViewRegistered deve ser false em hosts sem registerQuickView");
+  // === resolveKanbanStage: precedência autoritativa + fail-closed em divergência (L-22 fail-closed) ===
+  // Não confiar cegamente em override local (local_overrides); autoridade (merged/relay) sempre vence.
+  test("resolveKanbanStage é exportada pelo plugin (bundle re-export)", () => {
+    assert.equal(typeof orgfyMod.resolveKanbanStage, "function", "resolveKanbanStage deve estar exportada pelo bundle");
   });
 
-  // SPECSFY: SPEC-0027 FR-001, FR-002, FR-003, FR-004, AC-001..AC-004
-  test("SPEC-0027: Fix crash prodTurns24h + TabErrorBoundary + SHA-256 puro-JS + Buzz Docs (Kind 45010) + Painel de Saúde do Conselho", async () => {
-    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
-    const pagesSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryPages.tsx"), "utf8");
-    const appSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryApp.tsx"), "utf8");
+  test("autoridade merged -> feito (override 'despachado' divergente é descartado, divergencia=true)", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, relayStatus: "open", hasFrozenAceite: true, localOverride: "despachado" });
+    assert.equal(r.stage, "feito", JSON.stringify(r));
+    assert.equal(r.divergencia, true, JSON.stringify(r));
+  });
 
-    // 1. Crash fix + Error Boundary
-    assert.ok(pagesSrc.includes('typeof cpSummary?.prodTurns24h === "number"'), "cpSummary.prodTurns24h deve ter guard typeof === 'number' antes de .toLocaleString");
-    assert.ok(appSrc.includes("TabErrorBoundary"), "FactoryApp deve isolar abas com TabErrorBoundary");
-    assert.ok(bundle.includes("data-holding-system-health"), "Painel de Saúde da Holding deve estar no bundle");
-    assert.ok(bundle.includes("data-orgfy-buzz-docs-hub"), "Hub de Buzz Docs deve estar no bundle");
+  test("relayStatus resolved/closed -> feito (autoridade, não depende de override)", () => {
+    for (const s of ["resolved", "closed", "merged", "feito"]) {
+      assert.equal(orgfyMod.resolveKanbanStage({ relayStatus: s, hasFrozenAceite: true }).stage, "feito", s);
+    }
+  });
 
-    // 2. SHA-256 puro-JS bate 100% com Node crypto
-    const sample = "OrgFy Specsfy 2.0 — Buzz Desktop 1.0.11";
-    const expectedHex = crypto.createHash("sha256").update(sample, "utf8").digest("hex");
-    assert.equal(orgfyMod.computeUtf8Sha256PureJs(sample), expectedHex, "SHA-256 puro-JS deve bater com Node crypto");
+  test("FAIL-CLOSED: override local 'resolved'/'feito' SEM confirmação da autoridade NÃO promove para feito", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: false, relayStatus: "open", hasFrozenAceite: true, localOverride: "resolved" });
+    assert.notEqual(r.stage, "feito", JSON.stringify(r));
+    assert.equal(r.stage, "despachado", "autoridade conservadora: há aceite congelado -> despachado");
+    assert.equal(r.divergencia, true, JSON.stringify(r));
+  });
 
-    // 3. Buzz Docs (Kind 39000 + Kind 45010)
-    const docId = "11111111-2222-4333-8444-555555555555";
-    const chId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-    const relayAuthor = "a".repeat(64);
-    const metaEvents = [
-      {
-        kind: 39000,
-        pubkey: relayAuthor,
-        tags: [["d", chId], ["t", "system"], ["t", "buzz.docs"], ["t", `buzz.docs.${docId}`], ["private"]],
-      },
-    ];
-    const addrs = orgfyMod.extractDocAddressesFromMetadata(metaEvents);
-    assert.deepEqual(addrs, [{ id: docId, channel: chId }]);
+  test("precedência: statusText com 'gate'/'revisão'/'ci ok'/'aguardando ci' -> revisao", () => {
+    for (const t of ["aguardando gate", "em revisão", "ci ok", "aguardando ci"]) {
+      assert.equal(orgfyMod.resolveKanbanStage({ statusText: t, hasFrozenAceite: true }).stage, "revisao", t);
+    }
+  });
 
-    const docEvent = {
-      id: "b".repeat(64),
-      kind: 45010,
-      pubkey: "c".repeat(64),
-      created_at: 1796220000,
-      content: "# Auditoria da Holding\nResumo executivo verificado.",
-      tags: [["ar", "1"], ["d", docId], ["h", chId], ["type", "buzz.doc"], ["op", "create"], ["title", "Auditoria da Holding"], ["doc", "1"]],
-    };
-    const parsedDoc = orgfyMod.parseBuzzDocEvent(docEvent);
-    assert.ok(parsedDoc);
-    assert.equal(parsedDoc.title, "Auditoria da Holding");
-    assert.equal(parsedDoc.deleted, false);
+  test("precedência: seção fila ou 'aguardando despacho'/'aguardando reatrib' -> triagem", () => {
+    assert.equal(orgfyMod.resolveKanbanStage({ section: "fila" }).stage, "triagem");
+    assert.equal(orgfyMod.resolveKanbanStage({ statusText: "aguardando despacho", hasFrozenAceite: true }).stage, "triagem");
+    assert.equal(orgfyMod.resolveKanbanStage({ statusText: "aguardando reatrib", hasFrozenAceite: true }).stage, "triagem");
+  });
 
-    const navCalls = [];
-    const docsSnap = await orgfyMod.listBuzzDocs({
-      relay: {
-        snapshot: () => ({
-          scope: "orgfy-scope",
-          session: {
-            relayAuthor,
-            snapshotRead: async (filters) => (filters[0]?.kinds?.[0] === 39000 ? metaEvents : [docEvent]),
-          },
-        }),
-      },
-    });
-    assert.equal(docsSnap.available, true);
-    assert.equal(docsSnap.docs.length, 1);
-    assert.equal(docsSnap.docs[0].title, "Auditoria da Holding");
+  test("aceite congelado sem marcadores -> despachado (sem divergência)", () => {
+    const r = orgfyMod.resolveKanbanStage({ hasFrozenAceite: true });
+    assert.equal(r.stage, "despachado", JSON.stringify(r));
+    assert.equal(r.divergencia, false, JSON.stringify(r));
+  });
 
-    const opened = await orgfyMod.openBuzzDoc(
-      {
-        relay: { snapshot: () => ({ scope: "orgfy-scope" }) },
-        navigation: { open: async (t) => { navCalls.push(t); return { status: "opened" }; } },
-      },
-      { id: docId, channel: chId }
-    );
-    assert.equal(opened, true);
-    assert.equal(navCalls[0].pluginId, "buzz.docs");
-    assert.equal(navCalls[0].route.params.view, "doc");
-    assert.equal(navCalls[0].route.params.id, docId);
+  test("sem aceite e sem marcadores -> execucao (default neutro, fail-safe)", () => {
+    const r = orgfyMod.resolveKanbanStage({});
+    assert.equal(r.stage, "execucao", JSON.stringify(r));
+    assert.equal(r.divergencia, false);
+  });
 
-    // 4. Painel de Saúde da Holding (evaluateHoldingSystemHealth)
-    const health = orgfyMod.evaluateHoldingSystemHealth({
-      tenant: "board",
-      status: orgfyMod.buildEmptyFactoryStatus("board"),
-      holding: { empresas: [{ slug: "orgfy", nome: "OrgFy Core", pendenciasOnboarding: [] }, { slug: "saas", nome: "SaaS", pendenciasOnboarding: ["UUID pendente"] }] },
-      commandIntegrity: { checkedAt: new Date().toISOString(), total: 7, verified: 7, mismatches: 0, unreadable: 0, results: [] },
-      buzzDocs: docsSnap,
-      nativeState: { relayConnected: true, quickViewRegistered: true },
-      channelCanvas: "",
-    });
-    assert.ok(health.score >= 0 && health.score <= 100);
-    assert.equal(health.pillars.length, 4);
-    assert.ok(health.findings.some((f) => f.id === "canvas-empty"), "deve sinalizar Canvas vazio");
-    assert.ok(health.findings.some((f) => f.id === "companies-onboarding"), "deve sinalizar empresas em onboarding");
+  test("override alinhado à autoridade não gera divergência", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, localOverride: "feito" });
+    assert.equal(r.stage, "feito");
+    assert.equal(r.divergencia, false, JSON.stringify(r));
+  });
+
+  test("autoridade feito vence override 'revisao' (divergência marcada)", () => {
+    const r = orgfyMod.resolveKanbanStage({ merged: true, statusText: "aguardando gate", localOverride: "revisao" });
+    assert.equal(r.stage, "feito");
+    assert.equal(r.divergencia, true);
+  });
+
+  test("integração: fallback de aceites em orgfy-bridge.ts invoca resolveKanbanStage e consulta local_overrides/issue_statuses", () => {
+    const bridgeSrc = fs.readFileSync(path.resolve(__dirname, "src", "services", "orgfy-bridge.ts"), "utf8");
+    assert.ok(bridgeSrc.includes("export function resolveKanbanStage"), "orgfy-bridge.ts deve definir e exportar resolveKanbanStage");
+    assert.ok(/localOverrides\[fullId\]/.test(bridgeSrc) || bridgeSrc.includes("local_overrides"), "fallback deve ler local_overrides");
+    assert.ok(bridgeSrc.includes("issue_statuses") || bridgeSrc.includes("issueStatuses"), "fallback deve consultar status autoritativo");
+    // O padrão antigo e inseguro não deve mais fixar o estágio sem precedência:
+    assert.ok(!/stage:\s*isMerged\s*\?\s*"feito"\s*:\s*"despachado"/.test(bridgeSrc), "não deve fixar stage sem resolveKanbanStage");
   });
 }

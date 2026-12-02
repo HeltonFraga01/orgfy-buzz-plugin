@@ -130,7 +130,7 @@ async function fetchLiveEsteiraState(ctx, empresa) {
   };
 }
 async function fetchLiveKanbanSnapshot(ctx, filter) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n;
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter == null ? void 0 : filter.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md")
@@ -148,6 +148,9 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
   const cardMap = /* @__PURE__ */ new Map();
   const aceites = ((_a = live.esteiraState) == null ? void 0 : _a.aceites) || {};
   const aceiteCache = ((_b = live.esteiraState) == null ? void 0 : _b.aceite_cache) || {};
+  const esteiraStateRaw = live.esteiraState || {};
+  const issueStatuses = esteiraStateRaw.issue_statuses || {};
+  const localOverrides = esteiraStateRaw.local_overrides || {};
   const mergedSet = new Set(
     Array.isArray((_c = live.esteiraState) == null ? void 0 : _c.merged) ? live.esteiraState.merged : Object.keys(((_d = live.esteiraState) == null ? void 0 : _d.merged) || {})
   );
@@ -317,6 +320,14 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
       const shortId = fullId.slice(0, 8);
       const cachedAceite = aceiteCacheByIssue.get(fullId) || aceiteCacheByIssue.get(shortId) || null;
       const isMerged = mergedSet.has(fullId) || mergedSet.has(shortId);
+      const relayStatus = typeof issueStatuses[fullId] === "string" && issueStatuses[fullId] || typeof issueStatuses[shortId] === "string" && issueStatuses[shortId] || null;
+      const localOverride = typeof localOverrides[fullId] === "object" && ((_g = localOverrides[fullId]) == null ? void 0 : _g.status) || typeof localOverrides[shortId] === "object" && ((_h = localOverrides[shortId]) == null ? void 0 : _h.status) || null;
+      const resolvedStage = resolveKanbanStage({
+        merged: isMerged,
+        relayStatus,
+        hasFrozenAceite: true,
+        localOverride
+      });
       cardMap.set(shortId, {
         id: `card-${shortId}`,
         issueId: shortId,
@@ -327,7 +338,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
         executor: "A definir",
         revisor: "A definir",
         tier: "tier_1_exec_barato",
-        stage: isMerged ? "feito" : "despachado",
+        stage: resolvedStage.stage,
         commitSha: (cachedAceite == null ? void 0 : cachedAceite.sha_pr) ? String(cachedAceite.sha_pr).slice(0, 7) : void 0,
         ciStatus: (cachedAceite == null ? void 0 : cachedAceite.status) === "VERDE" ? "pass" : void 0,
         acceptanceCommand: item.comando || (cachedAceite == null ? void 0 : cachedAceite.comando) || void 0,
@@ -377,7 +388,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     }
   };
   try {
-    if ((_g = ctx == null ? void 0 : ctx.host) == null ? void 0 : _g.readFile) {
+    if ((_i = ctx == null ? void 0 : ctx.host) == null ? void 0 : _i.readFile) {
       const rawLocks = await ctx.host.readFile(`${SCRATCH_ROOT}/orgfy-locks.json`);
       const lockTxt = typeof rawLocks === "string" ? rawLocks : rawLocks instanceof Uint8Array ? new TextDecoder("utf-8").decode(rawLocks) : String(rawLocks ?? "");
       const parsedLocks = JSON.parse(lockTxt);
@@ -426,7 +437,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
   } catch {
   }
   try {
-    if (!(filter == null ? void 0 : filter.skipWorktreeScan) && ((_h = ctx == null ? void 0 : ctx.host) == null ? void 0 : _h.spawn)) {
+    if (!(filter == null ? void 0 : filter.skipWorktreeScan) && ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.spawn)) {
       let wtOut = "";
       const proc = await ctx.host.spawn("git", {
         args: ["-C", ORGFY_ABS_PATH, "worktree", "list", "--porcelain"],
@@ -484,7 +495,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
             }
           } catch {
           }
-          if (!resolvedFullIssueId && ((_i = ctx == null ? void 0 : ctx.host) == null ? void 0 : _i.spawn)) {
+          if (!resolvedFullIssueId && ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.spawn)) {
             try {
               let grepOut = "";
               const gProc = await ctx.host.spawn("git", {
@@ -568,7 +579,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
         acceptanceCommand: acM ? acM[1].trim() : void 0
       };
     };
-    if ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.readFile) {
+    if ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.readFile) {
       const rawIdx = await ctx.host.readFile(`${SCRATCH_ROOT}/orgfy-cards-index.json`);
       const idxTxt = typeof rawIdx === "string" ? rawIdx : rawIdx instanceof Uint8Array ? new TextDecoder("utf-8").decode(rawIdx) : String(rawIdx ?? "");
       const parsedIdx = JSON.parse(idxTxt);
@@ -597,7 +608,14 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
           const hasFrozenAceite = Boolean(aceiteRecord);
           const entryStatus = String((entry == null ? void 0 : entry.status) || "").trim().toLowerCase();
           const isEntryDone = entryStatus === "merged" || entryStatus === "resolved" || entryStatus === "closed" || entryStatus === "feito";
-          const stage = isEntryDone ? "feito" : hasFrozenAceite ? "despachado" : "triagem";
+          const localOverrideEntry = ((_m2 = localOverrides[fullId]) == null ? void 0 : _m2.status) || ((_n = localOverrides[shortId]) == null ? void 0 : _n.status) || null;
+          const resolvedStageEntry = resolveKanbanStage({
+            relayStatus: entryStatus,
+            merged: mergedSet.has(fullId) || mergedSet.has(shortId),
+            hasFrozenAceite,
+            localOverride: localOverrideEntry
+          });
+          const stage = resolvedStageEntry.stage;
           const title = String((entry == null ? void 0 : entry.title) || fields.title || `Issue #${shortId}`).trim();
           cardMap.set(shortId, {
             id: `card-${shortId}`,
@@ -639,6 +657,35 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
       esteira_minima_state: hasEsteiraState
     },
     cards: result
+  };
+}
+const RESOLVE_KANBAN_DONE_TOKENS = /* @__PURE__ */ new Set(["merged", "resolved", "closed", "feito", "done", "integrado"]);
+function resolveKanbanStage(input) {
+  const merged2 = input.merged === true;
+  const relay = String(input.relayStatus ?? "").trim().toLowerCase();
+  const override = String(input.localOverride ?? "").trim().toLowerCase();
+  const lower = String(input.statusText ?? "").toLowerCase();
+  const section = input.section || "other";
+  const authorityDone = merged2 || section === "feito" || RESOLVE_KANBAN_DONE_TOKENS.has(relay) || lower.includes("integrado em origin/main") || lower.includes("merged") || lower.includes("mesclado");
+  const authorityRevisao = lower.includes("revisão") || lower.includes("revisao") || lower.includes("gate") || lower.includes("ci ok") || lower.includes("aguardando ci");
+  const authorityTriagem = section === "fila" || lower.includes("aguardando reatrib") || lower.includes("aguardando despacho");
+  RESOLVE_KANBAN_DONE_TOKENS.has(override);
+  const hasAceite = input.hasFrozenAceite === true;
+  let authorityStage;
+  if (authorityDone) authorityStage = "feito";
+  else if (authorityRevisao) authorityStage = "revisao";
+  else if (authorityTriagem) authorityStage = "triagem";
+  else if (hasAceite) authorityStage = "despachado";
+  else authorityStage = "execucao";
+  if (override && override !== authorityStage) {
+    const detail = authorityDone ? "autoridade confirma 'feito'" : "autoridade='" + authorityStage + "' (override '" + override + "' descartado, fail-closed)";
+    return { stage: authorityStage, divergencia: true, motivo: "override divergente; " + detail };
+  }
+  const aligned = !!override && override === authorityStage;
+  return {
+    stage: authorityStage,
+    divergencia: false,
+    motivo: aligned ? "override alinhado à autoridade" : "autoridade"
   };
 }
 async function fetchLiveKanbanCards(ctx, filter) {
@@ -75572,6 +75619,7 @@ export {
   resetPresenceStateForTests,
   resetTelemetryForTests,
   resetThreadWakeGuardForTests,
+  resolveKanbanStage,
   runOneShotDecisionDispatch,
   sendBuzzChatMessageOrWake,
   startAutoAgentModelReconciler,
