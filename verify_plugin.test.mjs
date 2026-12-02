@@ -2862,4 +2862,92 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     });
     assert.equal(stateLegacy.quickViewRegistered, false, "quickViewRegistered deve ser false em hosts sem registerQuickView");
   });
+
+  // SPECSFY: SPEC-0027 FR-001, FR-002, FR-003, FR-004, AC-001..AC-004
+  test("SPEC-0027: Fix crash prodTurns24h + TabErrorBoundary + SHA-256 puro-JS + Buzz Docs (Kind 45010) + Painel de Saúde do Conselho", async () => {
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    const pagesSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryPages.tsx"), "utf8");
+    const appSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryApp.tsx"), "utf8");
+
+    // 1. Crash fix + Error Boundary
+    assert.ok(pagesSrc.includes('typeof cpSummary?.prodTurns24h === "number"'), "cpSummary.prodTurns24h deve ter guard typeof === 'number' antes de .toLocaleString");
+    assert.ok(appSrc.includes("TabErrorBoundary"), "FactoryApp deve isolar abas com TabErrorBoundary");
+    assert.ok(bundle.includes("data-holding-system-health"), "Painel de Saúde da Holding deve estar no bundle");
+    assert.ok(bundle.includes("data-orgfy-buzz-docs-hub"), "Hub de Buzz Docs deve estar no bundle");
+
+    // 2. SHA-256 puro-JS bate 100% com Node crypto
+    const sample = "OrgFy Specsfy 2.0 — Buzz Desktop 1.0.11";
+    const expectedHex = crypto.createHash("sha256").update(sample, "utf8").digest("hex");
+    assert.equal(orgfyMod.computeUtf8Sha256PureJs(sample), expectedHex, "SHA-256 puro-JS deve bater com Node crypto");
+
+    // 3. Buzz Docs (Kind 39000 + Kind 45010)
+    const docId = "11111111-2222-4333-8444-555555555555";
+    const chId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const relayAuthor = "a".repeat(64);
+    const metaEvents = [
+      {
+        kind: 39000,
+        pubkey: relayAuthor,
+        tags: [["d", chId], ["t", "system"], ["t", "buzz.docs"], ["t", `buzz.docs.${docId}`], ["private"]],
+      },
+    ];
+    const addrs = orgfyMod.extractDocAddressesFromMetadata(metaEvents);
+    assert.deepEqual(addrs, [{ id: docId, channel: chId }]);
+
+    const docEvent = {
+      id: "b".repeat(64),
+      kind: 45010,
+      pubkey: "c".repeat(64),
+      created_at: 1796220000,
+      content: "# Auditoria da Holding\nResumo executivo verificado.",
+      tags: [["ar", "1"], ["d", docId], ["h", chId], ["type", "buzz.doc"], ["op", "create"], ["title", "Auditoria da Holding"], ["doc", "1"]],
+    };
+    const parsedDoc = orgfyMod.parseBuzzDocEvent(docEvent);
+    assert.ok(parsedDoc);
+    assert.equal(parsedDoc.title, "Auditoria da Holding");
+    assert.equal(parsedDoc.deleted, false);
+
+    const navCalls = [];
+    const docsSnap = await orgfyMod.listBuzzDocs({
+      relay: {
+        snapshot: () => ({
+          scope: "orgfy-scope",
+          session: {
+            relayAuthor,
+            snapshotRead: async (filters) => (filters[0]?.kinds?.[0] === 39000 ? metaEvents : [docEvent]),
+          },
+        }),
+      },
+    });
+    assert.equal(docsSnap.available, true);
+    assert.equal(docsSnap.docs.length, 1);
+    assert.equal(docsSnap.docs[0].title, "Auditoria da Holding");
+
+    const opened = await orgfyMod.openBuzzDoc(
+      {
+        relay: { snapshot: () => ({ scope: "orgfy-scope" }) },
+        navigation: { open: async (t) => { navCalls.push(t); return { status: "opened" }; } },
+      },
+      { id: docId, channel: chId }
+    );
+    assert.equal(opened, true);
+    assert.equal(navCalls[0].pluginId, "buzz.docs");
+    assert.equal(navCalls[0].route.params.view, "doc");
+    assert.equal(navCalls[0].route.params.id, docId);
+
+    // 4. Painel de Saúde da Holding (evaluateHoldingSystemHealth)
+    const health = orgfyMod.evaluateHoldingSystemHealth({
+      tenant: "board",
+      status: orgfyMod.buildEmptyFactoryStatus("board"),
+      holding: { empresas: [{ slug: "orgfy", nome: "OrgFy Core", pendenciasOnboarding: [] }, { slug: "saas", nome: "SaaS", pendenciasOnboarding: ["UUID pendente"] }] },
+      commandIntegrity: { checkedAt: new Date().toISOString(), total: 7, verified: 7, mismatches: 0, unreadable: 0, results: [] },
+      buzzDocs: docsSnap,
+      nativeState: { relayConnected: true, quickViewRegistered: true },
+      channelCanvas: "",
+    });
+    assert.ok(health.score >= 0 && health.score <= 100);
+    assert.equal(health.pillars.length, 4);
+    assert.ok(health.findings.some((f) => f.id === "canvas-empty"), "deve sinalizar Canvas vazio");
+    assert.ok(health.findings.some((f) => f.id === "companies-onboarding"), "deve sinalizar empresas em onboarding");
+  });
 }

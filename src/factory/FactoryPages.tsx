@@ -19,6 +19,8 @@ import type {
 import type { BuzzNativeUsageSnapshot } from "../services/buzz-usage-live";
 import type { BuzzFocusState } from "../services/buzz-focus";
 import type { CommandIntegrityAuditSummary } from "../services/command-integrity";
+import type { BuzzDocsCatalogSnapshot, BuzzDocSummary } from "../services/buzz-docs-live";
+import type { HoldingSystemHealthReport, SystemHealthFinding } from "../services/system-health";
 import { PT_BR } from "../i18n/pt-BR";
 import { renderFactoryUsageAndCostPage, type UsageDimension, type UsageMetric } from "./FactoryUsageAndCostPage";
 import { renderFactoryInboxPage } from "./FactoryInboxPage";
@@ -173,6 +175,14 @@ export interface FactorySecondaryPagesProps {
   setWorkspaceDraft?: (patch: Partial<{ foldersText: string; worktreeLocation: string; worktreeBranch: string; instructions: string }>) => void;
   savingWorkspaceDetails?: boolean;
   onSaveWorkspaceSettings?: () => Promise<void> | void;
+  systemHealth?: HoldingSystemHealthReport | null;
+  onHealthAction?: (actionKind: SystemHealthFinding["actionKind"]) => void;
+  buzzDocs?: BuzzDocsCatalogSnapshot | null;
+  onRefreshBuzzDocs?: () => void;
+  onOpenBuzzDoc?: (doc: BuzzDocSummary) => void;
+  onOpenBuzzDocsBrowser?: () => void;
+  onOpenNewBuzzDoc?: () => void;
+  onOpenBundledPlugin?: (pluginId: "buzz.docs" | "buzz.workflows" | "buzz.reminders" | "buzz.repos" | "buzz.bestie" | "buzz.inbox", pageId: "docs" | "workflows" | "reminders" | "repos" | "bestie" | "inbox") => void;
 }
 
 const CHART_COLORS = ["var(--chart-2)", "var(--chart-1)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
@@ -439,6 +449,136 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
             )
           )
         ),
+      // ── PAINEL DE SAÚDE & PROACTIVE ASSURANCE DA HOLDING (SPEC-0027 FR-004) ──
+      props.systemHealth &&
+        h(
+          "section",
+          { className: "of-card-pad", "data-holding-system-health": "true", style: { display: "flex", flexDirection: "column", gap: "12px" } },
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" } },
+            h(
+              "div",
+              null,
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+                h("span", { style: { fontSize: "14px", fontWeight: 700 } }, "Saúde & Assurance da Holding (Proactive Sensors)"),
+                h(
+                  "span",
+                  {
+                    className: "of-pill",
+                    "data-tone": props.systemHealth.status === "healthy" ? "done" : props.systemHealth.status === "critical" ? "failed" : "waiting",
+                  },
+                  `${props.systemHealth.score}/100 · ${props.systemHealth.status === "healthy" ? "SAUDÁVEL" : props.systemHealth.status === "critical" ? "CRÍTICO" : "ATENÇÃO"}`
+                )
+              ),
+              h("div", { className: "of-muted", style: { fontSize: "11px", marginTop: "2px" } }, "Sondas ativas de integridade SHA-256, sensores da esteira, governança do portfólio e ecossistema Buzz.")
+            ),
+            props.onHealthAction &&
+              h(
+                "button",
+                { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "4px 10px" }, onClick: () => props.onHealthAction!("audit_sha") },
+                "↻ Reauditar Saúde"
+              )
+          ),
+          h(
+            "div",
+            { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))", gap: "8px" } },
+            props.systemHealth.pillars.map((pil) =>
+              h(
+                "div",
+                { key: pil.id, className: "of-surface", style: { padding: "9px 11px", display: "flex", flexDirection: "column", gap: "4px" } },
+                h(
+                  "div",
+                  { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
+                  h("span", { className: "of-meter-label" }, pil.label),
+                  h("span", { className: "of-pill", "data-tone": pil.status === "healthy" ? "done" : pil.status === "critical" ? "failed" : "waiting", style: { fontSize: "10px" } }, `${pil.score}%`)
+                ),
+                h("div", { className: "of-muted", style: { fontSize: "11px" } }, pil.summary)
+              )
+            )
+          ),
+          props.systemHealth.findings.length === 0
+            ? h("div", { style: { fontSize: "11.5px", color: "var(--status-done)" } }, "✓ Nenhuma inconsistência detectada pelos sensores ativos da Holding.")
+            : h(
+                "div",
+                { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+                props.systemHealth.findings.slice(0, 6).map((f) =>
+                  h(
+                    "div",
+                    { key: f.id, className: "of-surface", style: { padding: "8px 11px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" } },
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "flex-start", gap: "8px", minWidth: 0, flex: 1 } },
+                      h("span", { className: "of-pill", "data-tone": f.severity === "critical" ? "failed" : f.severity === "warn" ? "waiting" : "idle", style: { fontSize: "9.5px", flexShrink: 0 } }, f.severity.toUpperCase()),
+                      h(
+                        "div",
+                        { style: { minWidth: 0 } },
+                        h("div", { style: { fontSize: "12px", fontWeight: 600 } }, f.title),
+                        h("div", { className: "of-muted", style: { fontSize: "11px" } }, f.detail)
+                      )
+                    ),
+                    f.actionLabel && f.actionKind && props.onHealthAction &&
+                      h(
+                        "button",
+                        { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px", flexShrink: 0 }, onClick: () => props.onHealthAction!(f.actionKind) },
+                        f.actionLabel
+                      )
+                  )
+                )
+              )
+        ),
+      // ── BASE DE CONHECIMENTO · BUZZ DOCS NATIVOS (KIND 45010) & PLUGINS EMBUTIDOS (SPEC-0027 FR-003) ──
+      h(
+        "section",
+        { className: "of-card-pad", "data-orgfy-buzz-docs-hub": "true", style: { display: "flex", flexDirection: "column", gap: "10px" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
+          h(
+            "div",
+            null,
+            h("div", { style: { fontSize: "13.5px", fontWeight: 700 } }, `Base de Conhecimento · Buzz Docs (${props.buzzDocs?.docs?.length ?? 0}) & Ecossistema`),
+            h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Atas do Conselho, auditorias e specs vivos em buzz.docs (Kind 45010) + atalhos diretos para Workflows e Reminders.")
+          ),
+          h(
+            "div",
+            { style: { display: "inline-flex", gap: "6px", flexWrap: "wrap" } },
+            props.onRefreshBuzzDocs &&
+              h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 8px" }, onClick: props.onRefreshBuzzDocs }, "↻"),
+            props.onOpenNewBuzzDoc &&
+              h("button", { type: "button", className: "of-btn", "data-variant": "primary", style: { fontSize: "11px", padding: "3px 9px" }, onClick: props.onOpenNewBuzzDoc }, "+ Novo Doc"),
+            props.onOpenBuzzDocsBrowser &&
+              h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: props.onOpenBuzzDocsBrowser }, "Docs ↗"),
+            props.onOpenBundledPlugin &&
+              h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: () => props.onOpenBundledPlugin!("buzz.workflows", "workflows") }, "Workflows ↗"),
+            props.onOpenBundledPlugin &&
+              h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: () => props.onOpenBundledPlugin!("buzz.reminders", "reminders") }, "Reminders ↗")
+          )
+        ),
+        props.buzzDocs?.docs?.length
+          ? h(
+              "div",
+              { className: "of-grid-3" },
+              props.buzzDocs.docs.slice(0, 6).map((doc) =>
+                h(
+                  "button",
+                  {
+                    key: `${doc.channel}:${doc.id}`,
+                    type: "button",
+                    className: "of-surface",
+                    style: { padding: "9px 11px", textAlign: "left", cursor: "pointer", color: "var(--foreground)", display: "flex", flexDirection: "column", gap: "4px" },
+                    onClick: () => props.onOpenBuzzDoc?.(doc),
+                  },
+                  h("div", { style: { fontSize: "12.5px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, doc.title),
+                  doc.excerpt && h("div", { className: "of-muted", style: { fontSize: "11px", lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } }, doc.excerpt),
+                  h("div", { className: "of-mono of-muted", style: { fontSize: "10px", marginTop: "auto" } }, doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString("pt-BR") : "Buzz Doc")
+                )
+              )
+            )
+          : h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, props.buzzDocs?.available ? "Nenhum Buzz Doc encontrado ainda nesta comunidade. Clique em '+ Novo Doc' ou peça à OrgFy Iris para publicar uma auditoria." : (props.buzzDocs?.error || "Conecte-se ao relay do Buzz para sincronizar os Buzz Docs."))
+      ),
       // ── ORGANOGRAMA & CADEIA DE ESCALADA POR PERMISSÃO (5 NÍVEIS) ──
       h(
         "section",
@@ -1298,8 +1438,8 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                 "div",
                 { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" } },
                 [
-                  { label: "Aprovados no Eval (≥ 8/10)", val: `${approvedCount}/${modelos.length}`, tone: "done", sub: cpSummary ? `${cpSummary.approvedCount}/${cpSummary.totalEvaluated} modelos no Hard Gate` : "tool call validado ao vivo (Gateway)" },
-                  { label: "Sucesso Real 24h (sessions.db)", val: typeof cpSummary?.prodSuccessRate24hPct === "number" ? `${cpSummary.prodSuccessRate24hPct.toFixed(1)}%` : `${belowCount} crítico(s)`, tone: (cpSummary?.prodSuccessRate24hPct ?? 100) >= 95 ? "done" : "waiting", sub: cpSummary ? `${cpSummary.prodTurns24h.toLocaleString("pt-BR")} turnos · ${cpSummary.prodErrors24h} erros` : "migração recomendada" },
+                  { label: "Aprovados no Eval (≥ 8/10)", val: `${approvedCount}/${modelos.length}`, tone: "done", sub: cpSummary ? `${Number(cpSummary.approvedCount ?? 0)}/${Number(cpSummary.totalEvaluated ?? 0)} modelos no Hard Gate` : "tool call validado ao vivo (Gateway)" },
+                  { label: "Sucesso Real 24h (sessions.db)", val: typeof cpSummary?.prodSuccessRate24hPct === "number" ? `${cpSummary.prodSuccessRate24hPct.toFixed(1)}%` : `${belowCount} crítico(s)`, tone: (cpSummary?.prodSuccessRate24hPct ?? 100) >= 95 ? "done" : "waiting", sub: typeof cpSummary?.prodTurns24h === "number" ? `${cpSummary.prodTurns24h.toLocaleString("pt-BR")} turnos · ${Number(cpSummary.prodErrors24h ?? 0)} erros` : cpSummary ? `${Number((cpSummary as any).autoEligibleCount ?? 0)} auto · ${Number((cpSummary as any).vipApprovedCount ?? (cpSummary as any).vipCount ?? 0)} VIP` : "migração recomendada" },
                   { label: "Agentes p/ Migrar", val: String(attentionCount), tone: attentionCount > 0 ? "waiting" : "done", sub: belowCount > 0 ? `${belowCount} abaixo do mínimo/offline` : "plantel alinhado ao Eval SOTA v2" },
                   { label: "Vencedores ao vivo (10/10)", val: `${liveWinners.length} modelo${liveWinners.length === 1 ? "" : "s"}`, tone: "done", sub: winnersSub },
                 ].map((k) =>
@@ -1388,10 +1528,10 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                       h(
                         "div",
                         { style: { display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "auto", paddingTop: "6px", borderTop: "1px solid var(--border)" } },
-                        h("span", { className: "of-pill", "data-tone": "done" }, `Auto: ${cpSummary.autoEligibleCount}`),
-                        h("span", { className: "of-pill" }, `VIP: ${cpSummary.vipCount}`),
-                        h("span", { className: "of-pill", "data-tone": "failed" }, `Blocked: ${cpSummary.blockedCount}`),
-                        h("span", { className: "of-pill", "data-tone": "idle" }, `Free aprov.: ${cpSummary.freeApprovedCount}`)
+                        h("span", { className: "of-pill", "data-tone": "done" }, `Auto: ${Number(cpSummary.autoEligibleCount ?? 0)}`),
+                        h("span", { className: "of-pill" }, `VIP: ${Number((cpSummary as any).vipApprovedCount ?? cpSummary.vipCount ?? 0)}`),
+                        h("span", { className: "of-pill", "data-tone": "failed" }, `Blocked: ${Number((cpSummary as any).skippedDisabled ?? cpSummary.blockedCount ?? 0)}`),
+                        h("span", { className: "of-pill", "data-tone": "idle" }, `Avaliados: ${Number(cpSummary.totalEvaluated ?? cpSummary.freeApprovedCount ?? 0)}`)
                       )
                   )
                 ),
@@ -2195,6 +2335,39 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                 h("pre", { className: "of-muted", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: "10.5px", maxHeight: "150px", overflowY: "auto", fontFamily: "inherit", lineHeight: 1.45 } }, ov?.agentsMd || "Não encontrado.")
               )
             ),
+            // Buzz Docs nativos vinculados à Holding (SPEC-0027 FR-003)
+            h(
+              "details",
+              { className: "of-surface", open: Boolean(props.buzzDocs?.docs?.length) },
+              h("summary", { style: { cursor: "pointer", padding: "8px 10px", fontSize: "12px", fontWeight: 600 } }, `Buzz Docs da Holding (${props.buzzDocs?.docs?.length ?? 0})`),
+              h(
+                "div",
+                { style: { borderTop: "1px solid var(--border)", padding: "9px 10px", display: "flex", flexDirection: "column", gap: "6px" } },
+                props.buzzDocs?.docs?.length
+                  ? props.buzzDocs.docs.slice(0, 6).map((doc) =>
+                      h(
+                        "button",
+                        {
+                          key: `${doc.channel}:${doc.id}`,
+                          type: "button",
+                          className: "of-btn",
+                          "data-variant": "ghost",
+                          style: { justifyContent: "space-between", width: "100%", fontSize: "11px", padding: "4px 6px", textAlign: "left" },
+                          onClick: () => props.onOpenBuzzDoc?.(doc),
+                        },
+                        h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, doc.title),
+                        h("span", { className: "of-muted" }, "↗")
+                      )
+                    )
+                  : h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Nenhum Buzz Doc listado ainda."),
+                h(
+                  "div",
+                  { style: { display: "flex", gap: "6px", paddingTop: "4px" } },
+                  props.onOpenNewBuzzDoc && h("button", { type: "button", className: "of-btn", style: { fontSize: "10.5px", padding: "3px 8px" }, onClick: props.onOpenNewBuzzDoc }, "+ Novo Doc"),
+                  props.onOpenBuzzDocsBrowser && h("button", { type: "button", className: "of-btn", "data-variant": "ghost", style: { fontSize: "10.5px", padding: "3px 8px" }, onClick: props.onOpenBuzzDocsBrowser }, "Ver todos ↗")
+                )
+              )
+            ),
             h(
               "details",
               { className: "of-surface" },
@@ -2241,7 +2414,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
         { label: "Teto diário", val: `$${settingsForm.gastoDiaUsd}/dia`, tone: "idle", sub: `~ $${(settingsForm.gastoDiaUsd * 30).toLocaleString("pt-BR")}/mês máx.` },
         { label: "Capacidade WIP", val: `${settingsForm.agentesMax} ag · ${settingsForm.prsAbertos} PRs`, tone: "running", sub: `${settingsForm.mergesDia} merges/dia · ${settingsForm.mergePolicy}` },
         { label: "Time & Canal", val: chInfo?.name ? `#${chInfo.name}` : tenant, tone: props.tenantAgentsSource === "buzz_channel_live" ? "done" : "waiting", sub: `${agentMembers.length || settingsTenantAgents.length} agentes · ${humanMembers.length} humano(s)` },
-        { label: "Integridade SHA-256", val: integritySummary ? `${integritySummary.verified}/${integritySummary.total} OK` : "7 pinados", tone: integritySummary?.mismatches ? "failed" : "done", sub: props.focusState?.active ? "Modo Focus ativo" : "Focus inativo" },
+        { label: "Integridade SHA-256", val: integritySummary ? `${integritySummary.verified}/${integritySummary.total} ${integritySummary.verified === integritySummary.total ? "OK" : "ALERTA"}` : "7 pinados", tone: integritySummary ? (integritySummary.mismatches > 0 ? "failed" : integritySummary.verified < integritySummary.total ? "waiting" : "done") : "idle", sub: integritySummary && integritySummary.unreadable > 0 ? `${integritySummary.unreadable} ilegível(is) — clique Auditar` : props.focusState?.active ? "Modo Focus ativo" : "Focus inativo" },
       ].map((kpi) =>
         h(
           "div",

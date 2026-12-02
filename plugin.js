@@ -8506,10 +8506,10 @@ function getOrgfyCrdtStore(ctx) {
   if (!fallbackSingleton) fallbackSingleton = new OrgfyCrdtStore(null);
   return fallbackSingleton;
 }
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE$1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEX64_RE = /^[0-9a-f]{64}$/i;
 const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-const isUuid = (v2) => typeof v2 === "string" && UUID_RE.test(v2.trim());
+const isUuid = (v2) => typeof v2 === "string" && UUID_RE$1.test(v2.trim());
 const isHex64 = (v2) => typeof v2 === "string" && HEX64_RE.test(v2.trim());
 function bech32Polymod(values) {
   const gen = [996825010, 642813549, 513874426, 1027748829, 705979059];
@@ -20080,7 +20080,7 @@ function renderFactoryOverviewPanel(props) {
         ),
         // 3 Colunas 1:1 CodeDen (Checks de merge com 8 pílulas | Merges & reversões recentes com Refazer | Ignoradas)
         (() => {
-          var _a2, _b2;
+          var _a2, _b2, _c2;
           const ico = (paths, size = 11, color) => h(
             "svg",
             {
@@ -20610,7 +20610,7 @@ function renderFactoryOverviewPanel(props) {
             h(
               "div",
               { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.5, paddingTop: "2px" } },
-              `${status.spendToday.tokens.toLocaleString("pt-BR")} tokens hoje · confiáveis: @HeltonFraga01 · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: da visão · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
+              `${Number(((_c2 = status.spendToday) == null ? void 0 : _c2.tokens) ?? 0).toLocaleString("pt-BR")} tokens hoje · confiáveis: @HeltonFraga01 · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: da visão · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
             )
           );
         })()
@@ -67130,7 +67130,7 @@ function fmtTokens(n) {
   return String(n);
 }
 function renderFactorySecondaryPage(props) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M, _N, _O, _P, _Q, _R, _S, _T, _U, _V, _W;
   const {
     h,
     tab,
@@ -67342,6 +67342,127 @@ function renderFactorySecondaryPage(props) {
           )
         )
       ),
+      // ── PAINEL DE SAÚDE & PROACTIVE ASSURANCE DA HOLDING (SPEC-0027 FR-004) ──
+      props.systemHealth && h(
+        "section",
+        { className: "of-card-pad", "data-holding-system-health": "true", style: { display: "flex", flexDirection: "column", gap: "12px" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" } },
+          h(
+            "div",
+            null,
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+              h("span", { style: { fontSize: "14px", fontWeight: 700 } }, "Saúde & Assurance da Holding (Proactive Sensors)"),
+              h(
+                "span",
+                {
+                  className: "of-pill",
+                  "data-tone": props.systemHealth.status === "healthy" ? "done" : props.systemHealth.status === "critical" ? "failed" : "waiting"
+                },
+                `${props.systemHealth.score}/100 · ${props.systemHealth.status === "healthy" ? "SAUDÁVEL" : props.systemHealth.status === "critical" ? "CRÍTICO" : "ATENÇÃO"}`
+              )
+            ),
+            h("div", { className: "of-muted", style: { fontSize: "11px", marginTop: "2px" } }, "Sondas ativas de integridade SHA-256, sensores da esteira, governança do portfólio e ecossistema Buzz.")
+          ),
+          props.onHealthAction && h(
+            "button",
+            { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "4px 10px" }, onClick: () => props.onHealthAction("audit_sha") },
+            "↻ Reauditar Saúde"
+          )
+        ),
+        h(
+          "div",
+          { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))", gap: "8px" } },
+          props.systemHealth.pillars.map(
+            (pil) => h(
+              "div",
+              { key: pil.id, className: "of-surface", style: { padding: "9px 11px", display: "flex", flexDirection: "column", gap: "4px" } },
+              h(
+                "div",
+                { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
+                h("span", { className: "of-meter-label" }, pil.label),
+                h("span", { className: "of-pill", "data-tone": pil.status === "healthy" ? "done" : pil.status === "critical" ? "failed" : "waiting", style: { fontSize: "10px" } }, `${pil.score}%`)
+              ),
+              h("div", { className: "of-muted", style: { fontSize: "11px" } }, pil.summary)
+            )
+          )
+        ),
+        props.systemHealth.findings.length === 0 ? h("div", { style: { fontSize: "11.5px", color: "var(--status-done)" } }, "✓ Nenhuma inconsistência detectada pelos sensores ativos da Holding.") : h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+          props.systemHealth.findings.slice(0, 6).map(
+            (f) => h(
+              "div",
+              { key: f.id, className: "of-surface", style: { padding: "8px 11px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" } },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "flex-start", gap: "8px", minWidth: 0, flex: 1 } },
+                h("span", { className: "of-pill", "data-tone": f.severity === "critical" ? "failed" : f.severity === "warn" ? "waiting" : "idle", style: { fontSize: "9.5px", flexShrink: 0 } }, f.severity.toUpperCase()),
+                h(
+                  "div",
+                  { style: { minWidth: 0 } },
+                  h("div", { style: { fontSize: "12px", fontWeight: 600 } }, f.title),
+                  h("div", { className: "of-muted", style: { fontSize: "11px" } }, f.detail)
+                )
+              ),
+              f.actionLabel && f.actionKind && props.onHealthAction && h(
+                "button",
+                { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px", flexShrink: 0 }, onClick: () => props.onHealthAction(f.actionKind) },
+                f.actionLabel
+              )
+            )
+          )
+        )
+      ),
+      // ── BASE DE CONHECIMENTO · BUZZ DOCS NATIVOS (KIND 45010) & PLUGINS EMBUTIDOS (SPEC-0027 FR-003) ──
+      h(
+        "section",
+        { className: "of-card-pad", "data-orgfy-buzz-docs-hub": "true", style: { display: "flex", flexDirection: "column", gap: "10px" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
+          h(
+            "div",
+            null,
+            h("div", { style: { fontSize: "13.5px", fontWeight: 700 } }, `Base de Conhecimento · Buzz Docs (${((_k = (_j = props.buzzDocs) == null ? void 0 : _j.docs) == null ? void 0 : _k.length) ?? 0}) & Ecossistema`),
+            h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Atas do Conselho, auditorias e specs vivos em buzz.docs (Kind 45010) + atalhos diretos para Workflows e Reminders.")
+          ),
+          h(
+            "div",
+            { style: { display: "inline-flex", gap: "6px", flexWrap: "wrap" } },
+            props.onRefreshBuzzDocs && h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 8px" }, onClick: props.onRefreshBuzzDocs }, "↻"),
+            props.onOpenNewBuzzDoc && h("button", { type: "button", className: "of-btn", "data-variant": "primary", style: { fontSize: "11px", padding: "3px 9px" }, onClick: props.onOpenNewBuzzDoc }, "+ Novo Doc"),
+            props.onOpenBuzzDocsBrowser && h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: props.onOpenBuzzDocsBrowser }, "Docs ↗"),
+            props.onOpenBundledPlugin && h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: () => props.onOpenBundledPlugin("buzz.workflows", "workflows") }, "Workflows ↗"),
+            props.onOpenBundledPlugin && h("button", { type: "button", className: "of-btn", style: { fontSize: "11px", padding: "3px 9px" }, onClick: () => props.onOpenBundledPlugin("buzz.reminders", "reminders") }, "Reminders ↗")
+          )
+        ),
+        ((_m2 = (_l = props.buzzDocs) == null ? void 0 : _l.docs) == null ? void 0 : _m2.length) ? h(
+          "div",
+          { className: "of-grid-3" },
+          props.buzzDocs.docs.slice(0, 6).map(
+            (doc) => h(
+              "button",
+              {
+                key: `${doc.channel}:${doc.id}`,
+                type: "button",
+                className: "of-surface",
+                style: { padding: "9px 11px", textAlign: "left", cursor: "pointer", color: "var(--foreground)", display: "flex", flexDirection: "column", gap: "4px" },
+                onClick: () => {
+                  var _a2;
+                  return (_a2 = props.onOpenBuzzDoc) == null ? void 0 : _a2.call(props, doc);
+                }
+              },
+              h("div", { style: { fontSize: "12.5px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, doc.title),
+              doc.excerpt && h("div", { className: "of-muted", style: { fontSize: "11px", lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } }, doc.excerpt),
+              h("div", { className: "of-mono of-muted", style: { fontSize: "10px", marginTop: "auto" } }, doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString("pt-BR") : "Buzz Doc")
+            )
+          )
+        ) : h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, ((_n = props.buzzDocs) == null ? void 0 : _n.available) ? "Nenhum Buzz Doc encontrado ainda nesta comunidade. Clique em '+ Novo Doc' ou peça à OrgFy Iris para publicar uma auditoria." : ((_o = props.buzzDocs) == null ? void 0 : _o.error) || "Conecte-se ao relay do Buzz para sincronizar os Buzz Docs.")
+      ),
       // ── ORGANOGRAMA & CADEIA DE ESCALADA POR PERMISSÃO (5 NÍVEIS) ──
       h(
         "section",
@@ -67358,13 +67479,13 @@ function renderFactorySecondaryPage(props) {
           [
             {
               level: "NÍVEL 5 · ACIONISTA",
-              actor: ((_j = holding == null ? void 0 : holding.fundador) == null ? void 0 : _j.nome) || "Helton Fraga",
+              actor: ((_p = holding == null ? void 0 : holding.fundador) == null ? void 0 : _p.nome) || "Helton Fraga",
               rule: "Recebe apenas DMs e Question Cards da Bestie (Iris).",
               tone: "accent"
             },
             {
               level: "NÍVEL 4 · BESTIE BUZZ",
-              actor: ((_k = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _k.nome) || "OrgFy Iris",
+              actor: ((_q = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _q.nome) || "OrgFy Iris",
               rule: "Fixada no topo do Buzz · acesso multi-workspace · única ponte Conselho ↔ Fundador.",
               tone: "accent"
             },
@@ -67549,7 +67670,7 @@ function renderFactorySecondaryPage(props) {
             "div",
             { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" } },
             h("div", { className: "of-meter-label" }, "Locks Distribuídos Ativos (CRDT Sync)"),
-            h("span", { className: "of-pill", "data-tone": ((_l = props.crdtBackendInfo) == null ? void 0 : _l.mode) === "buzz_artifact_collection" ? "done" : "idle" }, ((_m2 = props.crdtBackendInfo) == null ? void 0 : _m2.mode) === "buzz_artifact_collection" ? "Relay CRDT" : "Cache local")
+            h("span", { className: "of-pill", "data-tone": ((_r = props.crdtBackendInfo) == null ? void 0 : _r.mode) === "buzz_artifact_collection" ? "done" : "idle" }, ((_s = props.crdtBackendInfo) == null ? void 0 : _s.mode) === "buzz_artifact_collection" ? "Relay CRDT" : "Cache local")
           ),
           (props.distributedLocks || []).length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, "Nenhum lock distribuído ativo no momento.") : (props.distributedLocks || []).map(
             (lk) => h(
@@ -67572,7 +67693,7 @@ function renderFactorySecondaryPage(props) {
     return renderFactoryInboxPage({
       h,
       tenant,
-      companyName: ((_n = status.tenantManifest) == null ? void 0 : _n.nome) || tenant,
+      companyName: ((_t = status.tenantManifest) == null ? void 0 : _t.nome) || tenant,
       status,
       automations: props.automations,
       inboxFilter,
@@ -67679,7 +67800,7 @@ function renderFactorySecondaryPage(props) {
         tenant,
         companyName: (tm == null ? void 0 : tm.nome) || tenant,
         automations: props.automations,
-        selectedId: props.selectedAutomationId || ((_o = props.automations[0]) == null ? void 0 : _o.id) || "",
+        selectedId: props.selectedAutomationId || ((_u = props.automations[0]) == null ? void 0 : _u.id) || "",
         onSelectId: props.onSelectAutomationId,
         onUpdateAutomation: props.onUpdateAutomation,
         onCreateAutomation: props.onCreateAutomation,
@@ -67701,10 +67822,10 @@ function renderFactorySecondaryPage(props) {
     );
   }
   if (tab === "agents") {
-    const tenantAgents = ((_p = status.tenantManifest) == null ? void 0 : _p.agentes) || [];
+    const tenantAgents = ((_v = status.tenantManifest) == null ? void 0 : _v.agentes) || [];
     const modelos = status.modelos || [];
-    const revisoresSurf = Object.entries(((_q = status.tenantManifest) == null ? void 0 : _q.revisoresPorSuperficie) || {});
-    const empresaNome = ((_r = status.tenantManifest) == null ? void 0 : _r.nome) || tenant;
+    const revisoresSurf = Object.entries(((_w = status.tenantManifest) == null ? void 0 : _w.revisoresPorSuperficie) || {});
+    const empresaNome = ((_x2 = status.tenantManifest) == null ? void 0 : _x2.nome) || tenant;
     return h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: "12px" } },
@@ -67739,7 +67860,7 @@ function renderFactorySecondaryPage(props) {
           h(
             "span",
             { className: "of-muted" },
-            props.tenantAgentsSource === "buzz_channel_live" ? `Time vivo do canal #${((_s = props.channelInfo) == null ? void 0 : _s.name) || tenant} (${tenantAgents.length} agentes no Buzz)` : `Fonte: empresas/${tenant}.json × Buzz Desktop (${tenantAgents.filter((a) => a.inBuzz).length}/${tenantAgents.length} provisionados)`
+            props.tenantAgentsSource === "buzz_channel_live" ? `Time vivo do canal #${((_y2 = props.channelInfo) == null ? void 0 : _y2.name) || tenant} (${tenantAgents.length} agentes no Buzz)` : `Fonte: empresas/${tenant}.json × Buzz Desktop (${tenantAgents.filter((a) => a.inBuzz).length}/${tenantAgents.length} provisionados)`
           ),
           props.onReconcileAgents && h(
             "button",
@@ -68162,8 +68283,8 @@ function renderFactorySecondaryPage(props) {
             "div",
             { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" } },
             [
-              { label: "Aprovados no Eval (≥ 8/10)", val: `${approvedCount}/${modelos.length}`, tone: "done", sub: cpSummary ? `${cpSummary.approvedCount}/${cpSummary.totalEvaluated} modelos no Hard Gate` : "tool call validado ao vivo (Gateway)" },
-              { label: "Sucesso Real 24h (sessions.db)", val: typeof (cpSummary == null ? void 0 : cpSummary.prodSuccessRate24hPct) === "number" ? `${cpSummary.prodSuccessRate24hPct.toFixed(1)}%` : `${belowCount} crítico(s)`, tone: ((cpSummary == null ? void 0 : cpSummary.prodSuccessRate24hPct) ?? 100) >= 95 ? "done" : "waiting", sub: cpSummary ? `${cpSummary.prodTurns24h.toLocaleString("pt-BR")} turnos · ${cpSummary.prodErrors24h} erros` : "migração recomendada" },
+              { label: "Aprovados no Eval (≥ 8/10)", val: `${approvedCount}/${modelos.length}`, tone: "done", sub: cpSummary ? `${Number(cpSummary.approvedCount ?? 0)}/${Number(cpSummary.totalEvaluated ?? 0)} modelos no Hard Gate` : "tool call validado ao vivo (Gateway)" },
+              { label: "Sucesso Real 24h (sessions.db)", val: typeof (cpSummary == null ? void 0 : cpSummary.prodSuccessRate24hPct) === "number" ? `${cpSummary.prodSuccessRate24hPct.toFixed(1)}%` : `${belowCount} crítico(s)`, tone: ((cpSummary == null ? void 0 : cpSummary.prodSuccessRate24hPct) ?? 100) >= 95 ? "done" : "waiting", sub: typeof (cpSummary == null ? void 0 : cpSummary.prodTurns24h) === "number" ? `${cpSummary.prodTurns24h.toLocaleString("pt-BR")} turnos · ${Number(cpSummary.prodErrors24h ?? 0)} erros` : cpSummary ? `${Number(cpSummary.autoEligibleCount ?? 0)} auto · ${Number(cpSummary.vipApprovedCount ?? cpSummary.vipCount ?? 0)} VIP` : "migração recomendada" },
               { label: "Agentes p/ Migrar", val: String(attentionCount), tone: attentionCount > 0 ? "waiting" : "done", sub: belowCount > 0 ? `${belowCount} abaixo do mínimo/offline` : "plantel alinhado ao Eval SOTA v2" },
               { label: "Vencedores ao vivo (10/10)", val: `${liveWinners.length} modelo${liveWinners.length === 1 ? "" : "s"}`, tone: "done", sub: winnersSub }
             ].map(
@@ -68245,10 +68366,10 @@ function renderFactorySecondaryPage(props) {
               cpSummary && h(
                 "div",
                 { style: { display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "auto", paddingTop: "6px", borderTop: "1px solid var(--border)" } },
-                h("span", { className: "of-pill", "data-tone": "done" }, `Auto: ${cpSummary.autoEligibleCount}`),
-                h("span", { className: "of-pill" }, `VIP: ${cpSummary.vipCount}`),
-                h("span", { className: "of-pill", "data-tone": "failed" }, `Blocked: ${cpSummary.blockedCount}`),
-                h("span", { className: "of-pill", "data-tone": "idle" }, `Free aprov.: ${cpSummary.freeApprovedCount}`)
+                h("span", { className: "of-pill", "data-tone": "done" }, `Auto: ${Number(cpSummary.autoEligibleCount ?? 0)}`),
+                h("span", { className: "of-pill" }, `VIP: ${Number(cpSummary.vipApprovedCount ?? cpSummary.vipCount ?? 0)}`),
+                h("span", { className: "of-pill", "data-tone": "failed" }, `Blocked: ${Number(cpSummary.skippedDisabled ?? cpSummary.blockedCount ?? 0)}`),
+                h("span", { className: "of-pill", "data-tone": "idle" }, `Avaliados: ${Number(cpSummary.totalEvaluated ?? cpSummary.freeApprovedCount ?? 0)}`)
               )
             )
           ),
@@ -68747,9 +68868,9 @@ function renderFactorySecondaryPage(props) {
     const papeis = Object.entries((ov == null ? void 0 : ov.papeis) || {});
     const ch = props.channelInfo;
     const ws = props.workspaceDetails;
-    const companyLabel = (ws == null ? void 0 : ws.workspaceName) || ((_t = status.tenantManifest) == null ? void 0 : _t.nome) || tenant;
+    const companyLabel = (ws == null ? void 0 : ws.workspaceName) || ((_z2 = status.tenantManifest) == null ? void 0 : _z2.nome) || tenant;
     const headings = extractCanvasHeadings(props.channelCanvas);
-    const repoSummary = ((_u = ws == null ? void 0 : ws.folders) == null ? void 0 : _u.length) ? ws.folders[0] : ((_v = status.tenantManifest) == null ? void 0 : _v.repoId) || tenant;
+    const repoSummary = ((_A = ws == null ? void 0 : ws.folders) == null ? void 0 : _A.length) ? ws.folders[0] : ((_B = status.tenantManifest) == null ? void 0 : _B.repoId) || tenant;
     const worktreeSummary = (ws == null ? void 0 : ws.worktree) ? `${ws.worktree.location} (${ws.worktree.baseBranch})` : "main";
     return h(
       "div",
@@ -68783,7 +68904,7 @@ function renderFactorySecondaryPage(props) {
               h("span", null, "·"),
               h("span", { className: "of-mono" }, `Worktree: ${worktreeSummary}`),
               h("span", null, "·"),
-              h("span", null, `${invariantes.length} invariantes · ${papeis.length || (((_x2 = (_w = status.tenantManifest) == null ? void 0 : _w.agentes) == null ? void 0 : _x2.length) ?? 0)} papéis`)
+              h("span", null, `${invariantes.length} invariantes · ${papeis.length || (((_D = (_C = status.tenantManifest) == null ? void 0 : _C.agentes) == null ? void 0 : _D.length) ?? 0)} papéis`)
             )
           )
         ),
@@ -68826,8 +68947,8 @@ function renderFactorySecondaryPage(props) {
           { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: "14px" } },
           renderBuzzCanvasViewer({
             h,
-            channelName: (ch == null ? void 0 : ch.name) || ((_y2 = status.tenantManifest) == null ? void 0 : _y2.nome) || tenant,
-            channelId: (ch == null ? void 0 : ch.channelId) || ((_z2 = status.tenantManifest) == null ? void 0 : _z2.canal) || null,
+            channelName: (ch == null ? void 0 : ch.name) || ((_E = status.tenantManifest) == null ? void 0 : _E.nome) || tenant,
+            channelId: (ch == null ? void 0 : ch.channelId) || ((_F = status.tenantManifest) == null ? void 0 : _F.canal) || null,
             content: props.channelCanvas ?? null,
             draft: props.canvasDraft ?? props.channelCanvas ?? "",
             onChangeDraft: (v2) => {
@@ -69011,6 +69132,40 @@ function renderFactorySecondaryPage(props) {
                 h("pre", { className: "of-muted", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: "10.5px", maxHeight: "150px", overflowY: "auto", fontFamily: "inherit", lineHeight: 1.45 } }, (ov == null ? void 0 : ov.agentsMd) || "Não encontrado.")
               )
             ),
+            // Buzz Docs nativos vinculados à Holding (SPEC-0027 FR-003)
+            h(
+              "details",
+              { className: "of-surface", open: Boolean((_H = (_G = props.buzzDocs) == null ? void 0 : _G.docs) == null ? void 0 : _H.length) },
+              h("summary", { style: { cursor: "pointer", padding: "8px 10px", fontSize: "12px", fontWeight: 600 } }, `Buzz Docs da Holding (${((_J = (_I = props.buzzDocs) == null ? void 0 : _I.docs) == null ? void 0 : _J.length) ?? 0})`),
+              h(
+                "div",
+                { style: { borderTop: "1px solid var(--border)", padding: "9px 10px", display: "flex", flexDirection: "column", gap: "6px" } },
+                ((_L = (_K = props.buzzDocs) == null ? void 0 : _K.docs) == null ? void 0 : _L.length) ? props.buzzDocs.docs.slice(0, 6).map(
+                  (doc) => h(
+                    "button",
+                    {
+                      key: `${doc.channel}:${doc.id}`,
+                      type: "button",
+                      className: "of-btn",
+                      "data-variant": "ghost",
+                      style: { justifyContent: "space-between", width: "100%", fontSize: "11px", padding: "4px 6px", textAlign: "left" },
+                      onClick: () => {
+                        var _a2;
+                        return (_a2 = props.onOpenBuzzDoc) == null ? void 0 : _a2.call(props, doc);
+                      }
+                    },
+                    h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, doc.title),
+                    h("span", { className: "of-muted" }, "↗")
+                  )
+                ) : h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Nenhum Buzz Doc listado ainda."),
+                h(
+                  "div",
+                  { style: { display: "flex", gap: "6px", paddingTop: "4px" } },
+                  props.onOpenNewBuzzDoc && h("button", { type: "button", className: "of-btn", style: { fontSize: "10.5px", padding: "3px 8px" }, onClick: props.onOpenNewBuzzDoc }, "+ Novo Doc"),
+                  props.onOpenBuzzDocsBrowser && h("button", { type: "button", className: "of-btn", "data-variant": "ghost", style: { fontSize: "10.5px", padding: "3px 8px" }, onClick: props.onOpenBuzzDocsBrowser }, "Ver todos ↗")
+                )
+              )
+            ),
             h(
               "details",
               { className: "of-surface" },
@@ -69030,7 +69185,7 @@ function renderFactorySecondaryPage(props) {
     );
   }
   const chInfo = props.channelInfo;
-  const settingsTenantAgents = ((_A = status.tenantManifest) == null ? void 0 : _A.agentes) || [];
+  const settingsTenantAgents = ((_M = status.tenantManifest) == null ? void 0 : _M.agentes) || [];
   const resolvedMembers = ((chInfo == null ? void 0 : chInfo.memberPubkeys) || []).map((pk) => {
     var _a2, _b2;
     const pkLow = pk.toLowerCase();
@@ -69060,7 +69215,7 @@ function renderFactorySecondaryPage(props) {
         { label: "Teto diário", val: `$${settingsForm.gastoDiaUsd}/dia`, tone: "idle", sub: `~ $${(settingsForm.gastoDiaUsd * 30).toLocaleString("pt-BR")}/mês máx.` },
         { label: "Capacidade WIP", val: `${settingsForm.agentesMax} ag · ${settingsForm.prsAbertos} PRs`, tone: "running", sub: `${settingsForm.mergesDia} merges/dia · ${settingsForm.mergePolicy}` },
         { label: "Time & Canal", val: (chInfo == null ? void 0 : chInfo.name) ? `#${chInfo.name}` : tenant, tone: props.tenantAgentsSource === "buzz_channel_live" ? "done" : "waiting", sub: `${agentMembers.length || settingsTenantAgents.length} agentes · ${humanMembers.length} humano(s)` },
-        { label: "Integridade SHA-256", val: integritySummary ? `${integritySummary.verified}/${integritySummary.total} OK` : "7 pinados", tone: (integritySummary == null ? void 0 : integritySummary.mismatches) ? "failed" : "done", sub: ((_B = props.focusState) == null ? void 0 : _B.active) ? "Modo Focus ativo" : "Focus inativo" }
+        { label: "Integridade SHA-256", val: integritySummary ? `${integritySummary.verified}/${integritySummary.total} ${integritySummary.verified === integritySummary.total ? "OK" : "ALERTA"}` : "7 pinados", tone: integritySummary ? integritySummary.mismatches > 0 ? "failed" : integritySummary.verified < integritySummary.total ? "waiting" : "done" : "idle", sub: integritySummary && integritySummary.unreadable > 0 ? `${integritySummary.unreadable} ilegível(is) — clique Auditar` : ((_N = props.focusState) == null ? void 0 : _N.active) ? "Modo Focus ativo" : "Focus inativo" }
       ].map(
         (kpi) => h(
           "div",
@@ -69092,7 +69247,7 @@ function renderFactorySecondaryPage(props) {
               h(
                 "div",
                 { style: { fontSize: "14px", fontWeight: 700, display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" } },
-                `Workspace & Canal no Buzz · #${(chInfo == null ? void 0 : chInfo.name) || ((_C = status.tenantManifest) == null ? void 0 : _C.nome) || tenant}`,
+                `Workspace & Canal no Buzz · #${(chInfo == null ? void 0 : chInfo.name) || ((_O = status.tenantManifest) == null ? void 0 : _O.nome) || tenant}`,
                 h(
                   "span",
                   { className: "of-pill", "data-tone": props.tenantAgentsSource === "buzz_channel_live" ? "done" : "waiting", style: { fontSize: "10px" } },
@@ -69120,7 +69275,7 @@ function renderFactorySecondaryPage(props) {
               )
             )
           ),
-          ((_D = props.buzzCatalog) == null ? void 0 : _D.available) && props.onLinkEnterpriseWorkspaceChannel && (() => {
+          ((_P = props.buzzCatalog) == null ? void 0 : _P.available) && props.onLinkEnterpriseWorkspaceChannel && (() => {
             var _a2, _b2;
             const catalog = props.buzzCatalog;
             const selectedChId = props.linkedChannelId || (chInfo == null ? void 0 : chInfo.channelId) || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || "";
@@ -69343,7 +69498,7 @@ function renderFactorySecondaryPage(props) {
         h(
           "div",
           { className: "of-card-pad", style: { display: "flex", flexDirection: "column", gap: "10px" } },
-          h("div", { style: { fontSize: "14px", fontWeight: 700 } }, `Modo de autonomia · ${((_E = status.tenantManifest) == null ? void 0 : _E.nome) || tenant}`),
+          h("div", { style: { fontSize: "14px", fontWeight: 700 } }, `Modo de autonomia · ${((_Q = status.tenantManifest) == null ? void 0 : _Q.nome) || tenant}`),
           h("div", { className: "of-muted" }, "Suba um degrau por vez. Áreas protegidas e regra L-01 sempre permanecem ativas."),
           h(
             "div",
@@ -69551,8 +69706,8 @@ function renderFactorySecondaryPage(props) {
               h(
                 "div",
                 { style: { display: "flex", alignItems: "center", gap: "6px" } },
-                h("span", { className: "of-pill", "data-tone": ((_F = status.holdoutStatus) == null ? void 0 : _F.status) === "pass" ? "done" : ((_G = status.holdoutStatus) == null ? void 0 : _G.status) === "fail" ? "failed" : "idle" }, status.holdoutStatus ? `${status.holdoutStatus.passed ?? 0}/${status.holdoutStatus.total ?? 0} ${status.holdoutStatus.status.toUpperCase()}` : "Não executado"),
-                ((_H = status.holdoutStatus) == null ? void 0 : _H.external_verified) && h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, `sha:${status.holdoutStatus.suite_sha256 || "ok"}`)
+                h("span", { className: "of-pill", "data-tone": ((_R = status.holdoutStatus) == null ? void 0 : _R.status) === "pass" ? "done" : ((_S = status.holdoutStatus) == null ? void 0 : _S.status) === "fail" ? "failed" : "idle" }, status.holdoutStatus ? `${status.holdoutStatus.passed ?? 0}/${status.holdoutStatus.total ?? 0} ${status.holdoutStatus.status.toUpperCase()}` : "Não executado"),
+                ((_T = status.holdoutStatus) == null ? void 0 : _T.external_verified) && h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, `sha:${status.holdoutStatus.suite_sha256 || "ok"}`)
               ),
               props.onRunHoldoutNow && h("button", { type: "button", className: "of-btn", disabled: props.runningHoldout, style: { alignSelf: "flex-start", padding: "3px 9px", fontSize: "11px" }, onClick: props.onRunHoldoutNow }, props.runningHoldout ? "Rodando..." : "▶ Rodar Holdout")
             ),
@@ -69578,7 +69733,7 @@ function renderFactorySecondaryPage(props) {
               h(
                 "div",
                 { style: { fontSize: "12px", fontWeight: 600 } },
-                ((_I = props.focusState) == null ? void 0 : _I.active) ? `🔭 Focus ativo até ${props.focusState.untilFormatted}` : "Focus inativo"
+                ((_U = props.focusState) == null ? void 0 : _U.active) ? `🔭 Focus ativo até ${props.focusState.untilFormatted}` : "Focus inativo"
               ),
               h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, "Notificações não críticas são silenciadas durante o modo Focus; apenas alertas P0/Kill Switch atravessam.")
             )
@@ -69607,7 +69762,7 @@ function renderFactorySecondaryPage(props) {
               props.evaluatingTrust ? "Calculando..." : "↻ Recalcular Escape Rate"
             )
           ),
-          ((_K = (_J = status.trustEngine) == null ? void 0 : _J.categories) == null ? void 0 : _K.length) && h(
+          ((_W = (_V = status.trustEngine) == null ? void 0 : _V.categories) == null ? void 0 : _W.length) && h(
             "div",
             { style: { display: "flex", flexDirection: "column", gap: "8px" } },
             status.trustEngine.categories.map(
@@ -71049,14 +71204,137 @@ const PINNED_HOST_COMMANDS = Object.freeze([
     sha256: "7afa5411c40c4fb7779a0f4675d5479fe4f378614fab83fe3f2dda74e197b3c7"
   }
 ]);
+const SHA256_K = new Uint32Array([
+  1116352408,
+  1899447441,
+  3049323471,
+  3921009573,
+  961987163,
+  1508970993,
+  2453635748,
+  2870763221,
+  3624381080,
+  310598401,
+  607225278,
+  1426881987,
+  1925078388,
+  2162078206,
+  2614888103,
+  3248222580,
+  3835390401,
+  4022224774,
+  264347078,
+  604807628,
+  770255983,
+  1249150122,
+  1555081692,
+  1996064986,
+  2554220882,
+  2821834349,
+  2952996808,
+  3210313671,
+  3336571891,
+  3584528711,
+  113926993,
+  338241895,
+  666307205,
+  773529912,
+  1294757372,
+  1396182291,
+  1695183700,
+  1986661051,
+  2177026350,
+  2456956037,
+  2730485921,
+  2820302411,
+  3259730800,
+  3345764771,
+  3516065817,
+  3600352804,
+  4094571909,
+  275423344,
+  430227734,
+  506948616,
+  659060556,
+  883997877,
+  958139571,
+  1322822218,
+  1537002063,
+  1747873779,
+  1955562222,
+  2024104815,
+  2227730452,
+  2361852424,
+  2428436474,
+  2756734187,
+  3204031479,
+  3329325298
+]);
+function computeUtf8Sha256PureJs(content) {
+  const bytes = new TextEncoder().encode(content);
+  const bitLen = bytes.length * 8;
+  const paddedLen = bytes.length + 9 + 63 >> 6 << 6;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 128;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 4294967296), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+  let h0 = 1779033703;
+  let h1 = 3144134277;
+  let h2 = 1013904242;
+  let h3 = 2773480762;
+  let h4 = 1359893119;
+  let h5 = 2600822924;
+  let h6 = 528734635;
+  let h7 = 1541459225;
+  const w = new Uint32Array(64);
+  for (let i = 0; i < paddedLen; i += 64) {
+    for (let t = 0; t < 16; t++) w[t] = view.getUint32(i + t * 4, false);
+    for (let t = 16; t < 64; t++) {
+      const s0 = (w[t - 15] >>> 7 | w[t - 15] << 25) ^ (w[t - 15] >>> 18 | w[t - 15] << 14) ^ w[t - 15] >>> 3;
+      const s1 = (w[t - 2] >>> 17 | w[t - 2] << 15) ^ (w[t - 2] >>> 19 | w[t - 2] << 13) ^ w[t - 2] >>> 10;
+      w[t] = w[t - 16] + s0 + w[t - 7] + s1 >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let t = 0; t < 64; t++) {
+      const S1 = (e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7);
+      const ch = e & f ^ ~e & g;
+      const temp1 = h + S1 + ch + SHA256_K[t] + w[t] >>> 0;
+      const S0 = (a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10);
+      const maj = a & b ^ a & c ^ b & c;
+      const temp2 = S0 + maj >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = d + temp1 >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = temp1 + temp2 >>> 0;
+    }
+    h0 = h0 + a >>> 0;
+    h1 = h1 + b >>> 0;
+    h2 = h2 + c >>> 0;
+    h3 = h3 + d >>> 0;
+    h4 = h4 + e >>> 0;
+    h5 = h5 + f >>> 0;
+    h6 = h6 + g >>> 0;
+    h7 = h7 + h >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map((v2) => v2.toString(16).padStart(8, "0")).join("");
+}
 async function computeUtf8Sha256(content) {
   var _a, _b;
-  const bytes = new TextEncoder().encode(content);
   if (typeof ((_b = (_a = globalThis.crypto) == null ? void 0 : _a.subtle) == null ? void 0 : _b.digest) === "function") {
-    const hashBuf = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    try {
+      const bytes = new TextEncoder().encode(content);
+      const hashBuf = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+    }
   }
-  throw new Error("Web Crypto subtle.digest indisponível");
+  return computeUtf8Sha256PureJs(content);
 }
 async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy") {
   var _a;
@@ -71126,6 +71404,522 @@ async function auditAllHostCommandsIntegrity(ctx, repoRoot = "/Users/heltonfraga
     results
   };
 }
+function createTabErrorBoundary(ctx) {
+  const React = ctx == null ? void 0 : ctx.react;
+  const h = React == null ? void 0 : React.createElement;
+  const BaseComponent = React == null ? void 0 : React.Component;
+  if (!BaseComponent || !h) {
+    return function PassthroughBoundary(props) {
+      return props.children ?? null;
+    };
+  }
+  return class OrgFyTabErrorBoundary extends BaseComponent {
+    constructor(props) {
+      super(props);
+      this.state = { hasError: false, errorMessage: "", errorTab: props.tabKey };
+    }
+    static getDerivedStateFromError(error2) {
+      return {
+        hasError: true,
+        errorMessage: error2 instanceof Error ? error2.message : String(error2 || "Erro desconhecido na aba")
+      };
+    }
+    componentDidUpdate(prevProps) {
+      if (this.state.hasError && prevProps.tabKey !== this.props.tabKey) {
+        this.setState({ hasError: false, errorMessage: "", errorTab: this.props.tabKey });
+      }
+    }
+    componentDidCatch(error2) {
+      console.error(`[ORGFY TabErrorBoundary:${this.props.tabKey}]`, error2);
+    }
+    render() {
+      if (!this.state.hasError) {
+        return this.props.children ?? null;
+      }
+      return h(
+        "div",
+        {
+          className: "of-card-pad",
+          "data-orgfy-tab-error-boundary": this.props.tabKey,
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+            borderColor: "var(--status-failed, #ef4444)",
+            maxWidth: "680px"
+          }
+        },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "8px" } },
+          h("span", { className: "of-pill", "data-tone": "failed" }, "Aba isolada com erro"),
+          h("strong", { style: { fontSize: "13.5px" } }, `Falha ao renderizar "${this.props.tabKey}"`)
+        ),
+        h(
+          "div",
+          { className: "of-muted", style: { fontSize: "12px", lineHeight: 1.5 } },
+          "O Error Boundary isolou esta aba para evitar que o plugin inteiro trave no Buzz Desktop. Você pode navegar normalmente pelas outras abas ou tentar recarregar."
+        ),
+        h(
+          "pre",
+          {
+            className: "of-mono",
+            style: {
+              margin: 0,
+              padding: "10px 12px",
+              borderRadius: "8px",
+              background: "var(--muted, rgba(0,0,0,0.25))",
+              fontSize: "11px",
+              overflowX: "auto",
+              whiteSpace: "pre-wrap"
+            }
+          },
+          this.state.errorMessage
+        ),
+        h(
+          "div",
+          { style: { display: "flex", gap: "8px" } },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "of-btn",
+              "data-variant": "primary",
+              onClick: () => {
+                var _a, _b;
+                this.setState({ hasError: false, errorMessage: "", errorTab: this.props.tabKey });
+                try {
+                  (_b = (_a = this.props).onRetry) == null ? void 0 : _b.call(_a);
+                } catch {
+                }
+              }
+            },
+            "↻ Tentar novamente"
+          )
+        )
+      );
+    }
+  };
+}
+const BUZZ_DOC_KIND = 45010;
+const BUZZ_DOC_TYPE = "buzz.doc";
+const BUZZ_DOC_LABEL = "buzz.docs";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function getTag(tags, name) {
+  if (!Array.isArray(tags)) return void 0;
+  const matched = tags.filter((t) => Array.isArray(t) && t[0] === name && t.length >= 2);
+  return matched.length === 1 ? String(matched[0][1]) : void 0;
+}
+function parseBuzzDocEvent(event) {
+  if (!event || event.kind !== BUZZ_DOC_KIND) return null;
+  const tags = event.tags;
+  if (getTag(tags, "ar") !== "1" || getTag(tags, "type") !== BUZZ_DOC_TYPE) return null;
+  const id = getTag(tags, "d");
+  const channel = getTag(tags, "h");
+  const op = getTag(tags, "op");
+  if (!id || !UUID_RE.test(id) || !channel || !UUID_RE.test(channel)) return null;
+  if (!op || !["create", "update", "move", "delete", "restore"].includes(op)) return null;
+  const deleted = op === "delete";
+  const title = deleted ? "Documento removido" : String(getTag(tags, "title") || "").trim();
+  if (!deleted && !title) return null;
+  const rawMd = String(event.content || "").trim();
+  const excerpt = rawMd.replace(/^#+\s*/gm, "").replace(/[*_`>#-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  return {
+    id,
+    channel,
+    revision: String(event.id || ""),
+    title,
+    excerpt,
+    updatedAt: Number(event.created_at || 0) * 1e3,
+    authorPubkey: String(event.pubkey || ""),
+    deleted
+  };
+}
+function extractDocAddressesFromMetadata(metadataEvents) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const ev of metadataEvents || []) {
+    if (!ev || ev.kind !== 39e3 || !Array.isArray(ev.tags)) continue;
+    const channel = getTag(ev.tags, "d");
+    if (!channel || !UUID_RE.test(channel)) continue;
+    const labels = ev.tags.filter((t) => Array.isArray(t) && t[0] === "t").map((t) => String(t[1] || ""));
+    if (!labels.includes(BUZZ_DOC_LABEL)) continue;
+    const idLabel = labels.find((l) => l.startsWith(`${BUZZ_DOC_LABEL}.`));
+    const id = idLabel ? idLabel.slice(BUZZ_DOC_LABEL.length + 1) : "";
+    if (!id || !UUID_RE.test(id)) continue;
+    const key = `${channel}:${id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id, channel });
+  }
+  return out;
+}
+async function listBuzzDocs(ctx, limit = 50) {
+  var _a;
+  try {
+    const relaySnap = typeof ((_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) === "function" ? ctx.relay.snapshot() : null;
+    const session = relaySnap == null ? void 0 : relaySnap.session;
+    if (!session || typeof session.snapshotRead !== "function") {
+      return { available: false, docs: [], error: "Sessão do relay indisponível." };
+    }
+    const relayAuthor = String(session.relayAuthor || "").trim();
+    if (!relayAuthor) {
+      return { available: false, docs: [], error: "relayAuthor indisponível." };
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 12e3);
+    try {
+      const metadata = await session.snapshotRead(
+        [
+          {
+            kinds: [39e3],
+            authors: [relayAuthor],
+            "#t": ["system"],
+            limit: Math.min(100, Math.max(10, limit))
+          }
+        ],
+        { signal: ac.signal }
+      );
+      const addresses = extractDocAddressesFromMetadata(metadata || []);
+      if (addresses.length === 0) {
+        return { available: true, docs: [] };
+      }
+      const events = await session.snapshotRead(
+        [
+          {
+            kinds: [BUZZ_DOC_KIND],
+            "#h": addresses.map((a) => a.channel),
+            "#d": addresses.map((a) => a.id),
+            limit: Math.min(100, addresses.length),
+            consistency: "strong"
+          }
+        ],
+        { signal: ac.signal }
+      );
+      const byKey = /* @__PURE__ */ new Map();
+      for (const ev of events || []) {
+        const parsed = parseBuzzDocEvent(ev);
+        if (!parsed || parsed.deleted) continue;
+        const key = `${parsed.channel}:${parsed.id}`;
+        const prev = byKey.get(key);
+        if (!prev || parsed.updatedAt >= prev.updatedAt) {
+          byKey.set(key, parsed);
+        }
+      }
+      const docs = Array.from(byKey.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+      return { available: true, docs };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    return {
+      available: false,
+      docs: [],
+      error: (err == null ? void 0 : err.message) ? String(err.message) : "Erro ao consultar Buzz Docs"
+    };
+  }
+}
+function resolveRelayScope(ctx) {
+  var _a;
+  try {
+    const snap = typeof ((_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) === "function" ? ctx.relay.snapshot() : null;
+    return typeof (snap == null ? void 0 : snap.scope) === "string" && snap.scope ? snap.scope : void 0;
+  } catch {
+    return void 0;
+  }
+}
+async function openBuzzDoc(ctx, doc) {
+  var _a;
+  if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
+  const scope = resolveRelayScope(ctx);
+  try {
+    const res = await ctx.navigation.open({
+      version: 1,
+      kind: "page",
+      pluginId: "buzz.docs",
+      pageId: "docs",
+      ...scope ? { scope } : {},
+      route: {
+        version: 1,
+        params: {
+          view: "doc",
+          id: doc.id,
+          channel: doc.channel
+        }
+      }
+    });
+    return !res || res.status === "opened";
+  } catch {
+    return false;
+  }
+}
+async function openBuzzDocsBrowser(ctx) {
+  var _a;
+  if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
+  const scope = resolveRelayScope(ctx);
+  try {
+    const res = await ctx.navigation.open({
+      version: 1,
+      kind: "page",
+      pluginId: "buzz.docs",
+      pageId: "docs",
+      ...scope ? { scope } : {},
+      route: { version: 1, params: { view: "browse" } }
+    });
+    return !res || res.status === "opened";
+  } catch {
+    return false;
+  }
+}
+async function openNewBuzzDoc(ctx) {
+  var _a, _b;
+  if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
+  const scope = resolveRelayScope(ctx);
+  const draftId = typeof ((_b = globalThis.crypto) == null ? void 0 : _b.randomUUID) === "function" ? globalThis.crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = Math.random() * 16 | 0;
+    return (c === "x" ? r : r & 3 | 8).toString(16);
+  });
+  try {
+    const res = await ctx.navigation.open({
+      version: 1,
+      kind: "page",
+      pluginId: "buzz.docs",
+      pageId: "docs",
+      ...scope ? { scope } : {},
+      route: { version: 1, params: { view: "new", draft: draftId } }
+    });
+    return !res || res.status === "opened";
+  } catch {
+    return false;
+  }
+}
+async function openBuzzBundledPage(ctx, pluginId, pageId) {
+  var _a;
+  if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
+  const scope = resolveRelayScope(ctx);
+  try {
+    const res = await ctx.navigation.open({
+      version: 1,
+      kind: "page",
+      pluginId,
+      pageId,
+      ...scope ? { scope } : {}
+    });
+    return !res || res.status === "opened";
+  } catch {
+    return false;
+  }
+}
+function clampScore(n) {
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+function statusFromScore(score) {
+  if (score >= 80) return "healthy";
+  if (score >= 55) return "degraded";
+  return "critical";
+}
+function evaluateHoldingSystemHealth(input) {
+  const findings = [];
+  const { status, holding, commandIntegrity, buzzDocs, nativeState, channelCanvas } = input;
+  let integrityScore = 100;
+  if (!commandIntegrity) {
+    integrityScore -= 20;
+    findings.push({
+      id: "sha-not-audited",
+      pillar: "integrity",
+      severity: "warn",
+      title: "Auditoria SHA-256 ainda não executada nesta sessão",
+      detail: "Os 7 comandos de host pinados em manifest.json aguardam verificação criptográfica.",
+      actionLabel: "Auditar SHA-256",
+      actionKind: "audit_sha"
+    });
+  } else if (commandIntegrity.mismatches > 0) {
+    integrityScore -= 60;
+    findings.push({
+      id: "sha-mismatch",
+      pillar: "integrity",
+      severity: "critical",
+      title: `Drift criptográfico detectado (${commandIntegrity.mismatches}/${commandIntegrity.total} scripts)`,
+      detail: "Um ou mais scripts de host.commands divergem do hash SHA-256 autorizado.",
+      actionLabel: "Auditar SHA-256",
+      actionKind: "audit_sha"
+    });
+  } else if (commandIntegrity.unreadable > 0) {
+    integrityScore -= 35;
+    findings.push({
+      id: "sha-unreadable",
+      pillar: "integrity",
+      severity: "warn",
+      title: `${commandIntegrity.unreadable}/${commandIntegrity.total} scripts ilegíveis na checagem SHA-256`,
+      detail: "Verifique permissões de leitura ou recarregue a auditoria no Buzz Desktop.",
+      actionLabel: "Reauditar",
+      actionKind: "audit_sha"
+    });
+  }
+  const belowModels = (status.modelos || []).filter((m) => m.evalStatus === "below_min" || m.evalStatus === "unsupported");
+  if (belowModels.length > 0) {
+    integrityScore -= Math.min(25, belowModels.length * 8);
+    findings.push({
+      id: "models-below-eval",
+      pillar: "integrity",
+      severity: "warn",
+      title: `${belowModels.length} agente(s) com modelo abaixo do Eval mínimo`,
+      detail: `Modelos sinalizados: ${belowModels.slice(0, 3).map((m) => m.agente).join(", ")}.`,
+      actionLabel: "Abrir Eval",
+      actionKind: "open_agents"
+    });
+  }
+  let sensorsScore = 100;
+  if (status.killSwitch) {
+    sensorsScore -= 40;
+    findings.push({
+      id: "kill-switch-active",
+      pillar: "sensors",
+      severity: "critical",
+      title: "Kill Switch ativo na empresa selecionada",
+      detail: status.pausedReason || "Novos despachos e merges estão pausados.",
+      actionLabel: "Configurações",
+      actionKind: "open_settings"
+    });
+  }
+  if (status.coordenador !== "ativo" && input.tenant !== "board") {
+    sensorsScore -= 30;
+    findings.push({
+      id: "coordinator-stopped",
+      pillar: "sensors",
+      severity: "warn",
+      title: "Coordenador da esteira reportado como parado",
+      detail: `LaunchAgent ${status.launchAgent || "xyz.orgfy.esteira-minima"} não reportou ciclo recente.`,
+      actionLabel: "Recarregar",
+      actionKind: "refresh"
+    });
+  }
+  if (!status.holdoutStatus && input.tenant !== "board") {
+    sensorsScore -= 15;
+    findings.push({
+      id: "holdout-missing",
+      pillar: "sensors",
+      severity: "warn",
+      title: "Sensor Holdout (fora do repo) ainda não executado",
+      detail: "Cenários independentes de validação não possuem execução recente registrada.",
+      actionLabel: "Rodar Holdout",
+      actionKind: "run_holdout"
+    });
+  } else if (status.holdoutStatus && status.holdoutStatus.status === "fail") {
+    sensorsScore -= 45;
+    findings.push({
+      id: "holdout-failed",
+      pillar: "sensors",
+      severity: "critical",
+      title: `Holdout falhou (${status.holdoutStatus.passed ?? 0}/${status.holdoutStatus.total ?? 0})`,
+      detail: "Regressão detectada fora do repositório pelo sensor independente.",
+      actionLabel: "Reexecutar",
+      actionKind: "run_holdout"
+    });
+  }
+  if (status.trustEngine && status.trustEngine.globalEscapeRatePct > 5) {
+    sensorsScore -= 25;
+    findings.push({
+      id: "escape-rate-high",
+      pillar: "sensors",
+      severity: "warn",
+      title: `Escape Rate elevada (${status.trustEngine.globalEscapeRatePct.toFixed(1)}%)`,
+      detail: "Falhas escapando pós-merge acima do limite de 5% — recomenda-se reforçar os gates.",
+      actionLabel: "Ver Trust Engine",
+      actionKind: "open_settings"
+    });
+  }
+  let governanceScore = 100;
+  const empresas = (holding == null ? void 0 : holding.empresas) || [];
+  const pendingCompanies = empresas.filter((e) => (e.pendenciasOnboarding || []).length > 0);
+  if (pendingCompanies.length > 0) {
+    governanceScore -= Math.min(35, pendingCompanies.length * 15);
+    findings.push({
+      id: "companies-onboarding",
+      pillar: "governance",
+      severity: "info",
+      title: `${pendingCompanies.length} empresa(s) com onboarding pendente no portfólio`,
+      detail: `${pendingCompanies.map((e) => e.nome).join(", ")} ainda possuem UUID de canal ou pubkeys em aberto.`
+    });
+  }
+  if (channelCanvas !== void 0 && (!channelCanvas || channelCanvas.trim().length === 0)) {
+    governanceScore -= 15;
+    findings.push({
+      id: "canvas-empty",
+      pillar: "governance",
+      severity: "warn",
+      title: "Canvas / Visão do canal ativo está vazio (0 caracteres)",
+      detail: "Sem Visão publicada no Canvas, agentes e Oráculo perdem o setpoint estratégico do canal.",
+      actionLabel: "Abrir Canvas",
+      actionKind: "open_vision"
+    });
+  }
+  let ecosystemScore = 100;
+  if (!nativeState.relayConnected) {
+    ecosystemScore -= 35;
+    findings.push({
+      id: "relay-disconnected",
+      pillar: "ecosystem",
+      severity: "critical",
+      title: "Assinatura em tempo real do Relay Buzz inativa",
+      detail: "Atualizações event-driven, Buzz Docs e telemetria ao vivo dependem do relay conectado.",
+      actionLabel: "Recarregar",
+      actionKind: "refresh"
+    });
+  }
+  if (buzzDocs && !buzzDocs.available) {
+    ecosystemScore -= 15;
+    findings.push({
+      id: "buzz-docs-unavailable",
+      pillar: "ecosystem",
+      severity: "info",
+      title: "Catálogo Buzz Docs indisponível nesta conexão",
+      detail: buzzDocs.error || "Conecte-se à comunidade no Buzz para sincronizar Docs nativos (Kind 45010).",
+      actionLabel: "Abrir Docs",
+      actionKind: "open_docs"
+    });
+  }
+  const pillars = [
+    {
+      id: "integrity",
+      label: "Integridade & Contratos",
+      score: clampScore(integrityScore),
+      status: statusFromScore(integrityScore),
+      summary: commandIntegrity ? `${commandIntegrity.verified}/${commandIntegrity.total} SHA-256 · ${belowModels.length} alerta(s) Eval` : "Auditoria SHA-256 pendente"
+    },
+    {
+      id: "sensors",
+      label: "Sensores da Esteira",
+      score: clampScore(sensorsScore),
+      status: statusFromScore(sensorsScore),
+      summary: status.holdoutStatus ? `Holdout ${status.holdoutStatus.passed ?? 0}/${status.holdoutStatus.total ?? 0} · Coordenador ${status.coordenador}` : `Coordenador ${status.coordenador} · Escape ${status.trustEngine ? `${status.trustEngine.globalEscapeRatePct.toFixed(1)}%` : "n/d"}`
+    },
+    {
+      id: "governance",
+      label: "Portfólio & Governança",
+      score: clampScore(governanceScore),
+      status: statusFromScore(governanceScore),
+      summary: `${empresas.length - pendingCompanies.length}/${empresas.length || 1} empresas prontas`
+    },
+    {
+      id: "ecosystem",
+      label: "Ecossistema Buzz",
+      score: clampScore(ecosystemScore),
+      status: statusFromScore(ecosystemScore),
+      summary: `${(buzzDocs == null ? void 0 : buzzDocs.available) ? `${buzzDocs.docs.length} Docs` : "Docs offline"} · QuickView ${nativeState.quickViewRegistered ? "ON" : "OFF"}`
+    }
+  ];
+  const avgScore = clampScore(pillars.reduce((acc, p) => acc + p.score, 0) / pillars.length);
+  const severityOrder = { critical: 0, warn: 1, info: 2 };
+  findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+  return {
+    score: avgScore,
+    status: statusFromScore(avgScore),
+    pillars,
+    findings,
+    evaluatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
 const GLOBAL_TABS = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -71141,6 +71935,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
+  const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp(pageProps) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G;
@@ -71224,6 +72019,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const [nativeUsage, setNativeUsage] = React.useState(null);
     const [focusState, setFocusState] = React.useState(() => readBuzzFocusState());
     const [commandIntegrity, setCommandIntegrity] = React.useState(null);
+    const [buzzDocs, setBuzzDocs] = React.useState(null);
     const [runningHoldout, setRunningHoldout] = React.useState(false);
     const [evaluatingTrust, setEvaluatingTrust] = React.useState(false);
     const [scaffoldingSubsidiary, setScaffoldingSubsidiary] = React.useState(false);
@@ -72996,11 +73792,32 @@ ${body}`
       notify2(`Auditoria SHA-256: ${summary.verified}/${summary.total} scripts íntegros.`);
     }, [notify2]);
     React.useEffect(() => {
-      if ((tab === "settings" || tab === "agents" && agentTab === "mcp") && !commandIntegrity) {
+      if ((tab === "settings" || tab === "holding" || tab === "agents" && agentTab === "mcp") && !commandIntegrity) {
         void auditAllHostCommandsIntegrity(ctx).then(setCommandIntegrity).catch(() => {
         });
       }
     }, [tab, agentTab, commandIntegrity]);
+    const refreshBuzzDocs = React.useCallback(() => {
+      void listBuzzDocs(ctx, 50).then(setBuzzDocs).catch(() => {
+      });
+    }, []);
+    React.useEffect(() => {
+      if ((tab === "holding" || tab === "vision") && liveRelaySession) {
+        refreshBuzzDocs();
+      }
+    }, [tab, liveRelaySession, refreshBuzzDocs]);
+    const systemHealth = React.useMemo(
+      () => evaluateHoldingSystemHealth({
+        tenant,
+        status: effectiveStatus,
+        holding,
+        commandIntegrity,
+        buzzDocs,
+        nativeState: getBuzzNativeState(),
+        channelCanvas
+      }),
+      [tenant, effectiveStatus, holding, commandIntegrity, buzzDocs, channelCanvas]
+    );
     const handleRunHoldoutNow = React.useCallback(async () => {
       const host = ctx == null ? void 0 : ctx.host;
       if (typeof (host == null ? void 0 : host.runCommand) !== "function") {
@@ -73667,192 +74484,214 @@ Nota: ${evidence.note}`
                 isBoardTenant,
                 Boardroom3D,
                 boardroomSeats
-              }) : renderFactorySecondaryPage({
-                h,
-                tab,
-                tenant,
-                holding,
-                telemetry,
-                channelCanvas,
-                onSelectTenant: (t) => {
-                  setTenant(t);
-                  setTab("overview");
-                },
-                onOpenAgentDm: handleOpenAgentDmInBuzz,
-                status: effectiveStatus,
-                buzzCatalog,
-                linkedWorkspaceId,
-                linkedChannelId,
-                tenantAgentsSource,
-                onLinkEnterpriseWorkspaceChannel: handleLinkEnterpriseWorkspaceChannel,
-                savingEnterpriseLink,
-                workspaceDetails,
-                workspaceDraft,
-                setWorkspaceDraft,
-                savingWorkspaceDetails,
-                onSaveWorkspaceSettings: handleSaveWorkspaceSettings,
-                liveCrew,
-                onSelectItem: setSelectedItem,
-                inboxFilter,
-                setInboxFilter,
-                costRange,
-                setCostRange,
-                autoTab,
-                setAutoTab,
-                agentTab,
-                setAgentTab,
-                settingsForm,
-                setSettingsForm,
-                onSaveSettings: () => handleControlUpdate(
-                  {
-                    mode: settingsForm.mode,
-                    autoMerge: settingsForm.autoMerge,
-                    mergePolicy: settingsForm.mergePolicy,
-                    limits: {
-                      gastoDiaUsd: settingsForm.gastoDiaUsd,
-                      mergesDia: settingsForm.mergesDia,
-                      agentes: settingsForm.agentesMax,
-                      prsAbertos: settingsForm.prsAbertos,
-                      falhasSeguidas: settingsForm.falhasSeguidas
-                    }
+              }) : h(
+                TabErrorBoundary,
+                { tabKey: `${tenant}:${tab}:${agentTab}`, onRetry: () => void refresh(tenant, false, false) },
+                renderFactorySecondaryPage({
+                  h,
+                  tab,
+                  tenant,
+                  holding,
+                  telemetry,
+                  channelCanvas,
+                  onSelectTenant: (t) => {
+                    setTenant(t);
+                    setTab("overview");
                   },
-                  `Configurações salvas em controle-${tenant}.json.`
-                ),
-                onSelectModeQuick: (mode) => {
-                  const isFactory = mode === "software_factory" || mode === "dark_factory";
-                  const existingTpls = new Set(automations.map((a) => a.templateId).filter(Boolean));
-                  const hasMissingStarter = ORGFY_AUTOMATION_TEMPLATES.some((t) => t.starter && !existingTpls.has(t.id));
-                  setAutonomyModal({
-                    open: true,
-                    targetMode: mode,
-                    // Dark Factory (100% autônomo): já vem com Auto-merge + Starter Set pré-marcados
-                    autoMerge: mode === "dark_factory" ? true : isFactory ? Boolean(settingsForm.autoMerge) : false,
-                    enableStarterSet: isFactory && hasMissingStarter
-                  });
-                },
-                onOpenChannelInBuzz: handleOpenChannelInBuzz,
-                onOpenChannelFullPage: handleOpenChannelFullPage,
-                onOpenBuzzLink: handleOpenBuzzLink,
-                Boardroom3D,
-                onReconcileAgents: handleReconcileAgentsR51,
-                agentPromptSyncMap,
-                syncingPromptKey,
-                onSyncAgentPrompt: handleSyncAgentPrompt,
-                onSyncAllOutdatedPrompts: handleSyncAllOutdatedPrompts,
-                onAgentSessionAction: handleAgentSessionAction,
-                onOpenAgentDrawer: (k) => void handleOpenNativeAgentProfile(k),
-                onSaveAgentProfile: handleSaveAgentProfile,
-                editingAgentKey,
-                setEditingAgentKey,
-                agentEditDraft,
-                setAgentEditDraft,
-                canvasDraft,
-                setCanvasDraft,
-                canvasMode,
-                setCanvasMode,
-                canvasWritable,
-                canvasSaving,
-                onSaveCanvas: handleSaveCanvas,
-                onReloadCanvas: handleReloadCanvas,
-                canvasHistory,
-                channelInfo,
-                editingChannelDetails,
-                setEditingChannelDetails,
-                channelDetailsDraft,
-                setChannelDetailsDraft,
-                savingChannelDetails,
-                onSaveChannelDetails: handleSaveChannelDetails,
-                onChannelDiagnostic: handleChannelDiagnostic,
-                onCopyText: handleCopyText,
-                resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-                automations,
-                selectedAutomationId,
-                onSelectAutomationId: setSelectedAutomationId,
-                onUpdateAutomation: handleUpdateAutomation,
-                onCreateAutomation: handleCreateAutomation,
-                onDeleteAutomation: handleDeleteAutomation,
-                onSaveAutomations: () => void persistAutomations(automations, true),
-                onRunAutomationNow: handleRunAutomationNow,
-                onExportAutomationYaml: handleExportAutomationYaml,
-                onExportAutomationMarkdown: handleExportAutomationMarkdown,
-                onImportAutomation: handleImportAutomation,
-                onAddStarterSet: handleAddStarterSet,
-                automationView,
-                setAutomationView,
-                runningAutomationId,
-                QuestionCardsPanel,
-                questionCards,
-                crdtBackendInfo: crdtStore.getBackendInfo(),
-                onAnswerQuestionCard: handleAnswerQuestionCard,
-                onDismissQuestionCard: handleDismissQuestionCard,
-                nativeUsage,
-                onRefreshNativeUsage: () => void refreshNativeUsage(),
-                focusState,
-                commandIntegrity,
-                onAuditCommandIntegrity: () => void handleAuditCommandIntegrity(),
-                onRunHoldoutNow: () => void handleRunHoldoutNow(),
-                runningHoldout,
-                councilDeliberations,
-                distributedLocks,
-                onCreateCouncilDeliberation: handleCreateCouncilDeliberation,
-                onVoteCouncilDeliberation: handleVoteCouncilDeliberation,
-                onReleaseDistributedLock: handleReleaseDistributedLock,
-                onAutomateFromSession: handleAutomateFromSession,
-                onEvaluateTrustEngine: handleEvaluateTrustEngine,
-                evaluatingTrust,
-                onScaffoldSubsidiary: handleScaffoldSubsidiary,
-                scaffoldingSubsidiary,
-                subsidiaryDraft,
-                setSubsidiaryDraft,
-                evalFilter,
-                setEvalFilter,
-                mcpTools,
-                mcpSearch,
-                setMcpSearch,
-                mcpCategory,
-                setMcpCategory,
-                onOpenAgentProfile: handleOpenNativeAgentProfile,
-                onOpenAgentActivity: handleOpenNativeAgentActivity,
-                onMigrateSingleAgentModel: async (agentKey, target) => {
-                  await handleSaveAgentProfile(agentKey, { provider: target.provider, model: target.model });
-                },
-                usageDimension,
-                setUsageDimension,
-                usageMetric,
-                setUsageMetric,
-                usageHoverDay,
-                setUsageHoverDay,
-                usageFilterModel,
-                setUsageFilterModel,
-                pricesOpen,
-                setPricesOpen,
-                onOpenSettings: () => setTab("settings"),
-                inboxDismissedIds,
-                onInboxDismissIds: handleInboxDismissIds,
-                onInboxRestoreIds: handleInboxRestoreIds,
-                confirmBulkDismiss,
-                setConfirmBulkDismiss,
-                lastBulkDismiss,
-                onOpenItemInBuzz: handleOpenInBuzz,
-                onRetryInboxItem: (item) => {
-                  var _a2;
-                  const cooName = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
-                  const cooAg = tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
-                  const agentKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg == null ? void 0 : cooAg.key) || "";
-                  void wakeAgentInBuzz({
-                    agentKey,
-                    agentName: cooName,
-                    pubkey: cooAg == null ? void 0 : cooAg.pubkey,
-                    preferDm: true,
-                    postInChat: true,
-                    text: `@${cooName} [RETRY INBOX · ${tenant}] Reexecutar/destravar #${item.id.slice(0, 8)} — ${item.title}${item.reason ? ` (${item.reason})` : ""}`
-                  }).then((res) => {
-                    notify2(res.ok ? `Reexecução solicitada para ${cooName} ✓` : `Falha ao acionar ${cooName}: ${res.error}`);
-                  });
-                },
-                onResumeFactory: () => handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
-                onOpenFactoryPanel: () => setTab("overview")
-              })
+                  onOpenAgentDm: handleOpenAgentDmInBuzz,
+                  status: effectiveStatus,
+                  buzzCatalog,
+                  linkedWorkspaceId,
+                  linkedChannelId,
+                  tenantAgentsSource,
+                  onLinkEnterpriseWorkspaceChannel: handleLinkEnterpriseWorkspaceChannel,
+                  savingEnterpriseLink,
+                  workspaceDetails,
+                  workspaceDraft,
+                  setWorkspaceDraft,
+                  savingWorkspaceDetails,
+                  onSaveWorkspaceSettings: handleSaveWorkspaceSettings,
+                  liveCrew,
+                  onSelectItem: setSelectedItem,
+                  inboxFilter,
+                  setInboxFilter,
+                  costRange,
+                  setCostRange,
+                  autoTab,
+                  setAutoTab,
+                  agentTab,
+                  setAgentTab,
+                  settingsForm,
+                  setSettingsForm,
+                  onSaveSettings: () => handleControlUpdate(
+                    {
+                      mode: settingsForm.mode,
+                      autoMerge: settingsForm.autoMerge,
+                      mergePolicy: settingsForm.mergePolicy,
+                      limits: {
+                        gastoDiaUsd: settingsForm.gastoDiaUsd,
+                        mergesDia: settingsForm.mergesDia,
+                        agentes: settingsForm.agentesMax,
+                        prsAbertos: settingsForm.prsAbertos,
+                        falhasSeguidas: settingsForm.falhasSeguidas
+                      }
+                    },
+                    `Configurações salvas em controle-${tenant}.json.`
+                  ),
+                  onSelectModeQuick: (mode) => {
+                    const isFactory = mode === "software_factory" || mode === "dark_factory";
+                    const existingTpls = new Set(automations.map((a) => a.templateId).filter(Boolean));
+                    const hasMissingStarter = ORGFY_AUTOMATION_TEMPLATES.some((t) => t.starter && !existingTpls.has(t.id));
+                    setAutonomyModal({
+                      open: true,
+                      targetMode: mode,
+                      // Dark Factory (100% autônomo): já vem com Auto-merge + Starter Set pré-marcados
+                      autoMerge: mode === "dark_factory" ? true : isFactory ? Boolean(settingsForm.autoMerge) : false,
+                      enableStarterSet: isFactory && hasMissingStarter
+                    });
+                  },
+                  onOpenChannelInBuzz: handleOpenChannelInBuzz,
+                  onOpenChannelFullPage: handleOpenChannelFullPage,
+                  onOpenBuzzLink: handleOpenBuzzLink,
+                  Boardroom3D,
+                  onReconcileAgents: handleReconcileAgentsR51,
+                  agentPromptSyncMap,
+                  syncingPromptKey,
+                  onSyncAgentPrompt: handleSyncAgentPrompt,
+                  onSyncAllOutdatedPrompts: handleSyncAllOutdatedPrompts,
+                  onAgentSessionAction: handleAgentSessionAction,
+                  onOpenAgentDrawer: (k) => void handleOpenNativeAgentProfile(k),
+                  onSaveAgentProfile: handleSaveAgentProfile,
+                  editingAgentKey,
+                  setEditingAgentKey,
+                  agentEditDraft,
+                  setAgentEditDraft,
+                  canvasDraft,
+                  setCanvasDraft,
+                  canvasMode,
+                  setCanvasMode,
+                  canvasWritable,
+                  canvasSaving,
+                  onSaveCanvas: handleSaveCanvas,
+                  onReloadCanvas: handleReloadCanvas,
+                  canvasHistory,
+                  channelInfo,
+                  editingChannelDetails,
+                  setEditingChannelDetails,
+                  channelDetailsDraft,
+                  setChannelDetailsDraft,
+                  savingChannelDetails,
+                  onSaveChannelDetails: handleSaveChannelDetails,
+                  onChannelDiagnostic: handleChannelDiagnostic,
+                  onCopyText: handleCopyText,
+                  resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
+                  automations,
+                  selectedAutomationId,
+                  onSelectAutomationId: setSelectedAutomationId,
+                  onUpdateAutomation: handleUpdateAutomation,
+                  onCreateAutomation: handleCreateAutomation,
+                  onDeleteAutomation: handleDeleteAutomation,
+                  onSaveAutomations: () => void persistAutomations(automations, true),
+                  onRunAutomationNow: handleRunAutomationNow,
+                  onExportAutomationYaml: handleExportAutomationYaml,
+                  onExportAutomationMarkdown: handleExportAutomationMarkdown,
+                  onImportAutomation: handleImportAutomation,
+                  onAddStarterSet: handleAddStarterSet,
+                  automationView,
+                  setAutomationView,
+                  runningAutomationId,
+                  QuestionCardsPanel,
+                  questionCards,
+                  crdtBackendInfo: crdtStore.getBackendInfo(),
+                  onAnswerQuestionCard: handleAnswerQuestionCard,
+                  onDismissQuestionCard: handleDismissQuestionCard,
+                  nativeUsage,
+                  onRefreshNativeUsage: () => void refreshNativeUsage(),
+                  focusState,
+                  commandIntegrity,
+                  onAuditCommandIntegrity: () => void handleAuditCommandIntegrity(),
+                  systemHealth,
+                  onHealthAction: (kind) => {
+                    if (kind === "audit_sha") void handleAuditCommandIntegrity();
+                    else if (kind === "run_holdout") void handleRunHoldoutNow();
+                    else if (kind === "open_vision") setTab("vision");
+                    else if (kind === "open_docs") void openBuzzDocsBrowser(ctx);
+                    else if (kind === "open_agents") {
+                      setTab("agents");
+                      setAgentTab("eval");
+                    } else if (kind === "open_settings") setTab("settings");
+                    else if (kind === "refresh") void refresh(tenant, false, false);
+                  },
+                  buzzDocs,
+                  onRefreshBuzzDocs: refreshBuzzDocs,
+                  onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc),
+                  onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx),
+                  onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx),
+                  onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId),
+                  onRunHoldoutNow: () => void handleRunHoldoutNow(),
+                  runningHoldout,
+                  councilDeliberations,
+                  distributedLocks,
+                  onCreateCouncilDeliberation: handleCreateCouncilDeliberation,
+                  onVoteCouncilDeliberation: handleVoteCouncilDeliberation,
+                  onReleaseDistributedLock: handleReleaseDistributedLock,
+                  onAutomateFromSession: handleAutomateFromSession,
+                  onEvaluateTrustEngine: handleEvaluateTrustEngine,
+                  evaluatingTrust,
+                  onScaffoldSubsidiary: handleScaffoldSubsidiary,
+                  scaffoldingSubsidiary,
+                  subsidiaryDraft,
+                  setSubsidiaryDraft,
+                  evalFilter,
+                  setEvalFilter,
+                  mcpTools,
+                  mcpSearch,
+                  setMcpSearch,
+                  mcpCategory,
+                  setMcpCategory,
+                  onOpenAgentProfile: handleOpenNativeAgentProfile,
+                  onOpenAgentActivity: handleOpenNativeAgentActivity,
+                  onMigrateSingleAgentModel: async (agentKey, target) => {
+                    await handleSaveAgentProfile(agentKey, { provider: target.provider, model: target.model });
+                  },
+                  usageDimension,
+                  setUsageDimension,
+                  usageMetric,
+                  setUsageMetric,
+                  usageHoverDay,
+                  setUsageHoverDay,
+                  usageFilterModel,
+                  setUsageFilterModel,
+                  pricesOpen,
+                  setPricesOpen,
+                  onOpenSettings: () => setTab("settings"),
+                  inboxDismissedIds,
+                  onInboxDismissIds: handleInboxDismissIds,
+                  onInboxRestoreIds: handleInboxRestoreIds,
+                  confirmBulkDismiss,
+                  setConfirmBulkDismiss,
+                  lastBulkDismiss,
+                  onOpenItemInBuzz: handleOpenInBuzz,
+                  onRetryInboxItem: (item) => {
+                    var _a2;
+                    const cooName = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
+                    const cooAg = tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
+                    const agentKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg == null ? void 0 : cooAg.key) || "";
+                    void wakeAgentInBuzz({
+                      agentKey,
+                      agentName: cooName,
+                      pubkey: cooAg == null ? void 0 : cooAg.pubkey,
+                      preferDm: true,
+                      postInChat: true,
+                      text: `@${cooName} [RETRY INBOX · ${tenant}] Reexecutar/destravar #${item.id.slice(0, 8)} — ${item.title}${item.reason ? ` (${item.reason})` : ""}`
+                    }).then((res) => {
+                      notify2(res.ok ? `Reexecução solicitada para ${cooName} ✓` : `Falha ao acionar ${cooName}: ${res.error}`);
+                    });
+                  },
+                  onResumeFactory: () => handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
+                  onOpenFactoryPanel: () => setTab("overview")
+                })
+              )
             ),
             h(AgentActivityDrawer, {
               target: activityDrawerTarget,
@@ -74596,7 +75435,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 - [Executor]: use 'orgfy_handoff_pack' ao retomar; mantenha 'orgfy_card_progress' atualizado; edite apenas Escrita exclusiva; se 'git push relay' der exit 128, pegue o header via 'buzz__repo' com GIT_CONFIG_COUNT=1.
 - [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: OBSOLETO — FECHAR PR' recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito' ou 'GATE: recusado' (nunca debugue porteiro.py em revisão).
 - [COO]: antes de delegar chame 'orgfy_roster_live' e 'orgfy_smart_dispatch'; limite exploração a 10 shells; escale Agente -> COO -> CEO Empresa -> Iris (só último caso). Todo wake '[ORGFY RADAR AUTO-CURA]' exige 1 desfecho fechado: (A) erro API -> stop + 'orgfy_model_failover'; (B) aberto -> 'orgfy_session_stop(relaunch=true, reset_session_before_relaunch=true)'; (C) já na main -> stop sem relançar. Use 'python3 ferramentas/assign_issue.py' (nunca 'buzz issues assign' direto) e 'python3 ferramentas/issue_status.py --resumo' para placar.
-- [CEO / Board]: delegue sempre com alvo fechado (1-3 arquivos + critério L-22 + o que não refazer). Você tem autonomia via 'orgfy_ajustar_limites' para recalibrar teto diário (gastoDiaUsd), mergesDia, agentes e prsAbertos de cada empresa conforme a demanda real, e 'orgfy_reconciliar_agentes(dry_run=false)' para corrigir modelos reprovados no Eval.`
+- [CEO / Board]: delegue sempre com alvo fechado (1-3 arquivos + critério L-22 + o que não refazer). Para auditorias, atas do Conselho, relatórios executivos e specs longos, publique como Buzz Doc vivo ('doc_create'/'doc_update' de buzz.docs) em vez de texto solto no chat. Você tem autonomia via 'orgfy_ajustar_limites' para recalibrar teto diário (gastoDiaUsd), mergesDia, agentes e prsAbertos de cada empresa conforme a demanda real, e 'orgfy_reconciliar_agentes(dry_run=false)' para corrigir modelos reprovados no Eval.`
       });
       console.log("[ORGFY] ctx.agents.addInstructions registrado com sucesso.");
     } catch (err) {
@@ -74646,6 +75485,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 }
 export {
   AVAILABLE_AGENTS,
+  BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
@@ -74683,14 +75523,19 @@ export {
   clearDeferredFocusNotices,
   collectBuzzNativeUsage,
   computeNextAutomationRuns,
+  computeUtf8Sha256,
+  computeUtf8Sha256PureJs,
   createCanonicalCard,
   createOrgFyQuickViewComponent,
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
+  createTabErrorBoundary,
   dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
+  evaluateHoldingSystemHealth,
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
+  extractDocAddressesFromMetadata,
   fetchFactoryStatus,
   filterQuickViewItems,
   formatOrgfyAttentionText,
@@ -74705,7 +75550,13 @@ export {
   inject,
   insertOrgfyPickerEntry,
   isUnsupportedAgentModel,
+  listBuzzDocs,
   notifyRespectingFocus,
+  openBuzzBundledPage,
+  openBuzzDoc,
+  openBuzzDocsBrowser,
+  openNewBuzzDoc,
+  parseBuzzDocEvent,
   parseBuzzOrgfyEntityUrl,
   parseCardProgress,
   parseEvalTable,

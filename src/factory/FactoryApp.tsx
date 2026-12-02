@@ -82,6 +82,10 @@ import { auditAllHostCommandsIntegrity, type CommandIntegrityAuditSummary } from
 import { buildUnifiedOrgfyTools } from "../tools/registry";
 import { loadLiveGatewayModelCatalog, pickLiveRecommendedModel } from "../components/AgentOrgfyTab";
 import { ORGFY_QUICK_NAV_EVENT, ORGFY_QUICK_NAV_STORAGE_KEY, type OrgFyQuickNavPayload } from "../components/OrgFyQuickView";
+import { createTabErrorBoundary } from "../components/TabErrorBoundary";
+import { listBuzzDocs, openBuzzBundledPage, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, type BuzzDocsCatalogSnapshot } from "../services/buzz-docs-live";
+import { evaluateHoldingSystemHealth } from "../services/system-health";
+import { getBuzzNativeState } from "../services/buzz-native";
 
 type FactoryTab =
   | "holding"
@@ -116,6 +120,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
+  const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
 
   return function OrgFyFactoryApp(pageProps?: { navigation?: any }) {
@@ -200,6 +205,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [nativeUsage, setNativeUsage] = React.useState<BuzzNativeUsageSnapshot | null>(null);
     const [focusState, setFocusState] = React.useState<BuzzFocusState>(() => readBuzzFocusState());
     const [commandIntegrity, setCommandIntegrity] = React.useState<CommandIntegrityAuditSummary | null>(null);
+    const [buzzDocs, setBuzzDocs] = React.useState<BuzzDocsCatalogSnapshot | null>(null);
     const [runningHoldout, setRunningHoldout] = React.useState<boolean>(false);
     const [evaluatingTrust, setEvaluatingTrust] = React.useState<boolean>(false);
     const [scaffoldingSubsidiary, setScaffoldingSubsidiary] = React.useState<boolean>(false);
@@ -2181,10 +2187,34 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     }, [notify]);
 
     React.useEffect(() => {
-      if ((tab === "settings" || (tab === "agents" && agentTab === "mcp")) && !commandIntegrity) {
+      if ((tab === "settings" || tab === "holding" || (tab === "agents" && agentTab === "mcp")) && !commandIntegrity) {
         void auditAllHostCommandsIntegrity(ctx).then(setCommandIntegrity).catch(() => {});
       }
     }, [tab, agentTab, commandIntegrity]);
+
+    const refreshBuzzDocs = React.useCallback(() => {
+      void listBuzzDocs(ctx, 50).then(setBuzzDocs).catch(() => {});
+    }, []);
+
+    React.useEffect(() => {
+      if ((tab === "holding" || tab === "vision") && liveRelaySession) {
+        refreshBuzzDocs();
+      }
+    }, [tab, liveRelaySession, refreshBuzzDocs]);
+
+    const systemHealth = React.useMemo(
+      () =>
+        evaluateHoldingSystemHealth({
+          tenant,
+          status: effectiveStatus,
+          holding,
+          commandIntegrity,
+          buzzDocs,
+          nativeState: getBuzzNativeState(),
+          channelCanvas,
+        }),
+      [tenant, effectiveStatus, holding, commandIntegrity, buzzDocs, channelCanvas]
+    );
 
     const handleRunHoldoutNow = React.useCallback(async () => {
       const host = (ctx as any)?.host;
@@ -2941,7 +2971,10 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     Boardroom3D,
                     boardroomSeats,
                   })
-                : renderFactorySecondaryPage({
+                : h(
+                    TabErrorBoundary,
+                    { tabKey: `${tenant}:${tab}:${agentTab}`, onRetry: () => void refresh(tenant, false, false) },
+                    renderFactorySecondaryPage({
                     h,
                     tab,
                     tenant,
@@ -3065,6 +3098,22 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     focusState,
                     commandIntegrity,
                     onAuditCommandIntegrity: () => void handleAuditCommandIntegrity(),
+                    systemHealth,
+                    onHealthAction: (kind) => {
+                      if (kind === "audit_sha") void handleAuditCommandIntegrity();
+                      else if (kind === "run_holdout") void handleRunHoldoutNow();
+                      else if (kind === "open_vision") setTab("vision");
+                      else if (kind === "open_docs") void openBuzzDocsBrowser(ctx);
+                      else if (kind === "open_agents") { setTab("agents"); setAgentTab("eval"); }
+                      else if (kind === "open_settings") setTab("settings");
+                      else if (kind === "refresh") void refresh(tenant, false, false);
+                    },
+                    buzzDocs,
+                    onRefreshBuzzDocs: refreshBuzzDocs,
+                    onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc),
+                    onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx),
+                    onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx),
+                    onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId),
                     onRunHoldoutNow: () => void handleRunHoldoutNow(),
                     runningHoldout,
                     councilDeliberations,
@@ -3130,6 +3179,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                       handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
                     onOpenFactoryPanel: () => setTab("overview"),
                   })
+                )
             ),
             h(AgentActivityDrawer, {
               target: activityDrawerTarget,
