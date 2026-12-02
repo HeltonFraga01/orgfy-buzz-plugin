@@ -81,6 +81,7 @@ import { notifyRespectingFocus, readBuzzFocusState, subscribeBuzzFocus, type Buz
 import { auditAllHostCommandsIntegrity, type CommandIntegrityAuditSummary } from "../services/command-integrity";
 import { buildUnifiedOrgfyTools } from "../tools/registry";
 import { loadLiveGatewayModelCatalog, pickLiveRecommendedModel } from "../components/AgentOrgfyTab";
+import { ORGFY_QUICK_NAV_EVENT, ORGFY_QUICK_NAV_STORAGE_KEY, type OrgFyQuickNavPayload } from "../components/OrgFyQuickView";
 
 type FactoryTab =
   | "holding"
@@ -117,7 +118,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const crdtStore = getOrgfyCrdtStore(ctx);
 
-  return function OrgFyFactoryApp() {
+  return function OrgFyFactoryApp(pageProps?: { navigation?: any }) {
     const [tenant, setTenant] = React.useState<string>("orgfy");
     const [tab, setTab] = React.useState<FactoryTab>("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState<string>("");
@@ -646,6 +647,50 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         if (relayDebounceTimer) clearTimeout(relayDebounceTimer);
         unsub();
       };
+    }, [tenant, refresh]);
+
+    // SPEC-0026 FR-003: Buzz Desktop v1.0.12-ready native reload handler (⌘R / Ctrl+R atualiza apenas a Fábrica)
+    React.useEffect(() => {
+      const onReload = pageProps?.navigation?.onReload;
+      if (typeof onReload !== "function") return;
+      const dispose = onReload(() => {
+        void refresh(tenant, false, false);
+        return true;
+      });
+      return typeof dispose === "function" ? dispose : undefined;
+    }, [pageProps?.navigation, tenant, refresh]);
+
+    // SPEC-0026 FR-002: Bridge da Quick View nativa (orgfy-quick-switcher) com handoff cold-mount via sessionStorage
+    React.useEffect(() => {
+      const applyQuickNav = (payload: OrgFyQuickNavPayload | null | undefined) => {
+        if (!payload || typeof payload !== "object") return;
+        if (payload.tenant) setTenant(payload.tenant);
+        if (payload.tab) setTab(payload.tab);
+        if (payload.action === "refresh") {
+          void refresh(payload.tenant || tenant, false, false);
+        }
+      };
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          const raw = sessionStorage.getItem(ORGFY_QUICK_NAV_STORAGE_KEY);
+          if (raw) {
+            sessionStorage.removeItem(ORGFY_QUICK_NAV_STORAGE_KEY);
+            const parsed = JSON.parse(raw) as OrgFyQuickNavPayload;
+            if (parsed && Date.now() - Number(parsed.ts || 0) < 15_000) {
+              applyQuickNav(parsed);
+            }
+          }
+        }
+      } catch {}
+      const onQuickNav = (ev: Event) => {
+        const detail = (ev as CustomEvent<OrgFyQuickNavPayload>)?.detail;
+        if (detail) applyQuickNav(detail);
+      };
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener(ORGFY_QUICK_NAV_EVENT, onQuickNav);
+        return () => window.removeEventListener(ORGFY_QUICK_NAV_EVENT, onQuickNav);
+      }
+      return undefined;
     }, [tenant, refresh]);
 
     const handleControlUpdate = React.useCallback(

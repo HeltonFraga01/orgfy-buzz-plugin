@@ -222,7 +222,24 @@ import {
 import { FACTORY_SHADOW_CSS, attachFactoryShadowStyles } from "./factory/shadow-shell";
 import { PT_BR } from "./i18n/pt-BR";
 
+import {
+  ORGFY_QUICK_VIEW_ID,
+  ORGFY_QUICK_NAV_EVENT,
+  ORGFY_QUICK_NAV_STORAGE_KEY,
+  buildQuickViewItems,
+  filterQuickViewItems,
+  dispatchOrgFyQuickNavigate,
+  createOrgFyQuickViewComponent,
+} from "./components/OrgFyQuickView";
+
 export {
+  ORGFY_QUICK_VIEW_ID,
+  ORGFY_QUICK_NAV_EVENT,
+  ORGFY_QUICK_NAV_STORAGE_KEY,
+  buildQuickViewItems,
+  filterQuickViewItems,
+  dispatchOrgFyQuickNavigate,
+  createOrgFyQuickViewComponent,
   parseEvalTable,
   parseFactoryStatus,
   buildEmptyFactoryStatus,

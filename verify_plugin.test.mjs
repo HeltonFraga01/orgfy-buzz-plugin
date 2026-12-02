@@ -2810,4 +2810,56 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(texSrc.includes("export function tierBadgeCanvas"), "textures.ts deve exportar tierBadgeCanvas para o crachá L-01/CORE/T1-C no peito");
     assert.ok(crewSrc.includes('this.pool("rim", this.m.clay, { colours: true }).push(upper,'), "moldura rim do crachá deve ancorar no peito em upper");
   });
+
+  // SPECSFY: SPEC-0026 FR-002, FR-003, NFR-001, AC-002, AC-003
+  test("SPEC-0026: Buzz 1.0.11 Native Quick View (orgfy-quick-switcher + Mod+Shift+K) + 1.0.12-ready navigation?.onReload + graceful degradation", () => {
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    const appSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryApp.tsx"), "utf8");
+
+    // 1. Contrato no bundle e código-fonte
+    assert.ok(bundle.includes("data-orgfy-quick-view"), "OrgFyQuickView deve estar empacotado em plugin.js");
+    assert.ok(bundle.includes("orgfy-quick-switcher"), "ID orgfy-quick-switcher deve estar presente no bundle");
+    assert.ok(appSrc.includes("pageProps?.navigation?.onReload"), "FactoryApp deve suportar navigation?.onReload (Buzz 1.0.12)");
+    assert.ok(appSrc.includes("ORGFY_QUICK_NAV_EVENT"), "FactoryApp deve ouvir eventos de navegação da Quick View");
+
+    // 2. Filtro de itens da Quick View
+    const items = orgfyMod.buildQuickViewItems(3);
+    assert.ok(items.length >= 10, "Quick View deve oferecer empresas da Holding, telas da Fábrica e ações");
+    assert.ok(items.some((i) => i.id === "tab:floor" && i.badge === "⚡ 3"), "Quick View deve refletir turnos ativos no badge 3D");
+    const filteredLumen = orgfyMod.filterQuickViewItems(items, "lumen");
+    assert.equal(filteredLumen.length, 1);
+    assert.equal(filteredLumen[0].payload.tenant, "lumen-iptv");
+
+    // 3. Host Buzz >= 1.0.11 (com registerQuickView/openQuickView): registra Quick View e atalho Mod+Shift+K
+    const registeredQuickViews = [];
+    const openedQuickViews = [];
+    const shortcuts1011 = [];
+    const state1011 = orgfyMod.registerBuzzNativeIntegrations({
+      react: { createElement: () => null },
+      pages: {
+        registerQuickView: (qv) => registeredQuickViews.push(qv),
+        openQuickView: (id) => openedQuickViews.push(id),
+      },
+      shortcuts: {
+        register: (sc) => shortcuts1011.push(sc),
+      },
+    });
+    assert.equal(state1011.quickViewRegistered, true, "quickViewRegistered deve ser true em Buzz 1.0.11+");
+    assert.equal(registeredQuickViews.length, 1);
+    assert.equal(registeredQuickViews[0].id, "orgfy-quick-switcher");
+    assert.equal(typeof registeredQuickViews[0].component, "function");
+    const qvShortcut = shortcuts1011.find((s) => s.id === "orgfy-open-quick-switcher");
+    assert.ok(qvShortcut, "atalho orgfy-open-quick-switcher deve ser registrado");
+    assert.deepEqual(qvShortcut.binding, { key: "k", mod: true, shift: true });
+    qvShortcut.run();
+    assert.deepEqual(openedQuickViews, ["orgfy-quick-switcher"], "atalho Mod+Shift+K deve chamar ctx.pages.openQuickView");
+
+    // 4. Graceful degradation em host legado (< 1.0.11, sem registerQuickView): não lança erro e desativa flag
+    const stateLegacy = orgfyMod.registerBuzzNativeIntegrations({
+      react: { createElement: () => null },
+      pages: {},
+      shortcuts: { register: () => {} },
+    });
+    assert.equal(stateLegacy.quickViewRegistered, false, "quickViewRegistered deve ser false em hosts sem registerQuickView");
+  });
 }

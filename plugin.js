@@ -14463,6 +14463,352 @@ function registerOrgfyLiveChatRenderers(ctx) {
   }
   return { linkRegistered, linkPreviewRegistered, codeBlockRegistered };
 }
+const ORGFY_QUICK_VIEW_ID = "orgfy-quick-switcher";
+const ORGFY_QUICK_NAV_EVENT = "orgfy:quick-navigate";
+const ORGFY_QUICK_NAV_STORAGE_KEY = "orgfy_pending_quick_nav_v1";
+function buildQuickViewItems(activeTurnsCount = 0) {
+  return [
+    // Empresas da Holding
+    {
+      id: "tenant:orgfy",
+      group: "Empresas da Holding",
+      title: "OrgFy Core",
+      subtitle: "Abrir Visão Geral da fábrica principal",
+      keywords: "orgfy core empresa fabrica principal",
+      badge: "Core",
+      payload: { tenant: "orgfy", tab: "overview" }
+    },
+    {
+      id: "tenant:lumen-iptv",
+      group: "Empresas da Holding",
+      title: "Lumen IPTV",
+      subtitle: "Abrir Visão Geral da subsidiária Lumen IPTV",
+      keywords: "lumen iptv empresa subsidiaria",
+      badge: "Operacional",
+      payload: { tenant: "lumen-iptv", tab: "overview" }
+    },
+    {
+      id: "tenant:saas-tributario",
+      group: "Empresas da Holding",
+      title: "SaaS Tributário",
+      subtitle: "Abrir Visão Geral do SaaS Tributário",
+      keywords: "saas tributario fiscal empresa",
+      badge: "Planejado",
+      payload: { tenant: "saas-tributario", tab: "overview" }
+    },
+    {
+      id: "tenant:board",
+      group: "Empresas da Holding",
+      title: "Conselho da Holding (Board)",
+      subtitle: "Abrir Sala de Reunião 3D, Portfólio e Aprovações",
+      keywords: "conselho board holding iris cto cfo cpo coo cro cgo",
+      badge: "Board",
+      payload: { tenant: "board", tab: "overview" }
+    },
+    // Telas da Fábrica
+    {
+      id: "tab:floor",
+      group: "Telas da Fábrica",
+      title: "Andar 3D / Torre da Holding",
+      subtitle: "Visualização isométrica ao vivo dos agentes e esteiras",
+      keywords: "andar 3d floor torre bonecos ao vivo",
+      badge: activeTurnsCount > 0 ? `⚡ ${activeTurnsCount}` : "3D",
+      payload: { tab: "floor" }
+    },
+    {
+      id: "tab:board",
+      group: "Telas da Fábrica",
+      title: "Fábrica · Board (Kanban)",
+      subtitle: "Raias determinísticas, PRs em revisão e fila de merge",
+      keywords: "board kanban raias cards prs merge",
+      payload: { tab: "board" }
+    },
+    {
+      id: "tab:inbox",
+      group: "Telas da Fábrica",
+      title: "Inbox & Question Cards",
+      subtitle: "Itens aguardando decisão, aprovações e alertas",
+      keywords: "inbox question cards decisoes pendencias",
+      payload: { tab: "inbox" }
+    },
+    {
+      id: "tab:agents",
+      group: "Telas da Fábrica",
+      title: "Agentes, Eval & MCP Tools",
+      subtitle: "Roster vivo, reconciliação de modelos e auditoria SHA-256",
+      keywords: "agentes eval modelos mcp tools sha256",
+      payload: { tab: "agents" }
+    },
+    {
+      id: "tab:costs",
+      group: "Telas da Fábrica",
+      title: "Uso & Custos (FinOps)",
+      subtitle: "Telemetria nativa de tokens, gasto diário e sessões",
+      keywords: "uso custos finops tokens gasto diario",
+      payload: { tab: "costs" }
+    },
+    {
+      id: "tab:automations",
+      group: "Telas da Fábrica",
+      title: "Automações & Workflows",
+      subtitle: "Rotinas agendadas, templates Starter e export YAML",
+      keywords: "automacoes workflows cron rotinas",
+      payload: { tab: "automations" }
+    },
+    {
+      id: "tab:vision",
+      group: "Telas da Fábrica",
+      title: "Canvas / Visão",
+      subtitle: "Documento vivo do canal e estatuto da empresa",
+      keywords: "canvas visao estatuto regras documento",
+      payload: { tab: "vision" }
+    },
+    {
+      id: "tab:settings",
+      group: "Telas da Fábrica",
+      title: "Configurações & Limites",
+      subtitle: "Autonomia, Kill Switch, WIP e orçamento diário",
+      keywords: "configuracoes settings limites wip kill switch",
+      payload: { tab: "settings" }
+    },
+    // Ações Rápidas
+    {
+      id: "action:refresh",
+      group: "Ações Rápidas",
+      title: "Recarregar Fábrica Agora",
+      subtitle: "Sincronizar status, KPIs e controle da Holding ao vivo",
+      keywords: "recarregar refresh atualizar sincronizar",
+      badge: "⌘R",
+      payload: { action: "refresh" }
+    }
+  ];
+}
+function filterQuickViewItems(items, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return items;
+  return items.filter(
+    (item) => item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q) || item.group.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
+  );
+}
+function dispatchOrgFyQuickNavigate(ctx, payload) {
+  var _a, _b;
+  const fullPayload = { ...payload, ts: Date.now() };
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(ORGFY_QUICK_NAV_STORAGE_KEY, JSON.stringify(fullPayload));
+    }
+  } catch {
+  }
+  try {
+    if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent(ORGFY_QUICK_NAV_EVENT, { detail: fullPayload }));
+    }
+  } catch {
+  }
+  try {
+    if ((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open) {
+      void ctx.navigation.open({
+        version: 1,
+        kind: "page",
+        pluginId: "digital.cortexx.orgfy",
+        pageId: "orgfy"
+      });
+    } else if ((_b = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _b.navigate) {
+      ctx.navigation.navigate("orgfy");
+    }
+  } catch {
+  }
+}
+function createOrgFyQuickViewComponent(ctx) {
+  const React = ctx.react;
+  const h = React.createElement;
+  return function OrgFyQuickView({ close }) {
+    const [query, setQuery] = React.useState("");
+    const [selectedIndex, setSelectedIndex] = React.useState(0);
+    const inputRef = React.useRef(null);
+    const activeTurnsCount = React.useMemo(() => {
+      var _a, _b, _c, _d, _e, _f;
+      try {
+        const snap = (_f = (_e = (_d = (_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session) == null ? void 0 : _d.agentActivity) == null ? void 0 : _e.snapshot) == null ? void 0 : _f.call(_e);
+        if (!snap) return 0;
+        const local = Array.isArray(snap.local) ? snap.local : [];
+        return local.filter((r) => (r == null ? void 0 : r.state) === "working").length;
+      } catch {
+        return 0;
+      }
+    }, []);
+    const allItems = React.useMemo(() => buildQuickViewItems(activeTurnsCount), [activeTurnsCount]);
+    const filtered = React.useMemo(() => filterQuickViewItems(allItems, query), [allItems, query]);
+    React.useEffect(() => {
+      setSelectedIndex(0);
+    }, [query]);
+    React.useEffect(() => {
+      var _a, _b;
+      try {
+        (_b = (_a = inputRef.current) == null ? void 0 : _a.focus) == null ? void 0 : _b.call(_a);
+      } catch {
+      }
+    }, []);
+    const executeItem = React.useCallback(
+      (item) => {
+        if (!item) return;
+        dispatchOrgFyQuickNavigate(ctx, item.payload);
+        try {
+          close();
+        } catch {
+        }
+      },
+      [close]
+    );
+    const handleKeyDown = (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setSelectedIndex((idx) => filtered.length > 0 ? (idx + 1) % filtered.length : 0);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setSelectedIndex((idx) => filtered.length > 0 ? (idx - 1 + filtered.length) % filtered.length : 0);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        executeItem(filtered[selectedIndex]);
+      }
+    };
+    return h(
+      "div",
+      {
+        "data-orgfy-quick-view": "true",
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          width: "100%",
+          minWidth: "420px",
+          maxHeight: "460px",
+          backgroundColor: "var(--surface, var(--bg-panel, #18181b))",
+          color: "var(--foreground, var(--text-primary, #f4f4f5))",
+          fontFamily: "inherit",
+          overflow: "hidden"
+        },
+        onKeyDown: handleKeyDown
+      },
+      h(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            padding: "12px 14px",
+            borderBottom: "1px solid var(--border, rgba(255,255,255,0.1))"
+          }
+        },
+        h("span", { style: { fontSize: "12px", fontWeight: 700, color: "var(--affordance-accent-prominent, #10b981)" } }, "OrgFy"),
+        h("input", {
+          ref: inputRef,
+          type: "text",
+          value: query,
+          placeholder: "Ir para empresa, tela da fábrica ou ação...",
+          "aria-label": "Filtrar destinos do OrgFy",
+          onChange: (e) => setQuery(e.target.value),
+          style: {
+            flex: 1,
+            background: "transparent",
+            border: "none",
+            outline: "none",
+            color: "inherit",
+            fontSize: "13px",
+            fontFamily: "inherit"
+          }
+        }),
+        h(
+          "span",
+          {
+            style: {
+              fontSize: "10px",
+              opacity: 0.6,
+              fontFamily: "monospace"
+            }
+          },
+          "↑↓ · Enter · Esc"
+        )
+      ),
+      h(
+        "div",
+        {
+          style: {
+            overflowY: "auto",
+            padding: "6px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "2px"
+          }
+        },
+        filtered.length === 0 ? h(
+          "div",
+          {
+            style: {
+              padding: "24px 12px",
+              textAlign: "center",
+              fontSize: "12px",
+              opacity: 0.65
+            }
+          },
+          `Nenhum destino encontrado para "${query}".`
+        ) : filtered.map((item, idx) => {
+          const active = idx === selectedIndex;
+          return h(
+            "button",
+            {
+              key: item.id,
+              type: "button",
+              "data-quick-view-item": item.id,
+              onMouseEnter: () => setSelectedIndex(idx),
+              onClick: () => executeItem(item),
+              style: {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                width: "100%",
+                textAlign: "left",
+                padding: "8px 10px",
+                borderRadius: "7px",
+                border: "none",
+                cursor: "pointer",
+                backgroundColor: active ? "var(--affordance-selected, rgba(255,255,255,0.09))" : "transparent",
+                color: "inherit",
+                fontFamily: "inherit"
+              }
+            },
+            h(
+              "div",
+              { style: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 } },
+              h("span", { style: { fontSize: "12.5px", fontWeight: 600 } }, item.title),
+              h("span", { style: { fontSize: "11px", opacity: 0.68 } }, item.subtitle)
+            ),
+            h(
+              "div",
+              { style: { display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 } },
+              item.badge && h(
+                "span",
+                {
+                  style: {
+                    fontSize: "10px",
+                    padding: "2px 6px",
+                    borderRadius: "999px",
+                    backgroundColor: "var(--accent-3, rgba(16,185,129,0.16))",
+                    color: "var(--affordance-accent-prominent, #10b981)",
+                    fontWeight: 600
+                  }
+                },
+                item.badge
+              ),
+              h("span", { style: { fontSize: "10px", opacity: 0.5 } }, item.group)
+            )
+          );
+        })
+      )
+    );
+  };
+}
 let lastNativeState = {
   relayConnected: false,
   conversationRegistered: false,
@@ -14470,6 +14816,7 @@ let lastNativeState = {
   liveChatRenderersRegistered: false,
   sidebarRegistered: false,
   shortcutsRegistered: false,
+  quickViewRegistered: false,
   attentionSourceRegistered: false,
   otelHookRegistered: false,
   agentTabRegistered: false
@@ -14592,7 +14939,7 @@ function subscribeRelayUpdates(listener) {
   return () => relayChangeListeners.delete(listener);
 }
 function registerBuzzNativeIntegrations(ctx) {
-  var _a, _b, _c, _d, _e;
+  var _a, _b, _c, _d, _e, _f, _g;
   const state = {
     relayConnected: false,
     conversationRegistered: false,
@@ -14600,6 +14947,7 @@ function registerBuzzNativeIntegrations(ctx) {
     liveChatRenderersRegistered: false,
     sidebarRegistered: false,
     shortcutsRegistered: false,
+    quickViewRegistered: false,
     attentionSourceRegistered: false,
     otelHookRegistered: false,
     agentTabRegistered: false
@@ -14866,6 +15214,33 @@ function registerBuzzNativeIntegrations(ctx) {
     }
   } catch (err) {
     console.warn("[ORGFY v13] Falha ao registrar shortcuts:", err);
+  }
+  try {
+    const pagesApi = ctx == null ? void 0 : ctx.pages;
+    if (typeof (pagesApi == null ? void 0 : pagesApi.registerQuickView) === "function" && typeof (pagesApi == null ? void 0 : pagesApi.openQuickView) === "function" && ((_f = ctx == null ? void 0 : ctx.react) == null ? void 0 : _f.createElement)) {
+      const OrgFyQuickView = createOrgFyQuickViewComponent(ctx);
+      pagesApi.registerQuickView({
+        id: ORGFY_QUICK_VIEW_ID,
+        title: "OrgFy Quick Switcher",
+        component: OrgFyQuickView
+      });
+      if ((_g = ctx == null ? void 0 : ctx.shortcuts) == null ? void 0 : _g.register) {
+        ctx.shortcuts.register({
+          id: "orgfy-open-quick-switcher",
+          title: "OrgFy Quick Switcher (Paleta Rápida)",
+          binding: { key: "k", mod: true, shift: true },
+          run: () => {
+            try {
+              pagesApi.openQuickView(ORGFY_QUICK_VIEW_ID);
+            } catch {
+            }
+          }
+        });
+      }
+      state.quickViewRegistered = true;
+    }
+  } catch (err) {
+    console.warn("[ORGFY SPEC-0026] Falha ao registrar QuickView nativa:", err);
   }
   try {
     const agents = ctx == null ? void 0 : ctx.agents;
@@ -70767,7 +71142,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const crdtStore = getOrgfyCrdtStore(ctx);
-  return function OrgFyFactoryApp() {
+  return function OrgFyFactoryApp(pageProps) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
@@ -71252,6 +71627,48 @@ function createFactoryAppComponent(ctx, opts = {}) {
         if (relayDebounceTimer) clearTimeout(relayDebounceTimer);
         unsub();
       };
+    }, [tenant, refresh]);
+    React.useEffect(() => {
+      var _a2;
+      const onReload = (_a2 = pageProps == null ? void 0 : pageProps.navigation) == null ? void 0 : _a2.onReload;
+      if (typeof onReload !== "function") return;
+      const dispose = onReload(() => {
+        void refresh(tenant, false, false);
+        return true;
+      });
+      return typeof dispose === "function" ? dispose : void 0;
+    }, [pageProps == null ? void 0 : pageProps.navigation, tenant, refresh]);
+    React.useEffect(() => {
+      const applyQuickNav = (payload) => {
+        if (!payload || typeof payload !== "object") return;
+        if (payload.tenant) setTenant(payload.tenant);
+        if (payload.tab) setTab(payload.tab);
+        if (payload.action === "refresh") {
+          void refresh(payload.tenant || tenant, false, false);
+        }
+      };
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          const raw = sessionStorage.getItem(ORGFY_QUICK_NAV_STORAGE_KEY);
+          if (raw) {
+            sessionStorage.removeItem(ORGFY_QUICK_NAV_STORAGE_KEY);
+            const parsed = JSON.parse(raw);
+            if (parsed && Date.now() - Number(parsed.ts || 0) < 15e3) {
+              applyQuickNav(parsed);
+            }
+          }
+        }
+      } catch {
+      }
+      const onQuickNav = (ev) => {
+        const detail = ev == null ? void 0 : ev.detail;
+        if (detail) applyQuickNav(detail);
+      };
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener(ORGFY_QUICK_NAV_EVENT, onQuickNav);
+        return () => window.removeEventListener(ORGFY_QUICK_NAV_EVENT, onQuickNav);
+      }
+      return void 0;
     }, [tenant, refresh]);
     const handleControlUpdate = React.useCallback(
       async (patch, message) => {
@@ -74236,6 +74653,9 @@ export {
   ORGFY_BASE_INSTRUCTION_SECTIONS,
   ORGFY_FAILOVER_REQUEST_EVENT,
   ORGFY_GATE_SNIPPETS,
+  ORGFY_QUICK_NAV_EVENT,
+  ORGFY_QUICK_NAV_STORAGE_KEY,
+  ORGFY_QUICK_VIEW_ID,
   OrgfyCrdtStore,
   PINNED_HOST_COMMANDS,
   PT_BR,
@@ -74255,6 +74675,7 @@ export {
   buildEmptyFactoryStatus,
   buildHandoffPack,
   buildLiveAgentRoster,
+  buildQuickViewItems,
   buildUnifiedOrgfyTools,
   checkMentionTargetIdentity,
   checkThreadWakeAntiLoop,
@@ -74263,12 +74684,15 @@ export {
   collectBuzzNativeUsage,
   computeNextAutomationRuns,
   createCanonicalCard,
+  createOrgFyQuickViewComponent,
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
+  dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
   fetchFactoryStatus,
+  filterQuickViewItems,
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
   getBuzzNativeState,

@@ -16,6 +16,7 @@ import { createOrgfyPipelineAttentionSource } from "./orgfy-attention-source";
 import { createOrgfyMessageActionComponent } from "../components/OrgfyMessageActionModal";
 import { createOrgfyComposerPickerComponent } from "../components/OrgfyComposerPicker";
 import { registerOrgfyLiveChatRenderers } from "../components/OrgfyLiveChatRenderers";
+import { createOrgFyQuickViewComponent, ORGFY_QUICK_VIEW_ID } from "../components/OrgFyQuickView";
 
 export interface BuzzNativeState {
   relayConnected: boolean;
@@ -24,6 +25,7 @@ export interface BuzzNativeState {
   liveChatRenderersRegistered: boolean;
   sidebarRegistered: boolean;
   shortcutsRegistered: boolean;
+  quickViewRegistered: boolean;
   attentionSourceRegistered: boolean;
   otelHookRegistered: boolean;
   agentTabRegistered: boolean;
@@ -36,6 +38,7 @@ let lastNativeState: BuzzNativeState = {
   liveChatRenderersRegistered: false,
   sidebarRegistered: false,
   shortcutsRegistered: false,
+  quickViewRegistered: false,
   attentionSourceRegistered: false,
   otelHookRegistered: false,
   agentTabRegistered: false,
@@ -248,6 +251,7 @@ export function registerBuzzNativeIntegrations(ctx: Context | any): BuzzNativeSt
     liveChatRenderersRegistered: false,
     sidebarRegistered: false,
     shortcutsRegistered: false,
+    quickViewRegistered: false,
     attentionSourceRegistered: false,
     otelHookRegistered: false,
     agentTabRegistered: false,
@@ -524,6 +528,39 @@ export function registerBuzzNativeIntegrations(ctx: Context | any): BuzzNativeSt
     }
   } catch (err) {
     console.warn("[ORGFY v13] Falha ao registrar shortcuts:", err);
+  }
+
+  // 4b. NATIVE PLUGIN QUICK VIEW (Buzz Desktop v1.0.11+ · SPEC-0026: Mod+Shift+K)
+  // Feature-detected (L-112): hosts antigos sem registerQuickView ignoram silenciosamente.
+  try {
+    const pagesApi = ctx?.pages;
+    if (
+      typeof pagesApi?.registerQuickView === "function" &&
+      typeof pagesApi?.openQuickView === "function" &&
+      ctx?.react?.createElement
+    ) {
+      const OrgFyQuickView = createOrgFyQuickViewComponent(ctx);
+      pagesApi.registerQuickView({
+        id: ORGFY_QUICK_VIEW_ID,
+        title: "OrgFy Quick Switcher",
+        component: OrgFyQuickView,
+      });
+      if (ctx?.shortcuts?.register) {
+        ctx.shortcuts.register({
+          id: "orgfy-open-quick-switcher",
+          title: "OrgFy Quick Switcher (Paleta Rápida)",
+          binding: { key: "k", mod: true, shift: true },
+          run: () => {
+            try {
+              pagesApi.openQuickView(ORGFY_QUICK_VIEW_ID);
+            } catch {}
+          },
+        });
+      }
+      state.quickViewRegistered = true;
+    }
+  } catch (err) {
+    console.warn("[ORGFY SPEC-0026] Falha ao registrar QuickView nativa:", err);
   }
 
   // 5. NATIVE BUZZ ATTENTION SOURCE PRODUCER (`orgfy.pipeline` — eventos reais + polling dedup)
