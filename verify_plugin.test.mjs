@@ -2828,4 +2828,55 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     // O padrão antigo e inseguro não deve mais fixar o estágio sem precedência:
     assert.ok(!/stage:\s*isMerged\s*\?\s*"feito"\s*:\s*"despachado"/.test(bridgeSrc), "não deve fixar stage sem resolveKanbanStage");
   });
+
+  // SPECSFY: SPEC-0027b (Correção real de abertura com.squareup.docs, isolamento multi-tenant de Docs e SHA-256 cross-realm)
+  test("SPEC-0027b: openBuzzDoc usa com.squareup.docs + scope objeto, filterBuzzDocsForTenant isola empresas e decodeReadFileResult suporta cross-realm", async () => {
+    const docId = "11111111-2222-4333-8444-555555555555";
+    const chId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const navCalls = [];
+    const opened = await orgfyMod.openBuzzDoc(
+      {
+        relay: {
+          snapshot: () => ({
+            scope: `https://orgfy.communities.buzz.xyz:${"d".repeat(64)}`,
+            session: { viewer: "d".repeat(64), scope: `https://orgfy.communities.buzz.xyz:${"d".repeat(64)}` },
+          }),
+        },
+        navigation: { open: async (t) => { navCalls.push(t); return { status: "opened" }; } },
+      },
+      { id: docId, channel: chId }
+    );
+    assert.equal(opened, true);
+    assert.equal(navCalls[0].pluginId, "com.squareup.docs", "openBuzzDoc deve usar pluginId oficial com.squareup.docs");
+    assert.equal(typeof navCalls[0].scope, "object", "scope de navigation.open deve ser objeto { viewer, communityOrigin }");
+    assert.equal(navCalls[0].scope.communityOrigin, "https://orgfy.communities.buzz.xyz");
+    assert.equal(navCalls[0].route.params.view, "doc");
+    assert.equal(navCalls[0].route.params.id, docId);
+
+    const sampleDocs = [
+      { id: docId, channel: chId, revision: "r1", title: "Auditoria da holding, OrgFy e Buzz", excerpt: "Holding", updatedAt: 1, authorPubkey: "c".repeat(64), deleted: false, tags: [] },
+      { id: "22222222-2222-4333-8444-555555555555", channel: chId, revision: "r2", title: "Campanha Growth Studio Q4", excerpt: "Ads", updatedAt: 2, authorPubkey: "e".repeat(64), deleted: false, tags: ["growth-studio"] },
+    ];
+    const growthDocs = orgfyMod.filterBuzzDocsForTenant(sampleDocs, {
+      tenant: "growth-studio",
+      tenantName: "Cortexx Growth & Media Studio",
+      exclusiveAgentPubkeys: ["e".repeat(64)],
+      sharedLeadershipPubkeys: ["c".repeat(64)],
+    });
+    assert.equal(growthDocs.length, 1, "Growth Studio só deve enxergar seus próprios Docs");
+    assert.equal(growthDocs[0].title, "Campanha Growth Studio Q4");
+
+    const lumenDocs = orgfyMod.filterBuzzDocsForTenant(sampleDocs, {
+      tenant: "lumen-iptv",
+      tenantName: "Lumen IPTV",
+      exclusiveAgentPubkeys: ["f".repeat(64)],
+      sharedLeadershipPubkeys: ["c".repeat(64)],
+    });
+    assert.equal(lumenDocs.length, 0, "Lumen IPTV não deve receber Docs da Holding nem do Growth Studio");
+
+    const boardDocs = orgfyMod.filterBuzzDocsForTenant(sampleDocs, { tenant: "board" });
+    assert.equal(boardDocs.length, 2, "Conselho da Holding enxerga visão consolidada");
+
+    assert.equal(orgfyMod.decodeReadFileResult(Array.from(new TextEncoder().encode("ok-cross-realm"))), "ok-cross-realm");
+  });
 }

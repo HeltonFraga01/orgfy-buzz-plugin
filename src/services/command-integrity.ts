@@ -142,6 +142,28 @@ export async function computeUtf8Sha256(content: string): Promise<string> {
   return computeUtf8Sha256PureJs(content);
 }
 
+export function decodeReadFileResult(raw: any): string | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  if (ArrayBuffer.isView(raw)) {
+    return new TextDecoder().decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+  }
+  if (raw instanceof ArrayBuffer || Object.prototype.toString.call(raw) === "[object ArrayBuffer]") {
+    return new TextDecoder().decode(new Uint8Array(raw));
+  }
+  if (Array.isArray(raw) && (raw.length === 0 || typeof raw[0] === "number")) {
+    return new TextDecoder().decode(Uint8Array.from(raw));
+  }
+  if (typeof raw?.text === "string") return raw.text;
+  if (typeof raw?.content === "string") return raw.content;
+  if (typeof raw?.data === "string") return raw.data;
+  if (ArrayBuffer.isView(raw?.data)) {
+    const v = raw.data;
+    return new TextDecoder().decode(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+  }
+  return null;
+}
+
 export async function verifyHostCommandIntegrity(
   ctx: any,
   commandId: string,
@@ -167,47 +189,40 @@ export async function verifyHostCommandIntegrity(
       detail: "ctx.host.readFile indisponível neste host.",
     };
   }
-  try {
-    const fullPath = `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`;
-    const raw = await readFile(fullPath);
-    const text =
-      typeof raw === "string"
-        ? raw
-        : raw instanceof Uint8Array
-        ? new TextDecoder().decode(raw)
-        : typeof raw?.text === "string"
-        ? raw.text
-        : typeof raw?.content === "string"
-        ? raw.content
-        : null;
-    if (text === null) {
+  const candidates = [
+    `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`,
+    `~/.buzz/REPOS/orgfy/${spec.scriptPath}`,
+  ];
+  let lastErr = "Leitura retornou conteúdo vazio.";
+  for (const fullPath of candidates) {
+    try {
+      const raw = await readFile(fullPath);
+      const text = decodeReadFileResult(raw);
+      if (text === null) {
+        lastErr = `Formato não suportado (${typeof raw})`;
+        continue;
+      }
+      const actual = await computeUtf8Sha256(text);
+      const ok = actual.toLowerCase() === spec.sha256.toLowerCase();
       return {
         id: spec.id,
         scriptPath: spec.scriptPath,
         expectedSha256: spec.sha256,
-        status: "unreadable",
-        detail: "Leitura retornou conteúdo vazio.",
+        actualSha256: actual,
+        status: ok ? "verified" : "mismatch",
+        detail: ok ? "SHA-256 íntegro" : `Drift detectado (${actual.slice(0, 12)} ≠ ${spec.sha256.slice(0, 12)})`,
       };
+    } catch (err: any) {
+      lastErr = err?.message ? String(err.message) : "Erro ao ler script";
     }
-    const actual = await computeUtf8Sha256(text);
-    const ok = actual.toLowerCase() === spec.sha256.toLowerCase();
-    return {
-      id: spec.id,
-      scriptPath: spec.scriptPath,
-      expectedSha256: spec.sha256,
-      actualSha256: actual,
-      status: ok ? "verified" : "mismatch",
-      detail: ok ? "SHA-256 íntegro" : `Drift detectado (${actual.slice(0, 12)} ≠ ${spec.sha256.slice(0, 12)})`,
-    };
-  } catch (err: any) {
-    return {
-      id: spec.id,
-      scriptPath: spec.scriptPath,
-      expectedSha256: spec.sha256,
-      status: "unreadable",
-      detail: err?.message ? String(err.message) : "Erro ao ler script",
-    };
   }
+  return {
+    id: spec.id,
+    scriptPath: spec.scriptPath,
+    expectedSha256: spec.sha256,
+    status: "unreadable",
+    detail: lastErr,
+  };
 }
 
 export async function auditAllHostCommandsIntegrity(

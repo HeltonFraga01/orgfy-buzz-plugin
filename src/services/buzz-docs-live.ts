@@ -1,12 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // BUZZ DOCS & BUNDLED PLUGINS LIVE BRIDGE (SPEC-0027 FR-003)
-// Integração nativa com `buzz.docs` (Kind 45010 buzz.doc + Kind 39000 metadata)
-// e navegação para plugins embutidos do Buzz Desktop (buzz.docs, buzz.workflows,
-// buzz.reminders, buzz.repos, buzz.bestie) via APIs públicas (L-112).
+// Integração nativa com `com.squareup.docs` (Kind 45010 buzz.doc + Kind 39000)
+// e navegação para plugins embutidos do Buzz Desktop (com.squareup.docs,
+// buzz.workflows, buzz.reminders, buzz.repos, buzz.bestie) via APIs públicas (L-112).
+// Inclui isolamento multi-tenant estrito (filterBuzzDocsForTenant).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { Context } from "@buzz/author";
+import { resolveBuzzNavigationScope } from "./buzz-channel-live";
 
+export const BUZZ_DOCS_PLUGIN_ID = "com.squareup.docs";
 export const BUZZ_DOC_KIND = 45010;
 export const BUZZ_DOC_TYPE = "buzz.doc";
 export const BUZZ_DOC_LABEL = "buzz.docs";
@@ -21,6 +24,7 @@ export interface BuzzDocSummary {
   updatedAt: number;
   authorPubkey: string;
   deleted: boolean;
+  tags?: string[];
 }
 
 export interface BuzzDocsCatalogSnapshot {
@@ -54,6 +58,11 @@ export function parseBuzzDocEvent(event: any): BuzzDocSummary | null {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 140);
+  const customTags = Array.isArray(tags)
+    ? tags
+        .filter((t: any) => Array.isArray(t) && t[0] === "t" && typeof t[1] === "string")
+        .map((t: any) => String(t[1]).toLowerCase())
+    : [];
   return {
     id,
     channel,
@@ -63,6 +72,7 @@ export function parseBuzzDocEvent(event: any): BuzzDocSummary | null {
     updatedAt: Number(event.created_at || 0) * 1000,
     authorPubkey: String(event.pubkey || ""),
     deleted,
+    tags: customTags,
   };
 }
 
@@ -89,9 +99,57 @@ export function extractDocAddressesFromMetadata(
 }
 
 /**
- * Lista os Buzz Docs ativos no relay da comunidade conectada usando o mesmo protocolo
- * oficial de `buzz-app/src/bundled/docs/workspace.ts` (Kind 39000 + Kind 45010).
+ * Isolamento multi-tenant estrito de Buzz Docs na UI do OrgFy:
+ * - No Buzz Relay, cada Doc já vive em um canal privado próprio (só o Fundador + agentes convidados têm acesso).
+ * - Na UI do Fundador (que enxerga todas as empresas), esta função impede que documentos do Conselho/Holding
+ *   ou de outra subsidiária vazem visualmente dentro de uma empresa sem relação (ex.: Growth Studio).
  */
+export function filterBuzzDocsForTenant(
+  docs: readonly BuzzDocSummary[],
+  opts: {
+    tenant: string;
+    tenantName?: string;
+    exclusiveAgentPubkeys?: readonly string[];
+    sharedLeadershipPubkeys?: readonly string[];
+  }
+): BuzzDocSummary[] {
+  const slug = String(opts.tenant || "").trim().toLowerCase();
+  if (!slug || slug === "board") {
+    return [...docs];
+  }
+  const sharedSet = new Set((opts.sharedLeadershipPubkeys || []).map((p) => String(p || "").toLowerCase()).filter(Boolean));
+  const exclusiveSet = new Set(
+    (opts.exclusiveAgentPubkeys || [])
+      .map((p) => String(p || "").toLowerCase())
+      .filter((p) => Boolean(p) && !sharedSet.has(p))
+  );
+  const terms = new Set<string>([slug]);
+  if (slug.includes("-")) {
+    for (const part of slug.split("-")) {
+      if (part.length >= 4) terms.add(part);
+    }
+  }
+  const cleanName = String(opts.tenantName || "").trim().toLowerCase();
+  if (cleanName && cleanName.length >= 4) terms.add(cleanName);
+  terms.delete("cortexx");
+  terms.delete("holding");
+
+  return docs.filter((doc) => {
+    const author = String(doc.authorPubkey || "").toLowerCase();
+    if (author && exclusiveSet.has(author)) return true;
+    if (Array.isArray(doc.tags) && doc.tags.some((t) => t === slug || t === `tenant:${slug}`)) return true;
+    const haystack = `${doc.title} ${doc.excerpt}`.toLowerCase();
+    for (const term of terms) {
+      if (term === "orgfy") {
+        if (haystack.includes("orgfy")) return true;
+      } else if (haystack.includes(term)) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 export async function listBuzzDocs(ctx: Context | any, limit = 50): Promise<BuzzDocsCatalogSnapshot> {
   try {
     const relaySnap = typeof ctx?.relay?.snapshot === "function" ? ctx.relay.snapshot() : null;
@@ -157,26 +215,17 @@ export async function listBuzzDocs(ctx: Context | any, limit = 50): Promise<Buzz
   }
 }
 
-function resolveRelayScope(ctx: Context | any): string | undefined {
-  try {
-    const snap = typeof ctx?.relay?.snapshot === "function" ? ctx.relay.snapshot() : null;
-    return typeof snap?.scope === "string" && snap.scope ? snap.scope : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function openBuzzDoc(
   ctx: Context | any,
   doc: { id: string; channel: string }
 ): Promise<boolean> {
   if (!ctx?.navigation?.open) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...(scope ? { scope } : {}),
       route: {
@@ -196,12 +245,12 @@ export async function openBuzzDoc(
 
 export async function openBuzzDocsBrowser(ctx: Context | any): Promise<boolean> {
   if (!ctx?.navigation?.open) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...(scope ? { scope } : {}),
       route: { version: 1, params: { view: "browse" } },
@@ -214,7 +263,7 @@ export async function openBuzzDocsBrowser(ctx: Context | any): Promise<boolean> 
 
 export async function openNewBuzzDoc(ctx: Context | any): Promise<boolean> {
   if (!ctx?.navigation?.open) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   const draftId =
     typeof globalThis.crypto?.randomUUID === "function"
       ? globalThis.crypto.randomUUID()
@@ -226,7 +275,7 @@ export async function openNewBuzzDoc(ctx: Context | any): Promise<boolean> {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...(scope ? { scope } : {}),
       route: { version: 1, params: { view: "new", draft: draftId } },
@@ -239,16 +288,17 @@ export async function openNewBuzzDoc(ctx: Context | any): Promise<boolean> {
 
 export async function openBuzzBundledPage(
   ctx: Context | any,
-  pluginId: "buzz.docs" | "buzz.workflows" | "buzz.reminders" | "buzz.repos" | "buzz.bestie" | "buzz.inbox",
+  pluginId: "com.squareup.docs" | "buzz.docs" | "buzz.workflows" | "buzz.reminders" | "buzz.repos" | "buzz.bestie" | "buzz.inbox",
   pageId: "docs" | "workflows" | "reminders" | "repos" | "bestie" | "inbox"
 ): Promise<boolean> {
   if (!ctx?.navigation?.open) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
+  const resolvedPluginId = pluginId === "buzz.docs" ? BUZZ_DOCS_PLUGIN_ID : pluginId;
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId,
+      pluginId: resolvedPluginId,
       pageId,
       ...(scope ? { scope } : {}),
     });

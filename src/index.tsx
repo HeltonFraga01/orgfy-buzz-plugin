@@ -290,10 +290,10 @@ export { TENANTS, SVG, THEME };
 export { buildAutomationFromSession } from "./factory/AutomationEditor";
 export { collectBuzzNativeUsage } from "./services/buzz-usage-live";
 export { BUZZ_FOCUS_STORAGE_KEY, readBuzzFocusState, notifyRespectingFocus, getDeferredFocusNotices, clearDeferredFocusNotices } from "./services/buzz-focus";
-export { PINNED_HOST_COMMANDS, computeUtf8Sha256, computeUtf8Sha256PureJs, verifyHostCommandIntegrity, auditAllHostCommandsIntegrity } from "./services/command-integrity";
+export { PINNED_HOST_COMMANDS, computeUtf8Sha256, computeUtf8Sha256PureJs, decodeReadFileResult, verifyHostCommandIntegrity, auditAllHostCommandsIntegrity } from "./services/command-integrity";
 export { readBuzzLiveTelemetry } from "./factory/buzz-live-telemetry";
 export { createTabErrorBoundary } from "./components/TabErrorBoundary";
-export { BUZZ_DOC_KIND, parseBuzzDocEvent, extractDocAddressesFromMetadata, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
+export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddressesFromMetadata, filterBuzzDocsForTenant, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy

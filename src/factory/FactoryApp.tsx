@@ -83,7 +83,7 @@ import { buildUnifiedOrgfyTools } from "../tools/registry";
 import { loadLiveGatewayModelCatalog, pickLiveRecommendedModel } from "../components/AgentOrgfyTab";
 import { ORGFY_QUICK_NAV_EVENT, ORGFY_QUICK_NAV_STORAGE_KEY, type OrgFyQuickNavPayload } from "../components/OrgFyQuickView";
 import { createTabErrorBoundary } from "../components/TabErrorBoundary";
-import { listBuzzDocs, openBuzzBundledPage, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, type BuzzDocsCatalogSnapshot } from "../services/buzz-docs-live";
+import { filterBuzzDocsForTenant, listBuzzDocs, openBuzzBundledPage, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, type BuzzDocsCatalogSnapshot } from "../services/buzz-docs-live";
 import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
 
@@ -2202,6 +2202,22 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       }
     }, [tab, liveRelaySession, refreshBuzzDocs]);
 
+    const scopedBuzzDocs = React.useMemo<BuzzDocsCatalogSnapshot | null>(() => {
+      if (!buzzDocs) return null;
+      const sharedPks = [
+        holding?.ceoHolding?.pubkey || "",
+        holding?.fundador?.pubkey || "",
+        ...(holding?.conselho || []).map((c: any) => c.pubkey || ""),
+      ].filter(Boolean);
+      const filtered = filterBuzzDocsForTenant(buzzDocs.docs, {
+        tenant,
+        tenantName: effectiveStatus.tenantManifest?.nome || tenant,
+        exclusiveAgentPubkeys: tenantAgents.map((a) => a.pubkey || "").filter(Boolean),
+        sharedLeadershipPubkeys: sharedPks,
+      });
+      return { ...buzzDocs, docs: filtered };
+    }, [buzzDocs, tenant, effectiveStatus.tenantManifest?.nome, tenantAgents, holding]);
+
     const systemHealth = React.useMemo(
       () =>
         evaluateHoldingSystemHealth({
@@ -2209,11 +2225,11 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           status: effectiveStatus,
           holding,
           commandIntegrity,
-          buzzDocs,
+          buzzDocs: scopedBuzzDocs,
           nativeState: getBuzzNativeState(),
           channelCanvas,
         }),
-      [tenant, effectiveStatus, holding, commandIntegrity, buzzDocs, channelCanvas]
+      [tenant, effectiveStatus, holding, commandIntegrity, scopedBuzzDocs, channelCanvas]
     );
 
     const handleRunHoldoutNow = React.useCallback(async () => {
@@ -3108,12 +3124,12 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                       else if (kind === "open_settings") setTab("settings");
                       else if (kind === "refresh") void refresh(tenant, false, false);
                     },
-                    buzzDocs,
+                    buzzDocs: scopedBuzzDocs,
                     onRefreshBuzzDocs: refreshBuzzDocs,
-                    onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc),
-                    onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx),
-                    onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx),
-                    onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId),
+                    onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc).then((ok) => { if (!ok) notify("Não foi possível abrir este Buzz Doc (verifique o plugin Docs)."); }),
+                    onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx).then((ok) => { if (!ok) notify("Não foi possível abrir o plugin Docs."); }),
+                    onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx).then((ok) => { if (!ok) notify("Não foi possível criar um novo Buzz Doc."); }),
+                    onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId).then((ok) => { if (!ok) notify(`Não foi possível abrir ${pluginId}.`); }),
                     onRunHoldoutNow: () => void handleRunHoldoutNow(),
                     runningHoldout,
                     councilDeliberations,

@@ -71383,6 +71383,27 @@ async function computeUtf8Sha256(content) {
   }
   return computeUtf8Sha256PureJs(content);
 }
+function decodeReadFileResult(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  if (ArrayBuffer.isView(raw)) {
+    return new TextDecoder().decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+  }
+  if (raw instanceof ArrayBuffer || Object.prototype.toString.call(raw) === "[object ArrayBuffer]") {
+    return new TextDecoder().decode(new Uint8Array(raw));
+  }
+  if (Array.isArray(raw) && (raw.length === 0 || typeof raw[0] === "number")) {
+    return new TextDecoder().decode(Uint8Array.from(raw));
+  }
+  if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
+  if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
+  if (typeof (raw == null ? void 0 : raw.data) === "string") return raw.data;
+  if (ArrayBuffer.isView(raw == null ? void 0 : raw.data)) {
+    const v2 = raw.data;
+    return new TextDecoder().decode(new Uint8Array(v2.buffer, v2.byteOffset, v2.byteLength));
+  }
+  return null;
+}
 async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy") {
   var _a;
   const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
@@ -71405,38 +71426,40 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = "/Users/hel
       detail: "ctx.host.readFile indisponível neste host."
     };
   }
-  try {
-    const fullPath = `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`;
-    const raw = await readFile(fullPath);
-    const text = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : typeof (raw == null ? void 0 : raw.text) === "string" ? raw.text : typeof (raw == null ? void 0 : raw.content) === "string" ? raw.content : null;
-    if (text === null) {
+  const candidates = [
+    `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`,
+    `~/.buzz/REPOS/orgfy/${spec.scriptPath}`
+  ];
+  let lastErr = "Leitura retornou conteúdo vazio.";
+  for (const fullPath of candidates) {
+    try {
+      const raw = await readFile(fullPath);
+      const text = decodeReadFileResult(raw);
+      if (text === null) {
+        lastErr = `Formato não suportado (${typeof raw})`;
+        continue;
+      }
+      const actual = await computeUtf8Sha256(text);
+      const ok2 = actual.toLowerCase() === spec.sha256.toLowerCase();
       return {
         id: spec.id,
         scriptPath: spec.scriptPath,
         expectedSha256: spec.sha256,
-        status: "unreadable",
-        detail: "Leitura retornou conteúdo vazio."
+        actualSha256: actual,
+        status: ok2 ? "verified" : "mismatch",
+        detail: ok2 ? "SHA-256 íntegro" : `Drift detectado (${actual.slice(0, 12)} ≠ ${spec.sha256.slice(0, 12)})`
       };
+    } catch (err) {
+      lastErr = (err == null ? void 0 : err.message) ? String(err.message) : "Erro ao ler script";
     }
-    const actual = await computeUtf8Sha256(text);
-    const ok2 = actual.toLowerCase() === spec.sha256.toLowerCase();
-    return {
-      id: spec.id,
-      scriptPath: spec.scriptPath,
-      expectedSha256: spec.sha256,
-      actualSha256: actual,
-      status: ok2 ? "verified" : "mismatch",
-      detail: ok2 ? "SHA-256 íntegro" : `Drift detectado (${actual.slice(0, 12)} ≠ ${spec.sha256.slice(0, 12)})`
-    };
-  } catch (err) {
-    return {
-      id: spec.id,
-      scriptPath: spec.scriptPath,
-      expectedSha256: spec.sha256,
-      status: "unreadable",
-      detail: (err == null ? void 0 : err.message) ? String(err.message) : "Erro ao ler script"
-    };
   }
+  return {
+    id: spec.id,
+    scriptPath: spec.scriptPath,
+    expectedSha256: spec.sha256,
+    status: "unreadable",
+    detail: lastErr
+  };
 }
 async function auditAllHostCommandsIntegrity(ctx, repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy") {
   const results = await Promise.all(
@@ -71548,6 +71571,7 @@ function createTabErrorBoundary(ctx) {
     }
   };
 }
+const BUZZ_DOCS_PLUGIN_ID = "com.squareup.docs";
 const BUZZ_DOC_KIND = 45010;
 const BUZZ_DOC_TYPE = "buzz.doc";
 const BUZZ_DOC_LABEL = "buzz.docs";
@@ -71571,6 +71595,7 @@ function parseBuzzDocEvent(event) {
   if (!deleted && !title) return null;
   const rawMd = String(event.content || "").trim();
   const excerpt = rawMd.replace(/^#+\s*/gm, "").replace(/[*_`>#-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  const customTags = Array.isArray(tags) ? tags.filter((t) => Array.isArray(t) && t[0] === "t" && typeof t[1] === "string").map((t) => String(t[1]).toLowerCase()) : [];
   return {
     id,
     channel,
@@ -71579,7 +71604,8 @@ function parseBuzzDocEvent(event) {
     excerpt,
     updatedAt: Number(event.created_at || 0) * 1e3,
     authorPubkey: String(event.pubkey || ""),
-    deleted
+    deleted,
+    tags: customTags
   };
 }
 function extractDocAddressesFromMetadata(metadataEvents) {
@@ -71600,6 +71626,40 @@ function extractDocAddressesFromMetadata(metadataEvents) {
     out.push({ id, channel });
   }
   return out;
+}
+function filterBuzzDocsForTenant(docs, opts) {
+  const slug = String(opts.tenant || "").trim().toLowerCase();
+  if (!slug || slug === "board") {
+    return [...docs];
+  }
+  const sharedSet = new Set((opts.sharedLeadershipPubkeys || []).map((p) => String(p || "").toLowerCase()).filter(Boolean));
+  const exclusiveSet = new Set(
+    (opts.exclusiveAgentPubkeys || []).map((p) => String(p || "").toLowerCase()).filter((p) => Boolean(p) && !sharedSet.has(p))
+  );
+  const terms = /* @__PURE__ */ new Set([slug]);
+  if (slug.includes("-")) {
+    for (const part of slug.split("-")) {
+      if (part.length >= 4) terms.add(part);
+    }
+  }
+  const cleanName = String(opts.tenantName || "").trim().toLowerCase();
+  if (cleanName && cleanName.length >= 4) terms.add(cleanName);
+  terms.delete("cortexx");
+  terms.delete("holding");
+  return docs.filter((doc) => {
+    const author = String(doc.authorPubkey || "").toLowerCase();
+    if (author && exclusiveSet.has(author)) return true;
+    if (Array.isArray(doc.tags) && doc.tags.some((t) => t === slug || t === `tenant:${slug}`)) return true;
+    const haystack = `${doc.title} ${doc.excerpt}`.toLowerCase();
+    for (const term of terms) {
+      if (term === "orgfy") {
+        if (haystack.includes("orgfy")) return true;
+      } else if (haystack.includes(term)) {
+        return true;
+      }
+    }
+    return false;
+  });
 }
 async function listBuzzDocs(ctx, limit = 50) {
   var _a;
@@ -71666,24 +71726,15 @@ async function listBuzzDocs(ctx, limit = 50) {
     };
   }
 }
-function resolveRelayScope(ctx) {
-  var _a;
-  try {
-    const snap = typeof ((_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) === "function" ? ctx.relay.snapshot() : null;
-    return typeof (snap == null ? void 0 : snap.scope) === "string" && snap.scope ? snap.scope : void 0;
-  } catch {
-    return void 0;
-  }
-}
 async function openBuzzDoc(ctx, doc) {
   var _a;
   if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...scope ? { scope } : {},
       route: {
@@ -71703,12 +71754,12 @@ async function openBuzzDoc(ctx, doc) {
 async function openBuzzDocsBrowser(ctx) {
   var _a;
   if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...scope ? { scope } : {},
       route: { version: 1, params: { view: "browse" } }
@@ -71721,7 +71772,7 @@ async function openBuzzDocsBrowser(ctx) {
 async function openNewBuzzDoc(ctx) {
   var _a, _b;
   if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
   const draftId = typeof ((_b = globalThis.crypto) == null ? void 0 : _b.randomUUID) === "function" ? globalThis.crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = Math.random() * 16 | 0;
     return (c === "x" ? r : r & 3 | 8).toString(16);
@@ -71730,7 +71781,7 @@ async function openNewBuzzDoc(ctx) {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId: "buzz.docs",
+      pluginId: BUZZ_DOCS_PLUGIN_ID,
       pageId: "docs",
       ...scope ? { scope } : {},
       route: { version: 1, params: { view: "new", draft: draftId } }
@@ -71743,12 +71794,13 @@ async function openNewBuzzDoc(ctx) {
 async function openBuzzBundledPage(ctx, pluginId, pageId) {
   var _a;
   if (!((_a = ctx == null ? void 0 : ctx.navigation) == null ? void 0 : _a.open)) return false;
-  const scope = resolveRelayScope(ctx);
+  const scope = resolveBuzzNavigationScope(ctx);
+  const resolvedPluginId = pluginId === "buzz.docs" ? BUZZ_DOCS_PLUGIN_ID : pluginId;
   try {
     const res = await ctx.navigation.open({
       version: 1,
       kind: "page",
-      pluginId,
+      pluginId: resolvedPluginId,
       pageId,
       ...scope ? { scope } : {}
     });
@@ -71985,7 +72037,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp(pageProps) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState("");
@@ -73853,17 +73905,33 @@ ${body}`
         refreshBuzzDocs();
       }
     }, [tab, liveRelaySession, refreshBuzzDocs]);
+    const scopedBuzzDocs = React.useMemo(() => {
+      var _a2, _b2, _c2;
+      if (!buzzDocs) return null;
+      const sharedPks = [
+        ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.pubkey) || "",
+        ((_b2 = holding == null ? void 0 : holding.fundador) == null ? void 0 : _b2.pubkey) || "",
+        ...((holding == null ? void 0 : holding.conselho) || []).map((c) => c.pubkey || "")
+      ].filter(Boolean);
+      const filtered = filterBuzzDocsForTenant(buzzDocs.docs, {
+        tenant,
+        tenantName: ((_c2 = effectiveStatus.tenantManifest) == null ? void 0 : _c2.nome) || tenant,
+        exclusiveAgentPubkeys: tenantAgents.map((a) => a.pubkey || "").filter(Boolean),
+        sharedLeadershipPubkeys: sharedPks
+      });
+      return { ...buzzDocs, docs: filtered };
+    }, [buzzDocs, tenant, (_m2 = effectiveStatus.tenantManifest) == null ? void 0 : _m2.nome, tenantAgents, holding]);
     const systemHealth = React.useMemo(
       () => evaluateHoldingSystemHealth({
         tenant,
         status: effectiveStatus,
         holding,
         commandIntegrity,
-        buzzDocs,
+        buzzDocs: scopedBuzzDocs,
         nativeState: getBuzzNativeState(),
         channelCanvas
       }),
-      [tenant, effectiveStatus, holding, commandIntegrity, buzzDocs, channelCanvas]
+      [tenant, effectiveStatus, holding, commandIntegrity, scopedBuzzDocs, channelCanvas]
     );
     const handleRunHoldoutNow = React.useCallback(async () => {
       const host = ctx == null ? void 0 : ctx.host;
@@ -73923,7 +73991,7 @@ ${body}`
         setAutomationView("detail");
         notify2(`Automação criada em 1 clique a partir da sessão de ${input.agentName}.`);
       },
-      [tenant, (_m2 = status.tenantManifest) == null ? void 0 : _m2.nome, handleCreateAutomation, notify2]
+      [tenant, (_n = status.tenantManifest) == null ? void 0 : _n.nome, handleCreateAutomation, notify2]
     );
     const handleEvaluateTrustEngine = React.useCallback(
       async (override) => {
@@ -74064,7 +74132,7 @@ Nota: ${evidence.note}`
       var _a2;
       return ((_a2 = a.pubkey) == null ? void 0 : _a2.toLowerCase()) === mainAgentPubkey;
     }) || liveCrew.find((a) => a.name.toLowerCase().includes("iris")) || liveCrew[0] || null;
-    const masterAgentName = (masterLive == null ? void 0 : masterLive.name) || ((_n = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _n.nome) || "OrgFy Iris";
+    const masterAgentName = (masterLive == null ? void 0 : masterLive.name) || ((_o = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _o.nome) || "OrgFy Iris";
     const masterTurn = (masterLive == null ? void 0 : masterLive.pubkey) ? telemetry.byPubkey[masterLive.pubkey.toLowerCase()] || null : null;
     const workspaces = (holding == null ? void 0 : holding.empresas) && holding.empresas.length > 0 ? holding.empresas.map((e) => ({
       slug: e.slug,
@@ -74075,8 +74143,8 @@ Nota: ${evidence.note}`
     })) : DEFAULT_WORKSPACES.map((w) => ({ ...w, agentesInfo: "" }));
     const isBoardTenant = tenant === "board";
     const activeWorkspace = workspaces.find((w) => w.slug === tenant) || workspaces[0];
-    const empresaNome = isBoardTenant ? "Conselho da Holding" : ((_o = status.tenantManifest) == null ? void 0 : _o.nome) || (activeWorkspace == null ? void 0 : activeWorkspace.nome) || tenant;
-    const empresaRepo = isBoardTenant ? "holding" : ((_p = status.tenantManifest) == null ? void 0 : _p.repoId) || tenant;
+    const empresaNome = isBoardTenant ? "Conselho da Holding" : ((_p = status.tenantManifest) == null ? void 0 : _p.nome) || (activeWorkspace == null ? void 0 : activeWorkspace.nome) || tenant;
+    const empresaRepo = isBoardTenant ? "holding" : ((_q = status.tenantManifest) == null ? void 0 : _q.repoId) || tenant;
     const isGlobalView = GLOBAL_TABS.has(tab);
     const pendingApprovals = ((holding == null ? void 0 : holding.approvals) || []).filter((a) => a.status === "pendente").length;
     const pendingQuestionCardsCount = questionCards.filter((c) => c.status === "pending").length;
@@ -74219,7 +74287,7 @@ Nota: ${evidence.note}`
       }] : [],
       { id: "settings", label: PT_BR.nav.settings }
     ];
-    const NativeTabs = (_r = (_q = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _q.ui) == null ? void 0 : _r.Tabs;
+    const NativeTabs = (_s = (_r = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _r.ui) == null ? void 0 : _s.Tabs;
     const relaySnap = React.useMemo(() => {
       var _a2;
       try {
@@ -74229,7 +74297,7 @@ Nota: ${evidence.note}`
       }
     }, [relayTick, status.lastTickAt]);
     const useNativeSideTabs = Boolean(
-      NativeTabs && (relaySnap == null ? void 0 : relaySnap.session) && typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" && relaySnap.scope.length > 0 && typeof ((_s = relaySnap == null ? void 0 : relaySnap.session) == null ? void 0 : _s.viewer) === "string" && relaySnap.session.viewer.length > 0
+      NativeTabs && (relaySnap == null ? void 0 : relaySnap.session) && typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" && relaySnap.scope.length > 0 && typeof ((_t = relaySnap == null ? void 0 : relaySnap.session) == null ? void 0 : _t.viewer) === "string" && relaySnap.session.viewer.length > 0
     );
     const pageContent = h(
       "div",
@@ -74277,7 +74345,7 @@ Nota: ${evidence.note}`
             status,
             telemetry,
             masterAgentName,
-            masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_t = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _t.pubkey) || "",
+            masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_u = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _u.pubkey) || "",
             masterTurn,
             pendingApprovals,
             inboxCount,
@@ -74436,7 +74504,7 @@ Nota: ${evidence.note}`
                     if (picked) handleOpenAgentDmInBuzz(picked);
                   }
                 },
-                dmPool.length > 0 ? dmPool.map((a) => h("option", { key: a.key, value: a.key }, a.label)) : h("option", { value: "" }, ((_u = status.tenantManifest) == null ? void 0 : _u.coo) || "OrgFy Bento (COO)")
+                dmPool.length > 0 ? dmPool.map((a) => h("option", { key: a.key, value: a.key }, a.label)) : h("option", { value: "" }, ((_v = status.tenantManifest) == null ? void 0 : _v.coo) || "OrgFy Bento (COO)")
               )
             ),
             toast && h("span", { className: "of-pill", "data-tone": "done" }, toast),
@@ -74669,12 +74737,20 @@ Nota: ${evidence.note}`
                     } else if (kind === "open_settings") setTab("settings");
                     else if (kind === "refresh") void refresh(tenant, false, false);
                   },
-                  buzzDocs,
+                  buzzDocs: scopedBuzzDocs,
                   onRefreshBuzzDocs: refreshBuzzDocs,
-                  onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc),
-                  onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx),
-                  onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx),
-                  onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId),
+                  onOpenBuzzDoc: (doc) => void openBuzzDoc(ctx, doc).then((ok2) => {
+                    if (!ok2) notify2("Não foi possível abrir este Buzz Doc (verifique o plugin Docs).");
+                  }),
+                  onOpenBuzzDocsBrowser: () => void openBuzzDocsBrowser(ctx).then((ok2) => {
+                    if (!ok2) notify2("Não foi possível abrir o plugin Docs.");
+                  }),
+                  onOpenNewBuzzDoc: () => void openNewBuzzDoc(ctx).then((ok2) => {
+                    if (!ok2) notify2("Não foi possível criar um novo Buzz Doc.");
+                  }),
+                  onOpenBundledPlugin: (pluginId, pageId) => void openBuzzBundledPage(ctx, pluginId, pageId).then((ok2) => {
+                    if (!ok2) notify2(`Não foi possível abrir ${pluginId}.`);
+                  }),
                   onRunHoldoutNow: () => void handleRunHoldoutNow(),
                   runningHoldout,
                   councilDeliberations,
@@ -74780,18 +74856,18 @@ Nota: ${evidence.note}`
         item: selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
-        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_v = status.tenantManifest) == null ? void 0 : _v.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant,
+        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant,
         repoDetail: selectedItemDetail,
         repoLoading: selectedItemDetailLoading,
-        linkedPr: selectedItem && ((_x2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _x2.length) ? liveRepo.prs.find(
+        linkedPr: selectedItem && ((_y2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _y2.length) ? liveRepo.prs.find(
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-        EmbeddedThread: (_z2 = (_y2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _y2.ui) == null ? void 0 : _z2.Thread,
-        threadChannelId: ((_A = status.tenantManifest) == null ? void 0 : _A.canal) || ((_B = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _B.canal) || null,
+        EmbeddedThread: (_A = (_z2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Thread,
+        threadChannelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
         relaySession: relaySnap == null ? void 0 : relaySnap.session,
         relayScope: typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" ? relaySnap.scope : null,
         onOpenInBuzz: handleOpenInBuzz,
@@ -74889,8 +74965,8 @@ Nota: ${evidence.note}`
           const ag = liveCrew.find((a) => a.key === selectedAgentKey);
           return (ag == null ? void 0 : ag.pubkey) ? telemetry.byPubkey[ag.pubkey.toLowerCase()] || null : null;
         })(),
-        TranscriptComponent: (_D = (_C = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _C.ui) == null ? void 0 : _D.Transcript,
-        channelId: ((_E = status.tenantManifest) == null ? void 0 : _E.canal) || ((_F = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _F.canal) || null,
+        TranscriptComponent: (_E = (_D = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _D.ui) == null ? void 0 : _E.Transcript,
+        channelId: ((_F = status.tenantManifest) == null ? void 0 : _F.canal) || ((_G = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _G.canal) || null,
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
@@ -74919,7 +74995,7 @@ Nota: ${evidence.note}`
           status,
           telemetry,
           masterAgentName,
-          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_G = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _G.pubkey) || "",
+          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_H = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _H.pubkey) || "",
           masterTurn,
           pendingApprovals,
           inboxCount,
@@ -75532,6 +75608,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 }
 export {
   AVAILABLE_AGENTS,
+  BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
   FACTORY_SHADOW_CSS,
@@ -75577,6 +75654,7 @@ export {
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
   createTabErrorBoundary,
+  decodeReadFileResult,
   dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
   evaluateHoldingSystemHealth,
@@ -75584,6 +75662,7 @@ export {
   exportAutomationToBuzzWorkflowYaml,
   extractDocAddressesFromMetadata,
   fetchFactoryStatus,
+  filterBuzzDocsForTenant,
   filterQuickViewItems,
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
