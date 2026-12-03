@@ -36,6 +36,10 @@ export interface FactoryWorkItem {
   stalled?: boolean;
   stalledMinutes?: number;
   executorPubkeys?: string[];
+  prId?: string;
+  commitSha?: string;
+  humanGateRequired?: boolean;
+  readyToMerge?: boolean;
 }
 
 export interface AgentModelEvalRow {
@@ -873,6 +877,22 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     esteiraState?.awaiting_human_merge_notifications && typeof esteiraState.awaiting_human_merge_notifications === "object"
       ? (esteiraState.awaiting_human_merge_notifications as Record<string, any>)
       : {};
+  const missingHumanGateMap: Record<string, any> =
+    esteiraState?.missing_human_gate_notifications && typeof esteiraState.missing_human_gate_notifications === "object"
+      ? (esteiraState.missing_human_gate_notifications as Record<string, any>)
+      : {};
+  const hasNotificationForPr = (map: Record<string, any>, pid: string, sha: string): boolean => {
+    const pidLow = pid.toLowerCase();
+    const shaLow = sha.toLowerCase();
+    if (map[pid] || (sha && map[`${pid}:${sha}`])) return true;
+    for (const k of Object.keys(map)) {
+      const kLow = k.toLowerCase();
+      if (kLow === pidLow || (shaLow && kLow === `${pidLow}:${shaLow}`) || kLow.startsWith(`${pidLow}:`)) {
+        return true;
+      }
+    }
+    return false;
+  };
   const reviewerAgent =
     tenantAgents.find((a) => a.papel === "revisor_codigo" || a.papel === "qa") ||
     tenantAgents.find((a) => /qa|revis/i.test(a.name)) ||
@@ -904,19 +924,27 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       const title = String(p.title || linkedIssue?.title || `PR ${pid.slice(0, 8)}`);
       const qEntry = quarentenaMap[pid];
       const isQuarantined = Boolean(p.quarentena || qEntry);
-      const tipSha = String(p.tip || "").toLowerCase();
+      const tipSha = String(p.commit || p.tip || "").toLowerCase();
       const ciEntry = tipSha ? ciMap[tipSha] : null;
+      const ciOk = Boolean(ciEntry && String(ciEntry.status || "") === "ok");
       const timingEntry = timingsMap[pid] || timingsMap[pid.slice(0, 8)] || null;
+      const humanGateRequired = Boolean(!isQuarantined && hasNotificationForPr(missingHumanGateMap, pid, tipSha));
+      const awaitingHumanMerge = Boolean(!isQuarantined && hasNotificationForPr(awaitingMergeMap, pid, tipSha));
       const hasGateApproved = Boolean(
         !isQuarantined &&
-          ((typeof timingEntry?.gate_at === "number" && timingEntry.gate_at > 0) || awaitingMergeMap[pid])
+          ((typeof timingEntry?.gate_at === "number" && timingEntry.gate_at > 0) || awaitingHumanMerge)
       );
-      const ciWaiting = !isQuarantined && !hasGateApproved && (!ciEntry || String(ciEntry.status || "") !== "ok");
+      const ciWaiting = !isQuarantined && !hasGateApproved && !humanGateRequired && !ciOk;
+      const readyToMerge = Boolean(!isQuarantined && (awaitingHumanMerge || (hasGateApproved && ciOk)));
       const qReason =
         typeof qEntry?.motivo === "string" && qEntry.motivo.trim()
           ? `Quarentena (COO): ${qEntry.motivo.trim().slice(0, 180)}`
           : isQuarantined
           ? "PR em quarentena no coordenador (requer ação do COO OrgFy Bento)"
+          : humanGateRequired
+          ? "Área protegida: requer GATE humano do Fundador para liberar merge"
+          : awaitingHumanMerge
+          ? "CI e revisão L-01 aprovados: pronto para aprovação final e merge"
           : ciWaiting
           ? "Aguardando CI"
           : null;
@@ -928,15 +956,25 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       const noteParts = [
         execAg ? `Executor: ${execAg.name}` : null,
         `Revisor: ${revName}`,
-        hasGateApproved ? "GATE aprovado · fila de merge" : ciWaiting ? "CI em execução" : p.branch ? `PR · ${p.branch}` : "PR aberto",
+        humanGateRequired
+          ? "GATE humano pendente (área protegida)"
+          : readyToMerge
+          ? "GATE aprovado · pronto para merge"
+          : hasGateApproved
+          ? "GATE aprovado · fila de merge"
+          : ciWaiting
+          ? "CI em execução"
+          : p.branch
+          ? `PR · ${p.branch}`
+          : "PR aberto",
       ].filter(Boolean);
       return {
         id: canonicalId,
         title,
         workKey: `pr:${pid.slice(0, 12)}`,
-        // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris), nunca direto para "Aguardando você" (Fundador)
-        stage: isQuarantined ? "failed" : "verifying",
-        step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
+        // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris); apenas GATE humano em área protegida sobe para "Aguardando você" (Fundador)
+        stage: isQuarantined ? "failed" : humanGateRequired ? "escalated" : "verifying",
+        step: isQuarantined ? "quarantine" : humanGateRequired ? "human_gate" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
         type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
         attempts: 1,
         sessionId: reviewerAgent?.agentKey || null,
@@ -945,6 +983,10 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
         note: noteParts.join(" · "),
         updatedAt: typeof p.created_at === "number" ? (p.created_at < 1e12 ? p.created_at * 1000 : p.created_at) : Date.now(),
         executorPubkeys: execPk ? [execPk] : execAg?.pubkey ? [execAg.pubkey.toLowerCase()] : [],
+        prId: pid,
+        commitSha: tipSha || undefined,
+        humanGateRequired,
+        readyToMerge,
       };
     });
   const issueBacklogItems: FactoryWorkItem[] = openIssuesRaw

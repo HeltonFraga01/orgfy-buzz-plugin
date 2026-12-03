@@ -161,6 +161,7 @@ export interface FactorySecondaryPagesProps {
   setConfirmBulkDismiss?: (v: boolean) => void;
   lastBulkDismiss?: { ids: string[]; label: string } | null;
   onOpenItemInBuzz?: (item: FactoryWorkItem) => void;
+  onApproveHumanGate?: (item: FactoryWorkItem) => Promise<void> | void;
   onRetryInboxItem?: (item: FactoryWorkItem) => void;
   onResumeFactory?: () => void;
   onOpenFactoryPanel?: () => void;
@@ -837,6 +838,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
       lastBulkDismiss: props.lastBulkDismiss || null,
       onSelectItem,
       onOpenItemInBuzz: props.onOpenItemInBuzz,
+      onApproveHumanGate: props.onApproveHumanGate,
       onRetryItem: props.onRetryInboxItem,
       onResumeFactory: props.onResumeFactory,
       onOpenFactoryPanel: props.onOpenFactoryPanel,

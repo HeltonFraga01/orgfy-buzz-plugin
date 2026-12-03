@@ -66,6 +66,7 @@ export interface CodeDenInspectorDrawerProps {
   onSendDiffReview?: (comments: DiffAnchoredComment[], item: FactoryWorkItem, executorName?: string) => Promise<void> | void;
   onRecordVisualEvidence?: (evidence: VisualEvidenceSubmission, item: FactoryWorkItem, executorName?: string) => Promise<void> | void;
   onEscalateItem?: (item: FactoryWorkItem, target: "coo" | "ceo_empresa" | "iris" | "review_l01") => Promise<void> | void;
+  onApproveHumanGate?: (item: FactoryWorkItem) => Promise<void> | void;
   onManageIssue?: (item: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => Promise<void> | void;
   onClose: () => void;
 }
@@ -716,10 +717,12 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
       onSendDiffReview,
       onRecordVisualEvidence,
       onEscalateItem,
+      onApproveHumanGate,
       onClose,
     } = props;
 
     const [activeTab, setActiveTab] = React.useState<InspectorTab>("pr");
+    const [approvingGate, setApprovingGate] = React.useState<boolean>(false);
     const [previewUrlInput, setPreviewUrlInput] = React.useState<string>("");
     const [previewLiveUrl, setPreviewLiveUrl] = React.useState<string>("");
     const [visualEvidenceNote, setVisualEvidenceNote] = React.useState<string>("");
@@ -1572,6 +1575,10 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                         { style: { fontSize: "11.5px", color: item.stage === "failed" ? "#fca5a5" : "var(--status-waiting)" } },
                         item.stage === "failed"
                           ? "Problema operacional na esteira (alçada do COO)"
+                          : item.humanGateRequired
+                          ? "Área protegida · requer GATE humano do Fundador"
+                          : item.readyToMerge
+                          ? "PR pronto para aprovação final e merge"
                           : item.stage === "verifying"
                           ? "PR aberto aguardando revisão L-01 / GATE"
                           : "Escalada pendente"
@@ -1588,43 +1595,76 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                         { className: "of-mono", style: { fontSize: "11px", color: "var(--foreground)", wordBreak: "break-word", lineHeight: 1.45 } },
                         item.reason
                       ),
-                    onEscalateItem &&
-                      h(
-                        "div",
-                        { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "of-btn",
-                            "data-variant": "primary",
-                            style: { padding: "4px 9px", fontSize: "11px" },
-                            onClick: () => void onEscalateItem(item, "coo"),
-                          },
-                          "Acionar COO (OrgFy Bento) ↗"
-                        ),
-                        item.stage === "verifying" &&
-                          h(
-                            "button",
-                            {
-                              type: "button",
-                              className: "of-btn",
-                              style: { padding: "4px 9px", fontSize: "11px" },
-                              onClick: () => void onEscalateItem(item, "review_l01"),
-                            },
-                            "Solicitar Revisão L-01 ↗"
-                          ),
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "of-btn",
-                            style: { padding: "4px 9px", fontSize: "11px" },
-                            onClick: () => void onEscalateItem(item, "iris"),
-                          },
-                          "Escalar para OrgFy Iris ↗"
-                        )
-                      )
+                    (onEscalateItem || onApproveHumanGate) &&
+                      (() => {
+                        const showHumanGateBtn = Boolean(
+                          onApproveHumanGate &&
+                            (item.humanGateRequired ||
+                              item.readyToMerge ||
+                              item.stage === "escalated" ||
+                              (item.stage === "verifying" && Boolean(linkedPr || item.prId)))
+                        );
+                        return h(
+                          "div",
+                          { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
+                          showHumanGateBtn &&
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "of-btn",
+                                "data-variant": "primary",
+                                "data-approve-human-gate": "true",
+                                disabled: approvingGate,
+                                style: { padding: "4px 10px", fontSize: "11px" },
+                                onClick: async () => {
+                                  setApprovingGate(true);
+                                  try {
+                                    await onApproveHumanGate!(item);
+                                  } finally {
+                                    setApprovingGate(false);
+                                  }
+                                },
+                              },
+                              approvingGate ? "Publicando GATE..." : "✓ Aprovar GATE Humano & Liberar Merge"
+                            ),
+                          onEscalateItem &&
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "of-btn",
+                                ...(showHumanGateBtn ? {} : { "data-variant": "primary" }),
+                                style: { padding: "4px 9px", fontSize: "11px" },
+                                onClick: () => void onEscalateItem(item, "coo"),
+                              },
+                              "Acionar COO (OrgFy Bento) ↗"
+                            ),
+                          onEscalateItem &&
+                            item.stage === "verifying" &&
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "of-btn",
+                                style: { padding: "4px 9px", fontSize: "11px" },
+                                onClick: () => void onEscalateItem(item, "review_l01"),
+                              },
+                              "Solicitar Revisão L-01 ↗"
+                            ),
+                          onEscalateItem &&
+                            h(
+                              "button",
+                              {
+                                type: "button",
+                                className: "of-btn",
+                                style: { padding: "4px 9px", fontSize: "11px" },
+                                onClick: () => void onEscalateItem(item, "iris"),
+                              },
+                              "Escalar para OrgFy Iris ↗"
+                            )
+                        );
+                      })()
                   ),
 
                 // Trilha da pipeline compacta horizontal (substitui bloco vertical pesado)

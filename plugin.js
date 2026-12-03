@@ -9564,6 +9564,19 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   const ciMap = (esteiraState == null ? void 0 : esteiraState.ci) && typeof esteiraState.ci === "object" ? esteiraState.ci : {};
   const timingsMap = (esteiraState == null ? void 0 : esteiraState.timings) && typeof esteiraState.timings === "object" ? esteiraState.timings : {};
   const awaitingMergeMap = (esteiraState == null ? void 0 : esteiraState.awaiting_human_merge_notifications) && typeof esteiraState.awaiting_human_merge_notifications === "object" ? esteiraState.awaiting_human_merge_notifications : {};
+  const missingHumanGateMap = (esteiraState == null ? void 0 : esteiraState.missing_human_gate_notifications) && typeof esteiraState.missing_human_gate_notifications === "object" ? esteiraState.missing_human_gate_notifications : {};
+  const hasNotificationForPr = (map, pid, sha) => {
+    const pidLow = pid.toLowerCase();
+    const shaLow = sha.toLowerCase();
+    if (map[pid] || sha && map[`${pid}:${sha}`]) return true;
+    for (const k of Object.keys(map)) {
+      const kLow = k.toLowerCase();
+      if (kLow === pidLow || shaLow && kLow === `${pidLow}:${shaLow}` || kLow.startsWith(`${pidLow}:`)) {
+        return true;
+      }
+    }
+    return false;
+  };
   const reviewerAgent = tenantAgents.find((a) => a.papel === "revisor_codigo" || a.papel === "qa") || tenantAgents.find((a) => /qa|revis/i.test(a.name)) || null;
   const defaultExecutorAgent = tenantAgents.find((a) => ["executor", "backend", "frontend", "infra"].includes(a.papel)) || tenantAgents.find((a) => /dev|otto/i.test(a.name)) || null;
   const agentByPubkey = /* @__PURE__ */ new Map();
@@ -9585,29 +9598,33 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     const title = String(p.title || (linkedIssue == null ? void 0 : linkedIssue.title) || `PR ${pid.slice(0, 8)}`);
     const qEntry = quarentenaMap[pid];
     const isQuarantined = Boolean(p.quarentena || qEntry);
-    const tipSha = String(p.tip || "").toLowerCase();
+    const tipSha = String(p.commit || p.tip || "").toLowerCase();
     const ciEntry = tipSha ? ciMap[tipSha] : null;
+    const ciOk = Boolean(ciEntry && String(ciEntry.status || "") === "ok");
     const timingEntry = timingsMap[pid] || timingsMap[pid.slice(0, 8)] || null;
+    const humanGateRequired = Boolean(!isQuarantined && hasNotificationForPr(missingHumanGateMap, pid, tipSha));
+    const awaitingHumanMerge = Boolean(!isQuarantined && hasNotificationForPr(awaitingMergeMap, pid, tipSha));
     const hasGateApproved = Boolean(
-      !isQuarantined && (typeof (timingEntry == null ? void 0 : timingEntry.gate_at) === "number" && timingEntry.gate_at > 0 || awaitingMergeMap[pid])
+      !isQuarantined && (typeof (timingEntry == null ? void 0 : timingEntry.gate_at) === "number" && timingEntry.gate_at > 0 || awaitingHumanMerge)
     );
-    const ciWaiting = !isQuarantined && !hasGateApproved && (!ciEntry || String(ciEntry.status || "") !== "ok");
-    const qReason = typeof (qEntry == null ? void 0 : qEntry.motivo) === "string" && qEntry.motivo.trim() ? `Quarentena (COO): ${qEntry.motivo.trim().slice(0, 180)}` : isQuarantined ? "PR em quarentena no coordenador (requer ação do COO OrgFy Bento)" : ciWaiting ? "Aguardando CI" : null;
+    const ciWaiting = !isQuarantined && !hasGateApproved && !humanGateRequired && !ciOk;
+    const readyToMerge = Boolean(!isQuarantined && (awaitingHumanMerge || hasGateApproved && ciOk));
+    const qReason = typeof (qEntry == null ? void 0 : qEntry.motivo) === "string" && qEntry.motivo.trim() ? `Quarentena (COO): ${qEntry.motivo.trim().slice(0, 180)}` : isQuarantined ? "PR em quarentena no coordenador (requer ação do COO OrgFy Bento)" : humanGateRequired ? "Área protegida: requer GATE humano do Fundador para liberar merge" : awaitingHumanMerge ? "CI e revisão L-01 aprovados: pronto para aprovação final e merge" : ciWaiting ? "Aguardando CI" : null;
     const execPk = Array.isArray(linkedIssue == null ? void 0 : linkedIssue.executors) && linkedIssue.executors[0] ? String(linkedIssue.executors[0]).toLowerCase() : "";
     const execAg = (execPk ? agentByPubkey.get(execPk) : null) || defaultExecutorAgent;
     const revName = (reviewerAgent == null ? void 0 : reviewerAgent.name) || "QA";
     const noteParts = [
       execAg ? `Executor: ${execAg.name}` : null,
       `Revisor: ${revName}`,
-      hasGateApproved ? "GATE aprovado · fila de merge" : ciWaiting ? "CI em execução" : p.branch ? `PR · ${p.branch}` : "PR aberto"
+      humanGateRequired ? "GATE humano pendente (área protegida)" : readyToMerge ? "GATE aprovado · pronto para merge" : hasGateApproved ? "GATE aprovado · fila de merge" : ciWaiting ? "CI em execução" : p.branch ? `PR · ${p.branch}` : "PR aberto"
     ].filter(Boolean);
     return {
       id: canonicalId,
       title,
       workKey: `pr:${pid.slice(0, 12)}`,
-      // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris), nunca direto para "Aguardando você" (Fundador)
-      stage: isQuarantined ? "failed" : "verifying",
-      step: isQuarantined ? "quarantine" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
+      // Na governança OrgFy (board.json), falhas/quarentena da esteira vão para Problemas (COO Bento -> CEO Empresa -> Iris); apenas GATE humano em área protegida sobe para "Aguardando você" (Fundador)
+      stage: isQuarantined ? "failed" : humanGateRequired ? "escalated" : "verifying",
+      step: isQuarantined ? "quarantine" : humanGateRequired ? "human_gate" : hasGateApproved ? "merge" : ciWaiting ? "checks" : "review",
       type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
       attempts: 1,
       sessionId: (reviewerAgent == null ? void 0 : reviewerAgent.agentKey) || null,
@@ -9615,7 +9632,11 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       reason: qReason,
       note: noteParts.join(" · "),
       updatedAt: typeof p.created_at === "number" ? p.created_at < 1e12 ? p.created_at * 1e3 : p.created_at : Date.now(),
-      executorPubkeys: execPk ? [execPk] : (execAg == null ? void 0 : execAg.pubkey) ? [execAg.pubkey.toLowerCase()] : []
+      executorPubkeys: execPk ? [execPk] : (execAg == null ? void 0 : execAg.pubkey) ? [execAg.pubkey.toLowerCase()] : [],
+      prId: pid,
+      commitSha: tipSha || void 0,
+      humanGateRequired,
+      readyToMerge
     };
   });
   const issueBacklogItems = openIssuesRaw.filter((i) => (i == null ? void 0 : i.id) && !i.assigned && !despachosMap[String(i.id)] && !seenIds.has(String(i.id).toLowerCase())).map((i) => {
@@ -12704,9 +12725,11 @@ function createCodeDenInspectorDrawer(React) {
       onSendDiffReview,
       onRecordVisualEvidence,
       onEscalateItem,
+      onApproveHumanGate,
       onClose
     } = props;
     const [activeTab, setActiveTab] = React.useState("pr");
+    const [approvingGate, setApprovingGate] = React.useState(false);
     const [previewUrlInput, setPreviewUrlInput] = React.useState("");
     const [previewLiveUrl, setPreviewLiveUrl] = React.useState("");
     const [visualEvidenceNote, setVisualEvidenceNote] = React.useState("");
@@ -13470,7 +13493,7 @@ function createCodeDenInspectorDrawer(React) {
                   h(
                     "strong",
                     { style: { fontSize: "11.5px", color: item.stage === "failed" ? "#fca5a5" : "var(--status-waiting)" } },
-                    item.stage === "failed" ? "Problema operacional na esteira (alçada do COO)" : item.stage === "verifying" ? "PR aberto aguardando revisão L-01 / GATE" : "Escalada pendente"
+                    item.stage === "failed" ? "Problema operacional na esteira (alçada do COO)" : item.humanGateRequired ? "Área protegida · requer GATE humano do Fundador" : item.readyToMerge ? "PR pronto para aprovação final e merge" : item.stage === "verifying" ? "PR aberto aguardando revisão L-01 / GATE" : "Escalada pendente"
                   ),
                   h(
                     "span",
@@ -13483,41 +13506,66 @@ function createCodeDenInspectorDrawer(React) {
                   { className: "of-mono", style: { fontSize: "11px", color: "var(--foreground)", wordBreak: "break-word", lineHeight: 1.45 } },
                   item.reason
                 ),
-                onEscalateItem && h(
-                  "div",
-                  { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      "data-variant": "primary",
-                      style: { padding: "4px 9px", fontSize: "11px" },
-                      onClick: () => void onEscalateItem(item, "coo")
-                    },
-                    "Acionar COO (OrgFy Bento) ↗"
-                  ),
-                  item.stage === "verifying" && h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      style: { padding: "4px 9px", fontSize: "11px" },
-                      onClick: () => void onEscalateItem(item, "review_l01")
-                    },
-                    "Solicitar Revisão L-01 ↗"
-                  ),
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      style: { padding: "4px 9px", fontSize: "11px" },
-                      onClick: () => void onEscalateItem(item, "iris")
-                    },
-                    "Escalar para OrgFy Iris ↗"
-                  )
-                )
+                (onEscalateItem || onApproveHumanGate) && (() => {
+                  const showHumanGateBtn = Boolean(
+                    onApproveHumanGate && (item.humanGateRequired || item.readyToMerge || item.stage === "escalated" || item.stage === "verifying" && Boolean(linkedPr || item.prId))
+                  );
+                  return h(
+                    "div",
+                    { style: { display: "flex", flexWrap: "wrap", gap: "6px" } },
+                    showHumanGateBtn && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "primary",
+                        "data-approve-human-gate": "true",
+                        disabled: approvingGate,
+                        style: { padding: "4px 10px", fontSize: "11px" },
+                        onClick: async () => {
+                          setApprovingGate(true);
+                          try {
+                            await onApproveHumanGate(item);
+                          } finally {
+                            setApprovingGate(false);
+                          }
+                        }
+                      },
+                      approvingGate ? "Publicando GATE..." : "✓ Aprovar GATE Humano & Liberar Merge"
+                    ),
+                    onEscalateItem && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        ...showHumanGateBtn ? {} : { "data-variant": "primary" },
+                        style: { padding: "4px 9px", fontSize: "11px" },
+                        onClick: () => void onEscalateItem(item, "coo")
+                      },
+                      "Acionar COO (OrgFy Bento) ↗"
+                    ),
+                    onEscalateItem && item.stage === "verifying" && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        style: { padding: "4px 9px", fontSize: "11px" },
+                        onClick: () => void onEscalateItem(item, "review_l01")
+                      },
+                      "Solicitar Revisão L-01 ↗"
+                    ),
+                    onEscalateItem && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        style: { padding: "4px 9px", fontSize: "11px" },
+                        onClick: () => void onEscalateItem(item, "iris")
+                      },
+                      "Escalar para OrgFy Iris ↗"
+                    )
+                  );
+                })()
               ),
               // Trilha da pipeline compacta horizontal (substitui bloco vertical pesado)
               h(
@@ -66520,6 +66568,7 @@ function renderFactoryInboxPage(props) {
     lastBulkDismiss,
     onSelectItem,
     onOpenItemInBuzz,
+    onApproveHumanGate,
     onRetryItem,
     onResumeFactory,
     onOpenFactoryPanel,
@@ -66558,6 +66607,7 @@ function renderFactoryInboxPage(props) {
     { id: "problems", label: "Problemas" }
   ];
   const renderEntryCard = (entry, isResolved = false) => {
+    var _a, _b, _c;
     const badgeColors = projectBadgeStyle(entry.projectSlug);
     const metaRow = h(
       "div",
@@ -66786,17 +66836,28 @@ function renderFactoryInboxPage(props) {
             !isResolved && h(
               "div",
               { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "4px" } },
+              entry.workItem && onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge || Boolean(entry.workItem.prId)) && h(
+                "button",
+                { type: "button", className: "of-btn", "data-variant": "primary", "data-inbox-approve-gate": "true", onClick: () => void onApproveHumanGate(entry.workItem) },
+                ICONS$1.gitMerge(h, 13),
+                "Aprovar GATE Humano & Liberar Merge"
+              ),
               entry.workItem && h(
                 "button",
-                { type: "button", className: "of-btn", "data-variant": "primary", onClick: () => onSelectItem(entry.workItem) },
-                ICONS$1.gitMerge(h, 13),
-                "Revisar e decidir"
+                {
+                  type: "button",
+                  className: "of-btn",
+                  ...onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge || Boolean(entry.workItem.prId)) ? {} : { "data-variant": "primary" },
+                  onClick: () => onSelectItem(entry.workItem)
+                },
+                ICONS$1.gitPr(h, 13),
+                "Inspecionar PR"
               ),
               entry.workItem && onOpenItemInBuzz && h(
                 "button",
-                { type: "button", className: "of-btn", onClick: () => onOpenItemInBuzz(entry.workItem) },
-                ICONS$1.gitPr(h, 13),
-                "Abrir PR"
+                { type: "button", className: "of-btn", "data-variant": "ghost", onClick: () => onOpenItemInBuzz(entry.workItem) },
+                ICONS$1.externalLink(h, 13),
+                "Buzz Repos"
               )
             )
           )
@@ -66850,33 +66911,39 @@ function renderFactoryInboxPage(props) {
             }
           },
           ICONS$1.circle(h, 12, "var(--muted-foreground)"),
-          h("span", { style: { color: "var(--diff-add)" } }, "L-01 pendente"),
+          h(
+            "span",
+            { style: { color: ((_a = entry.workItem) == null ? void 0 : _a.readyToMerge) ? "var(--status-done)" : "var(--diff-add)" } },
+            ((_b = entry.workItem) == null ? void 0 : _b.readyToMerge) ? "Pronto para merge" : ((_c = entry.workItem) == null ? void 0 : _c.humanGateRequired) ? "GATE humano pendente" : "L-01 / CI pendente"
+          ),
           entry.branch && h("span", null, entry.branch),
           h("span", null, `tentativa ${entry.attempts}`)
         ),
         !isResolved ? h(
           "div",
           { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginTop: "6px" } },
-          entry.kind === "pr_review" && entry.workItem && h(
+          entry.kind === "pr_review" && entry.workItem && onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge) && h(
             "button",
             {
               type: "button",
               className: "of-btn",
               "data-variant": "primary",
-              onClick: () => onSelectItem(entry.workItem)
+              "data-inbox-approve-gate": "true",
+              onClick: () => void onApproveHumanGate(entry.workItem)
             },
             ICONS$1.gitMerge(h, 13),
-            "Merge"
+            "Aprovar GATE Humano & Liberar Merge"
           ),
           entry.kind === "pr_review" && entry.workItem && h(
             "button",
             {
               type: "button",
               className: "of-btn",
+              ...onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge) ? {} : { "data-variant": "primary" },
               onClick: () => onSelectItem(entry.workItem)
             },
             ICONS$1.gitPr(h, 13),
-            "Abrir PR"
+            "Inspecionar PR"
           ),
           entry.kind === "pr_review" && entry.workItem && onOpenItemInBuzz && h(
             "button",
@@ -66902,7 +66969,7 @@ function renderFactoryInboxPage(props) {
               }
             },
             ICONS$1.rotateCcw(h, 13),
-            entry.isFactoryPaused ? "Retomar fábrica" : "Refazer"
+            entry.isFactoryPaused ? "Autorizar Retomada" : "Refazer"
           ),
           entry.kind !== "pr_review" && h(
             "button",
@@ -67812,6 +67879,7 @@ function renderFactorySecondaryPage(props) {
       lastBulkDismiss: props.lastBulkDismiss || null,
       onSelectItem,
       onOpenItemInBuzz: props.onOpenItemInBuzz,
+      onApproveHumanGate: props.onApproveHumanGate,
       onRetryItem: props.onRetryInboxItem,
       onResumeFactory: props.onResumeFactory,
       onOpenFactoryPanel: props.onOpenFactoryPanel,
@@ -74189,6 +74257,57 @@ Nota: ${evidence.note}`
       },
       [tenant, status.tenantManifest, tenantAgents, liveCrew, wakeAgentInBuzz, notify2]
     );
+    const handleApproveHumanGate = React.useCallback(
+      async (targetItem) => {
+        var _a2, _b2;
+        const openPrs = Array.isArray(status.pullRequests) ? status.pullRequests : [];
+        const matchedPr = openPrs.find(
+          (p) => targetItem.prId && String((p == null ? void 0 : p.id) || "").toLowerCase() === targetItem.prId.toLowerCase() || String((p == null ? void 0 : p.id) || "").toLowerCase() === targetItem.id.toLowerCase() || String((p == null ? void 0 : p.issue_id) || "").toLowerCase() === targetItem.id.toLowerCase()
+        ) || null;
+        const prId = String(targetItem.prId || (matchedPr == null ? void 0 : matchedPr.id) || (String(targetItem.workKey || "").startsWith("pr:") ? targetItem.id : "")).trim().toLowerCase();
+        const commitSha = String(
+          targetItem.commitSha || (matchedPr == null ? void 0 : matchedPr.commit) || (matchedPr == null ? void 0 : matchedPr.tip) || ((selectedItem == null ? void 0 : selectedItem.id) === targetItem.id ? selectedItemDetail == null ? void 0 : selectedItemDetail.commit : "") || ""
+        ).trim().toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(prId) || !/^[0-9a-f]{40}$/.test(commitSha)) {
+          notify2(
+            `Não foi possível montar o GATE canônico para #${targetItem.id.slice(0, 8)} (PR ID 64-hex ou SHA 40-hex ausente no snapshot). Abra o PR no Buzz Repos.`
+          );
+          return;
+        }
+        const cooName = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
+        const irisName = ((_b2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _b2.nome) || "OrgFy Iris";
+        const cooAg = tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
+        const irisAg = tenantAgents.find((a) => a.name.toLowerCase() === irisName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("iris"));
+        const cooKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg == null ? void 0 : cooAg.key) || "";
+        const extraMentions = (irisAg == null ? void 0 : irisAg.pubkey) ? [{ agentKey: irisAg.agentKey || irisAg.key, agentName: irisName, pubkey: irisAg.pubkey }] : [];
+        const gateMsg = [
+          `GATE: aceito | Fundador | PR ${prId} | ${commitSha}`,
+          `Aprovação humana registrada pelo Fundador via OrgFy Factory (${tenant} · #${targetItem.id.slice(0, 8)} — ${targetItem.title}).`
+        ].join("\n");
+        const res = await wakeAgentInBuzz({
+          agentKey: cooKey,
+          agentName: cooName,
+          pubkey: cooAg == null ? void 0 : cooAg.pubkey,
+          extraMentions,
+          channelId: resolveActiveChannelId(tenant),
+          preferDm: false,
+          postInChat: true,
+          ensureWake: true,
+          text: gateMsg
+        });
+        if (res.ok && res.channel && openSideTabRef.current) {
+          try {
+            openSideTabRef.current({ channelId: res.channel }, { keep: true });
+          } catch {
+          }
+        }
+        notify2(
+          res.ok ? `GATE humano publicado no canal de ${tenant} para PR #${prId.slice(0, 8)} (${commitSha.slice(0, 7)}) ✓` : `Falha ao publicar GATE humano: ${res.error}`
+        );
+        await refresh(tenant, false, true);
+      },
+      [tenant, status.pullRequests, status.tenantManifest, holding, tenantAgents, liveCrew, selectedItem, selectedItemDetail, resolveActiveChannelId, wakeAgentInBuzz, notify2, refresh]
+    );
     const masterLive = mainAgentPubkey && liveCrew.find((a) => {
       var _a2;
       return ((_a2 = a.pubkey) == null ? void 0 : _a2.toLowerCase()) === mainAgentPubkey;
@@ -74856,6 +74975,7 @@ Nota: ${evidence.note}`
                   setConfirmBulkDismiss,
                   lastBulkDismiss,
                   onOpenItemInBuzz: handleOpenInBuzz,
+                  onApproveHumanGate: handleApproveHumanGate,
                   onRetryInboxItem: (item) => {
                     var _a2;
                     const cooName = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
@@ -74872,7 +74992,28 @@ Nota: ${evidence.note}`
                       notify2(res.ok ? `Reexecução solicitada para ${cooName} ✓` : `Falha ao acionar ${cooName}: ${res.error}`);
                     });
                   },
-                  onResumeFactory: () => handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
+                  onResumeFactory: async () => {
+                    var _a2, _b2;
+                    await handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado).");
+                    const irisName = ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris";
+                    const cooName = ((_b2 = status.tenantManifest) == null ? void 0 : _b2.coo) || "OrgFy Bento";
+                    const irisAg = tenantAgents.find((a) => a.name.toLowerCase() === irisName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("iris"));
+                    const cooAg = tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
+                    const extraMentions = (irisAg == null ? void 0 : irisAg.pubkey) ? [{ agentKey: irisAg.agentKey || irisAg.key, agentName: irisName, pubkey: irisAg.pubkey }] : [];
+                    const cooKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg == null ? void 0 : cooAg.key) || "";
+                    await wakeAgentInBuzz({
+                      agentKey: cooKey,
+                      agentName: cooName,
+                      pubkey: cooAg == null ? void 0 : cooAg.pubkey,
+                      extraMentions,
+                      channelId: resolveActiveChannelId(tenant),
+                      preferDm: false,
+                      postInChat: true,
+                      ensureWake: true,
+                      text: `@${irisName} @${cooName} [AUTORIZAÇÃO DO FUNDADOR · RETOMADA DA FÁBRICA · ${tenant}]
+Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwitch: false\`, \`pausedReason: null\`). Não reative contenção por drift — podem retomar a operação normal da esteira.`
+                    });
+                  },
                   onOpenFactoryPanel: () => setTab("overview")
                 })
               )
@@ -74988,6 +75129,7 @@ Nota: ${evidence.note}`
             notify2(`Erro ao atualizar issue: ${(err == null ? void 0 : err.message) || err}`);
           }
         },
+        onApproveHumanGate: handleApproveHumanGate,
         onEscalateItem: async (targetItem, target) => {
           var _a2, _b2, _c2;
           const targetName = target === "iris" ? ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris" : target === "review_l01" ? Object.values(((_b2 = status.tenantManifest) == null ? void 0 : _b2.revisoresPorSuperficie) || {})[0] || "OrgFy Teo" : ((_c2 = status.tenantManifest) == null ? void 0 : _c2.coo) || "OrgFy Bento";
@@ -75613,7 +75755,8 @@ INVARIANTS UNIVERSAIS (TODOS OS PAPÉIS):
 - Specsfy + TDD (FAIL-CLOSED): nunca use 'buzz issues create' direto nem '--gate gate:qa'. Effort 1-2 (Z2): TDD RED->GREEN; Effort 3-6 (Z3): exige spec.md com Definition/Plan Gate Passed; Effort 7-10 (Z4): + DECIDIDO. Crie via 'orgfy_card_create', valide com './ferramentas/card-lint.sh' e publique via './ferramentas/buzz-issue-guard.sh'.
 - Guarda de Identidade & Freio Anti-Loop: menção para '@OutroPerfil' ou thread aguardando GATE de outro -> responda apenas '[SILENT]'. Máx 12 shells sem commit / 2 falhas consecutivas -> pare e publique 'BLOQUEADO | por | motivo | falta | resolve'. Nunca faça 'git checkout' na raiz do repo (use worktree isolado).
 - Menção Garantida entre Agentes (ZERO menção fantasma e ZERO personificação do Fundador): publique sua resposta normalmente com sua própria assinatura no canal via 'buzz__send' (passando as pubkeys em 'mentions') e, para garantir que os conselheiros/especialistas acordem na thread, chame 'orgfy_mention_wake(agents=[...], message=...)' — ela apenas acorda os agentes via 'wake' sem postar como o Fundador.
-- Ferramentas-chave de 1 chamada: 'orgfy_mention_wake' (wake garantido para outros agentes no canal), 'orgfy_roster_live' (quem está livre de verdade + limpa locks zumbis), 'orgfy_handoff_pack' (retomada/revisão P1..Pn + git), 'orgfy_smart_dispatch' (delegação one-shot L-01 + WRITE_SET_CONFLICT), 'orgfy_card_progress', 'orgfy_checkout_lock' (sempre passe exclusive_paths), 'orgfy_loop_radar', 'orgfy_session_stop', 'orgfy_model_failover', 'orgfy_gate'.
+- Decisões do Fundador (Inbox interativo OBRIGATÓRIO): sempre que uma ação depender de aprovação ou ação do Fundador (aprovar GATE humano em área protegida, liberar killSwitch/contenção, criar novos agentes no Buzz, aprovar orçamento/escopo), OrgFy Iris, OrgFy Bento e o Conselho DEVEM chamar 'orgfy_question_card' com opções clicáveis claras + allow_free_text=true — nunca deixe pedido de decisão apenas em texto solto no chat.
+- Ferramentas-chave de 1 chamada: 'orgfy_question_card' (decisões do Fundador no Inbox com botões clicáveis), 'orgfy_mention_wake' (wake garantido para outros agentes no canal), 'orgfy_roster_live' (quem está livre de verdade + limpa locks zumbis), 'orgfy_handoff_pack' (retomada/revisão P1..Pn + git), 'orgfy_smart_dispatch' (delegação one-shot L-01 + WRITE_SET_CONFLICT), 'orgfy_card_progress', 'orgfy_checkout_lock' (sempre passe exclusive_paths), 'orgfy_loop_radar', 'orgfy_session_stop', 'orgfy_model_failover', 'orgfy_gate'.
 
 REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 - [Executor]: use 'orgfy_handoff_pack' ao retomar; mantenha 'orgfy_card_progress' atualizado; edite apenas Escrita exclusiva; se 'git push relay' der exit 128, pegue o header via 'buzz__repo' com GIT_CONFIG_COUNT=1.

@@ -2201,7 +2201,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("Opções avançadas"), "Seção colapsável de Guardas/Opções avançadas deve estar no bundle");
 
     const adapterSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "factory-adapter.ts"), "utf8");
-    assert.ok(adapterSrc.includes('stage: isQuarantined ? "failed" : "verifying"'), "PR em quarentena deve ir para failed (COO), não escalated (Fundador)");
+    assert.ok(adapterSrc.includes('stage: isQuarantined ? "failed" :'), "PR em quarentena deve ir para failed (COO), não escalated (Fundador)");
 
     const appSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryApp.tsx"), "utf8");
     assert.ok(appSrc.includes("waitingItems: [...status.held, ...founderEscalatedItems]"), "Aguardando você deve listar apenas itens do Fundador/Iris");
@@ -2943,5 +2943,78 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.equal(u.protocol, "https:", `networkOrigin deve ser https: ${origin}`);
       assert.equal(u.origin, origin, `networkOrigin não pode ter path/query/porta redundante: ${origin}`);
     }
+  });
+
+  test("Bloco 1: addInstructions ensina Iris, Bento e Conselho a usar orgfy_question_card para decisões do Fundador", () => {
+    const srcIndex = fs.readFileSync(path.resolve(__dirname, "src/index.tsx"), "utf8");
+    assert.ok(srcIndex.includes("orgfy-governance-v13-lean"), "bloco de governança ausente");
+    assert.ok(srcIndex.includes("orgfy_question_card"), "orgfy_question_card deve constar em addInstructions");
+    assert.ok(srcIndex.includes("Decisões do Fundador (Inbox interativo OBRIGATÓRIO)"), "regra obrigatória de Question Card ausente");
+  });
+
+  test("Bloco 2: factory-adapter lê p.commit + missing_human_gate_notifications e awaiting_human_merge_notifications", async () => {
+    const prA = "a".repeat(64);
+    const shaA = "1".repeat(40);
+    const prB = "b".repeat(64);
+    const shaB = "2".repeat(40);
+    const fakeState = {
+      board_snapshot: {
+        open_prs: [
+          { id: prA, issue_id: "c".repeat(64), title: "PR área protegida", commit: shaA, branch: "feat/ci" },
+          { id: prB, issue_id: "d".repeat(64), title: "PR pronto merge", commit: shaB, branch: "feat/ok" },
+        ],
+        open_issues: [],
+      },
+      ci: {
+        [shaA]: { status: "ok", exit_code: 0, duration_seconds: 12 },
+        [shaB]: { status: "ok", exit_code: 0, duration_seconds: 10 },
+      },
+      missing_human_gate_notifications: {
+        [`${prA}:${shaA}`]: { sent_at: 1700000000 },
+      },
+      awaiting_human_merge_notifications: {
+        [`${prB}:${shaB}`]: { sent_at: 1700000001 },
+      },
+      ultimo_ciclo: { timestamp: Math.floor(Date.now() / 1000) },
+    };
+    const fakeCtx = {
+      host: {
+        readFile: async (p) => {
+          if (String(p).includes("esteira-minima-state.json")) {
+            return new TextEncoder().encode(JSON.stringify(fakeState));
+          }
+          if (String(p).includes("controle-orgfy.json")) {
+            return new TextEncoder().encode(JSON.stringify({ tenant: "orgfy", killSwitch: false, mode: "software_factory" }));
+          }
+          throw new Error("not found");
+        },
+      },
+      agents: { snapshot: () => ({ agents: [], running: [] }) },
+    };
+    const res = await orgfyMod.fetchFactoryStatus(fakeCtx, "orgfy");
+    assert.equal(res.ok, true);
+    const itemA = res.status.inProgress.find((w) => w.prId === prA);
+    const itemB = res.status.inProgress.find((w) => w.prId === prB);
+    assert.ok(itemA, "PR A (área protegida) deve aparecer em inProgress");
+    assert.equal(itemA.stage, "escalated", "PR com missing_human_gate_notifications deve subir para escalated");
+    assert.equal(itemA.humanGateRequired, true);
+    assert.equal(itemA.commitSha, shaA);
+    assert.ok(itemB, "PR B (pronto para merge) deve aparecer em inProgress");
+    assert.equal(itemB.stage, "verifying");
+    assert.equal(itemB.readyToMerge, true);
+    assert.equal(itemB.commitSha, shaB);
+    assert.notEqual(itemB.reason, "Aguardando CI", "CI já passou via p.commit");
+  });
+
+  test("Bloco 3: Inbox, Drawer e FactoryApp expõem GATE Humano canônico, Inspecionar PR e Autorizar Retomada", () => {
+    const inboxSrc = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryInboxPage.tsx"), "utf8");
+    const drawerSrc = fs.readFileSync(path.resolve(__dirname, "src/components/CodeDenInspectorDrawer.tsx"), "utf8");
+    const appSrc = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
+    assert.ok(inboxSrc.includes("Aprovar GATE Humano & Liberar Merge"), "Inbox deve exibir ação real de GATE humano");
+    assert.ok(inboxSrc.includes("Inspecionar PR"), "Inbox deve usar Inspecionar PR quando CI/L-01 pendente");
+    assert.ok(inboxSrc.includes("Autorizar Retomada"), "Inbox deve usar Autorizar Retomada quando killSwitch ativo");
+    assert.ok(drawerSrc.includes("Aprovar GATE Humano & Liberar Merge"), "Drawer deve exibir botão real de GATE humano");
+    assert.ok(appSrc.includes("GATE: aceito | Fundador | PR ${prId} | ${commitSha}"), "FactoryApp deve publicar linha GATE canônica");
+    assert.ok(appSrc.includes("[AUTORIZAÇÃO DO FUNDADOR · RETOMADA DA FÁBRICA"), "onResumeFactory deve publicar autorização formal no canal");
   });
 }

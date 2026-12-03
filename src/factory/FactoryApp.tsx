@@ -2438,6 +2438,70 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       [tenant, status.tenantManifest, tenantAgents, liveCrew, wakeAgentInBuzz, notify]
     );
 
+    const handleApproveHumanGate = React.useCallback(
+      async (targetItem: FactoryWorkItem) => {
+        const openPrs = Array.isArray(status.pullRequests) ? (status.pullRequests as any[]) : [];
+        const matchedPr =
+          openPrs.find(
+            (p) =>
+              (targetItem.prId && String(p?.id || "").toLowerCase() === targetItem.prId.toLowerCase()) ||
+              String(p?.id || "").toLowerCase() === targetItem.id.toLowerCase() ||
+              String(p?.issue_id || "").toLowerCase() === targetItem.id.toLowerCase()
+          ) || null;
+        const prId = String(targetItem.prId || matchedPr?.id || (String(targetItem.workKey || "").startsWith("pr:") ? targetItem.id : "")).trim().toLowerCase();
+        const commitSha = String(
+          targetItem.commitSha || matchedPr?.commit || matchedPr?.tip || (selectedItem?.id === targetItem.id ? selectedItemDetail?.commit : "") || ""
+        )
+          .trim()
+          .toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(prId) || !/^[0-9a-f]{40}$/.test(commitSha)) {
+          notify(
+            `Não foi possível montar o GATE canônico para #${targetItem.id.slice(0, 8)} (PR ID 64-hex ou SHA 40-hex ausente no snapshot). Abra o PR no Buzz Repos.`
+          );
+          return;
+        }
+        const cooName = status.tenantManifest?.coo || "OrgFy Bento";
+        const irisName = holding?.ceoHolding?.nome || "OrgFy Iris";
+        const cooAg =
+          tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) ||
+          liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
+        const irisAg =
+          tenantAgents.find((a) => a.name.toLowerCase() === irisName.toLowerCase()) ||
+          liveCrew.find((a) => a.name.toLowerCase().includes("iris"));
+        const cooKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg?.key) || "";
+        const extraMentions = irisAg?.pubkey
+          ? [{ agentKey: (irisAg as any).agentKey || (irisAg as any).key, agentName: irisName, pubkey: irisAg.pubkey }]
+          : [];
+        const gateMsg = [
+          `GATE: aceito | Fundador | PR ${prId} | ${commitSha}`,
+          `Aprovação humana registrada pelo Fundador via OrgFy Factory (${tenant} · #${targetItem.id.slice(0, 8)} — ${targetItem.title}).`,
+        ].join("\n");
+        const res = await wakeAgentInBuzz({
+          agentKey: cooKey,
+          agentName: cooName,
+          pubkey: cooAg?.pubkey,
+          extraMentions,
+          channelId: resolveActiveChannelId(tenant),
+          preferDm: false,
+          postInChat: true,
+          ensureWake: true,
+          text: gateMsg,
+        });
+        if (res.ok && res.channel && openSideTabRef.current) {
+          try {
+            openSideTabRef.current({ channelId: res.channel }, { keep: true });
+          } catch {}
+        }
+        notify(
+          res.ok
+            ? `GATE humano publicado no canal de ${tenant} para PR #${prId.slice(0, 8)} (${commitSha.slice(0, 7)}) ✓`
+            : `Falha ao publicar GATE humano: ${res.error}`
+        );
+        await refresh(tenant, false, true);
+      },
+      [tenant, status.pullRequests, status.tenantManifest, holding, tenantAgents, liveCrew, selectedItem, selectedItemDetail, resolveActiveChannelId, wakeAgentInBuzz, notify, refresh]
+    );
+
     // CEO Master dinâmico: respeita session.mainAgent do Buzz se configurado, senão board.json (OrgFy Iris)
     const masterLive =
       (mainAgentPubkey && liveCrew.find((a) => a.pubkey?.toLowerCase() === mainAgentPubkey)) ||
@@ -3174,6 +3238,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     setConfirmBulkDismiss,
                     lastBulkDismiss,
                     onOpenItemInBuzz: handleOpenInBuzz,
+                    onApproveHumanGate: handleApproveHumanGate,
                     onRetryInboxItem: (item: FactoryWorkItem) => {
                       const cooName = status.tenantManifest?.coo || "OrgFy Bento";
                       const cooAg =
@@ -3191,8 +3256,32 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                         notify(res.ok ? `Reexecução solicitada para ${cooName} ✓` : `Falha ao acionar ${cooName}: ${res.error}`);
                       });
                     },
-                    onResumeFactory: () =>
-                      handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado)."),
+                    onResumeFactory: async () => {
+                      await handleControlUpdate({ killSwitch: false, pausedReason: null }, "Fábrica retomada (Kill Switch liberado).");
+                      const irisName = holding?.ceoHolding?.nome || "OrgFy Iris";
+                      const cooName = status.tenantManifest?.coo || "OrgFy Bento";
+                      const irisAg =
+                        tenantAgents.find((a) => a.name.toLowerCase() === irisName.toLowerCase()) ||
+                        liveCrew.find((a) => a.name.toLowerCase().includes("iris"));
+                      const cooAg =
+                        tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) ||
+                        liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
+                      const extraMentions = irisAg?.pubkey
+                        ? [{ agentKey: (irisAg as any).agentKey || (irisAg as any).key, agentName: irisName, pubkey: irisAg.pubkey }]
+                        : [];
+                      const cooKey = (cooAg && "agentKey" in cooAg ? cooAg.agentKey : cooAg?.key) || "";
+                      await wakeAgentInBuzz({
+                        agentKey: cooKey,
+                        agentName: cooName,
+                        pubkey: cooAg?.pubkey,
+                        extraMentions,
+                        channelId: resolveActiveChannelId(tenant),
+                        preferDm: false,
+                        postInChat: true,
+                        ensureWake: true,
+                        text: `@${irisName} @${cooName} [AUTORIZAÇÃO DO FUNDADOR · RETOMADA DA FÁBRICA · ${tenant}]\nKill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwitch: false\`, \`pausedReason: null\`). Não reative contenção por drift — podem retomar a operação normal da esteira.`,
+                      });
+                    },
                     onOpenFactoryPanel: () => setTab("overview"),
                   })
                 )
@@ -3313,6 +3402,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
             notify(`Erro ao atualizar issue: ${err?.message || err}`);
           }
         },
+        onApproveHumanGate: handleApproveHumanGate,
         onEscalateItem: async (targetItem: FactoryWorkItem, target: "coo" | "ceo_empresa" | "iris" | "review_l01") => {
           const targetName =
             target === "iris"

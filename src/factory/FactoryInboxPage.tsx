@@ -23,6 +23,7 @@ export interface FactoryInboxPageProps {
   lastBulkDismiss: { ids: string[]; label: string } | null;
   onSelectItem: (item: FactoryWorkItem) => void;
   onOpenItemInBuzz?: (item: FactoryWorkItem) => void;
+  onApproveHumanGate?: (item: FactoryWorkItem) => Promise<void> | void;
   onRetryItem?: (item: FactoryWorkItem) => void;
   onResumeFactory?: () => void;
   onOpenFactoryPanel?: () => void;
@@ -353,6 +354,7 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
     lastBulkDismiss,
     onSelectItem,
     onOpenItemInBuzz,
+    onApproveHumanGate,
     onRetryItem,
     onResumeFactory,
     onOpenFactoryPanel,
@@ -643,19 +645,35 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
                 "div",
                 { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "4px" } },
                 entry.workItem &&
+                  onApproveHumanGate &&
+                  (entry.workItem.humanGateRequired || entry.workItem.readyToMerge || Boolean(entry.workItem.prId)) &&
                   h(
                     "button",
-                    { type: "button", className: "of-btn", "data-variant": "primary", onClick: () => onSelectItem(entry.workItem!) },
+                    { type: "button", className: "of-btn", "data-variant": "primary", "data-inbox-approve-gate": "true", onClick: () => void onApproveHumanGate(entry.workItem!) },
                     ICONS.gitMerge(h, 13),
-                    "Revisar e decidir"
+                    "Aprovar GATE Humano & Liberar Merge"
+                  ),
+                entry.workItem &&
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "of-btn",
+                      ...(onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge || Boolean(entry.workItem.prId))
+                        ? {}
+                        : { "data-variant": "primary" }),
+                      onClick: () => onSelectItem(entry.workItem!),
+                    },
+                    ICONS.gitPr(h, 13),
+                    "Inspecionar PR"
                   ),
                 entry.workItem &&
                   onOpenItemInBuzz &&
                   h(
                     "button",
-                    { type: "button", className: "of-btn", onClick: () => onOpenItemInBuzz(entry.workItem!) },
-                    ICONS.gitPr(h, 13),
-                    "Abrir PR"
+                    { type: "button", className: "of-btn", "data-variant": "ghost", onClick: () => onOpenItemInBuzz(entry.workItem!) },
+                    ICONS.externalLink(h, 13),
+                    "Buzz Repos"
                   )
               )
           )
@@ -713,7 +731,15 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
               },
             },
             ICONS.circle(h, 12, "var(--muted-foreground)"),
-            h("span", { style: { color: "var(--diff-add)" } }, "L-01 pendente"),
+            h(
+              "span",
+              { style: { color: entry.workItem?.readyToMerge ? "var(--status-done)" : "var(--diff-add)" } },
+              entry.workItem?.readyToMerge
+                ? "Pronto para merge"
+                : entry.workItem?.humanGateRequired
+                ? "GATE humano pendente"
+                : "L-01 / CI pendente"
+            ),
             entry.branch && h("span", null, entry.branch),
             h("span", null, `tentativa ${entry.attempts}`)
           ),
@@ -723,16 +749,19 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
               { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", marginTop: "6px" } },
               entry.kind === "pr_review" &&
                 entry.workItem &&
+                onApproveHumanGate &&
+                (entry.workItem.humanGateRequired || entry.workItem.readyToMerge) &&
                 h(
                   "button",
                   {
                     type: "button",
                     className: "of-btn",
                     "data-variant": "primary",
-                    onClick: () => onSelectItem(entry.workItem!),
+                    "data-inbox-approve-gate": "true",
+                    onClick: () => void onApproveHumanGate(entry.workItem!),
                   },
                   ICONS.gitMerge(h, 13),
-                  "Merge"
+                  "Aprovar GATE Humano & Liberar Merge"
                 ),
               entry.kind === "pr_review" &&
                 entry.workItem &&
@@ -741,10 +770,13 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
                   {
                     type: "button",
                     className: "of-btn",
+                    ...(onApproveHumanGate && (entry.workItem.humanGateRequired || entry.workItem.readyToMerge)
+                      ? {}
+                      : { "data-variant": "primary" }),
                     onClick: () => onSelectItem(entry.workItem!),
                   },
                   ICONS.gitPr(h, 13),
-                  "Abrir PR"
+                  "Inspecionar PR"
                 ),
               entry.kind === "pr_review" &&
                 entry.workItem &&
@@ -774,7 +806,7 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
                     },
                   },
                   ICONS.rotateCcw(h, 13),
-                  entry.isFactoryPaused ? "Retomar fábrica" : "Refazer"
+                  entry.isFactoryPaused ? "Autorizar Retomada" : "Refazer"
                 ),
               entry.kind !== "pr_review" &&
                 h(
