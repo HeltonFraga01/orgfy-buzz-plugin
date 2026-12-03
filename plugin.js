@@ -6578,7 +6578,10 @@ async function evaluateGovernanceAndReact(ctx, options = {}) {
         nowMs,
         bypass: Boolean(options.bypassCooldown)
       });
-      if (!threadGuard.allow) {
+      const isSelfWakeLoop = isRadarAlert && radarLoopingAgents.some((ag) => sameAgentName(ag, wakeKey));
+      if (isSelfWakeLoop) {
+        skippedByCooldown.push(`wake_self_loop_prevented:${al.codigo}:${wakeKey}`);
+      } else if (!threadGuard.allow) {
         skippedByCooldown.push(`wake_guard:${al.codigo}:${threadGuard.reason}`);
       } else if (options.bypassCooldown || canTriggerWithCooldown(wakeCooldownKey, nowMs)) {
         try {

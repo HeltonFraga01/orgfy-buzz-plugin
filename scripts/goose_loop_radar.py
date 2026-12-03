@@ -625,12 +625,18 @@ def main() -> int:
                 flags.append("ITEM_JA_FECHADO")
                 severidade = "critical"
 
+            is_persistent_channel_room = bool(re.search(r"·\s*#[^·]+$", str(item["name"] or "").strip()))
+
             # 2. Estouro de contexto (compactação) em sessão ativa (só crítico se houver trabalho/erro real, evitando auto-loop de telemetria)
             if item["compactions"] >= 1 and (
                 shell_count >= 8 or item["consecutive_errors"] >= 2 or item["last_msg_is_provider_error"]
             ):
                 flags.append("CONTEXTO_COMPACTADO")
-                severidade = "critical"
+                if is_persistent_channel_room:
+                    if severidade == "ok":
+                        severidade = "warn"
+                else:
+                    severidade = "critical"
             elif item["compactions"] >= 3:
                 flags.append("CONTEXTO_COMPACTADO")
                 if severidade == "ok":
@@ -639,7 +645,11 @@ def main() -> int:
             # 3. Turno contínuo excessivo (>= 35m OU >= 35 shells desde último <mention> real)
             if item["turno_min"] >= 35.0 or shell_count >= 35:
                 flags.append("TURNO_EXCESSIVO")
-                severidade = "critical"
+                if is_persistent_channel_room:
+                    if severidade == "ok":
+                        severidade = "warn"
+                else:
+                    severidade = "critical"
 
             # 4. Loop por repetição de comando ou baixa unicidade
             if rep_recent_max >= 3 or (shell_count >= 8 and uniq_ratio < 0.50):
