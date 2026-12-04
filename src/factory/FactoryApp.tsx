@@ -699,24 +699,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return undefined;
     }, [tenant, refresh]);
 
-    const handleControlUpdate = React.useCallback(
-      async (patch: Parameters<typeof writeTenantControl>[2], message: string) => {
-        const res = await writeTenantControl(ctx, tenant, patch);
-        if (res.ok) {
-          settingsDirtyRef.current = false;
-          setStatus((prev) => ({
-            ...prev,
-            ...(res.control?.mode ? { mode: res.control.mode as AutonomyMode } : {}),
-            ...(typeof res.control?.killSwitch === "boolean" ? { killSwitch: res.control.killSwitch } : {}),
-          }));
-          notify(message);
-          await refresh(tenant, true);
-        } else {
-          notify(res.error ? `Falha ao gravar controle-${tenant}.json: ${res.error}` : `Falha ao gravar controle-${tenant}.json.`);
-        }
-      },
-      [tenant, notify, refresh]
-    );
 
     const handleOpenInBuzz = React.useCallback(
       async (item: FactoryWorkItem) => {
@@ -766,6 +748,25 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         );
       },
       [tenant, linkedChannelId, status.tenantManifest, holding]
+    );
+
+    const handleControlUpdate = React.useCallback(
+      async (patch: Parameters<typeof writeTenantControl>[2], message: string) => {
+        const res = await writeTenantControl(ctx, tenant, patch, { channelId: resolveActiveChannelId(tenant) });
+        if (res.ok) {
+          settingsDirtyRef.current = false;
+          setStatus((prev) => ({
+            ...prev,
+            ...(res.control?.mode ? { mode: res.control.mode as AutonomyMode } : {}),
+            ...(typeof res.control?.killSwitch === "boolean" ? { killSwitch: res.control.killSwitch } : {}),
+          }));
+          notify(message);
+          await refresh(tenant, true);
+        } else {
+          notify(res.error ? `Falha ao gravar controle-${tenant}.json: ${res.error}` : `Falha ao gravar controle-${tenant}.json.`);
+        }
+      },
+      [tenant, notify, refresh, resolveActiveChannelId]
     );
 
     const handleSaveCanvas = React.useCallback(async () => {

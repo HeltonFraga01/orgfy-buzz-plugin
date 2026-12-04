@@ -806,12 +806,22 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           agentes: { type: "number", description: "Capacidade simultânea de agentes/vagas no auto-despacho" },
           prsAbertos: { type: "number", description: "Limite de PRs abertos em paralelo (WIP)" },
           falhasSeguidas: { type: "number", description: "Limite de falhas seguidas antes de pausar" },
-          killSwitch: { type: "boolean" },
         },
         required: ["empresa"],
       },
       execute: async (args: any) => {
         const empresa = String(args?.empresa || "orgfy").trim().toLowerCase();
+        if (args?.killSwitch !== undefined || args?.drain !== undefined) {
+          // SPEC-0029 DEC-005: agente propõe contenção; só o Fundador alterna Kill Switch/Drain no canal.
+          return {
+            text: JSON.stringify({
+              ok: false,
+              error:
+                "Kill Switch/Drain são exclusivos do Fundador (DEC-005): proponha a contenção no canal e aguarde a mensagem CONTROLE do Fundador.",
+            }),
+            isError: true,
+          };
+        }
         const limits: Record<string, number> = {};
         for (const k of ["gastoDiaUsd", "mergesDia", "agentes", "prsAbertos", "falhasSeguidas"]) {
           if (typeof args?.[k] === "number" && Number.isFinite(args[k])) limits[k] = args[k];
@@ -819,7 +829,6 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
         const patch: any = {};
         if (args?.mode) patch.mode = args.mode;
         if (typeof args?.autoMerge === "boolean") patch.autoMerge = args.autoMerge;
-        if (typeof args?.killSwitch === "boolean") patch.killSwitch = args.killSwitch;
         if (Object.keys(limits).length > 0) patch.limits = limits;
         const res = await writeTenantControl(ctx, empresa, patch);
         return { text: JSON.stringify(res, null, 2), isError: !res.ok };
