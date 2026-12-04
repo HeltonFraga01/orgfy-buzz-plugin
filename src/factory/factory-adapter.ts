@@ -1341,6 +1341,120 @@ export async function fetchFactoryStatus(ctx: Context, tenant = "orgfy"): Promis
   }
 }
 
+export interface WriteTenantControlOptions {
+  /** Canal Buzz da empresa onde o Fundador publica `CONTROLE: <tenant> <campo>=<bool>` (kind 9). */
+  channelId?: string | null;
+  /** Esperas (ms) entre tentativas enquanto o relay ainda não propagou o evento. */
+  retryDelaysMs?: number[];
+}
+
+const OWNER_CONTROL_FIELDS = ["killSwitch", "drain"] as const;
+type OwnerControlField = (typeof OWNER_CONTROL_FIELDS)[number];
+const CONTROL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONTROL_HEX64_RE = /^[0-9a-f]{64}$/i;
+
+export function buildOwnerControlContent(tenant: string, campo: OwnerControlField, valor: boolean): string {
+  return `CONTROLE: ${tenant} ${campo}=${valor ? "true" : "false"}`;
+}
+
+async function publishOwnerControlMessage(
+  ctx: Context,
+  channelId: string,
+  content: string
+): Promise<{ ok: true; eventId: string } | { ok: false; error: string }> {
+  const session = (ctx as any)?.relay?.snapshot?.()?.session;
+  if (typeof session?.messages?.send !== "function") {
+    return { ok: false, error: "Sessão do Buzz indisponível para publicar a mensagem CONTROLE no canal." };
+  }
+  try {
+    const eventId = String((await session.messages.send(channelId, content, [])) || "").trim().toLowerCase();
+    if (!CONTROL_HEX64_RE.test(eventId)) {
+      return { ok: false, error: "O Buzz não devolveu o id do evento CONTROLE publicado no canal." };
+    }
+    return { ok: true, eventId };
+  } catch (err: any) {
+    return { ok: false, error: `Falha ao publicar CONTROLE no canal: ${err?.message || String(err)}` };
+  }
+}
+
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, ms)));
+
+async function applyOwnerControlChanges(
+  ctx: Context,
+  slug: string,
+  path: string,
+  current: Record<string, any>,
+  currentKnown: boolean,
+  patch: Record<string, any>,
+  next: Record<string, any>,
+  opts: WriteTenantControlOptions
+): Promise<{ handled: false } | { handled: true; result: { ok: boolean; path: string; control: Record<string, any>; error?: string } }> {
+  const changed = OWNER_CONTROL_FIELDS.filter(
+    (campo) => typeof patch[campo] === "boolean" && (!currentKnown || Boolean(current[campo]) !== patch[campo])
+  );
+  if (changed.length === 0) return { handled: false };
+
+  const channelId = typeof opts.channelId === "string" ? opts.channelId.trim() : "";
+  if (!CONTROL_UUID_RE.test(channelId)) {
+    return {
+      handled: true,
+      result: {
+        ok: false,
+        path,
+        control: current,
+        error: `Canal da empresa ${slug} não vinculado: Kill Switch/Drain exigem mensagem do Fundador no canal (DEC-005).`,
+      },
+    };
+  }
+  const host = (ctx as any)?.host;
+  const delays = Array.isArray(opts.retryDelaysMs) && opts.retryDelaysMs.length > 0 ? opts.retryDelaysMs : [0, 1500, 3000, 6000];
+  // Cada campo tem seu próprio evento; o campo ainda não autorizado fica no valor anterior.
+  let stepControl: Record<string, any> = { ...next };
+  for (const campo of OWNER_CONTROL_FIELDS) stepControl[campo] = Boolean(current[campo]);
+  for (const campo of changed) {
+    const valor = Boolean(patch[campo]);
+    const pub = await publishOwnerControlMessage(ctx, channelId, buildOwnerControlContent(slug, campo, valor));
+    if (!pub.ok) return { handled: true, result: { ok: false, path, control: stepControl, error: pub.error } };
+    stepControl = { ...stepControl, [campo]: valor };
+    let lastError = "orgfy-controle-write não respondeu.";
+    let applied = false;
+    for (const delay of delays) {
+      if (delay > 0) await sleepMs(delay);
+      let parsed: any = null;
+      try {
+        const out = await host.runCommand(
+          "orgfy-controle-write",
+          JSON.stringify({ kind: "controle", tenant: slug, control: stepControl, owner_event_id: pub.eventId })
+        );
+        parsed = out ? JSON.parse(out) : null;
+      } catch (err: any) {
+        lastError = err?.message || String(err);
+        continue;
+      }
+      if (parsed?.ok) {
+        if (parsed.control && typeof parsed.control === "object") stepControl = { ...stepControl, ...parsed.control };
+        applied = true;
+        break;
+      }
+      lastError = parsed?.error || lastError;
+      // Só o atraso de propagação no relay justifica nova tentativa; recusa de autoridade é definitiva.
+      if (parsed?.status !== "nao_encontrado" && parsed?.status !== "indisponivel") break;
+    }
+    if (!applied) {
+      return {
+        handled: true,
+        result: {
+          ok: false,
+          path,
+          control: stepControl,
+          error: `${lastError} (mensagem CONTROLE ${pub.eventId.slice(0, 12)} já está no canal; o coordenador aplica ao verificá-la).`,
+        },
+      };
+    }
+  }
+  return { handled: true, result: { ok: true, path, control: stepControl } };
+}
+
 export async function writeTenantControl(
   ctx: Context,
   tenant: string,
@@ -1358,7 +1472,8 @@ export async function writeTenantControl(
       prsAbertos?: number;
       falhasSeguidas?: number;
     };
-  }
+  },
+  opts: WriteTenantControlOptions = {}
 ): Promise<{ ok: boolean; path: string; control: Record<string, any>; error?: string }> {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   const path = getControlePath(slug);
@@ -1373,12 +1488,16 @@ export async function writeTenantControl(
     limits: { gastoDiaUsd: 50, mergesDia: 20, agentes: 4, prsAbertos: 6, falhasSeguidas: 3 },
     pausedReason: null,
   };
+  let currentKnown = false;
   try {
     if (host?.readFile) {
       const raw = await host.readFile(path);
       const txt = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
       const parsed = JSON.parse(txt);
-      if (parsed && typeof parsed === "object") current = { ...current, ...parsed };
+      if (parsed && typeof parsed === "object") {
+        current = { ...current, ...parsed };
+        currentKnown = true;
+      }
     }
   } catch {
     // Arquivo ainda não existe
@@ -1413,6 +1532,9 @@ export async function writeTenantControl(
 
   // 1) Caminho oficial no Buzz Desktop: host.runCommand("orgfy-controle-write", stdin)
   if (typeof host?.runCommand === "function") {
+    // SPEC-0029 DEC-005: killSwitch/drain só mudam com mensagem do Fundador no canal da empresa.
+    const owner = await applyOwnerControlChanges(ctx, slug, path, current, currentKnown, patch, next, opts);
+    if (owner.handled) return owner.result;
     try {
       const out = await host.runCommand(
         "orgfy-controle-write",

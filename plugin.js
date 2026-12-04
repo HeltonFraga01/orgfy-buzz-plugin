@@ -9990,7 +9990,93 @@ async function fetchFactoryStatus(ctx, tenant = "orgfy") {
     };
   }
 }
-async function writeTenantControl(ctx, tenant, patch) {
+const OWNER_CONTROL_FIELDS = ["killSwitch", "drain"];
+const CONTROL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONTROL_HEX64_RE = /^[0-9a-f]{64}$/i;
+function buildOwnerControlContent(tenant, campo, valor) {
+  return `CONTROLE: ${tenant} ${campo}=${valor ? "true" : "false"}`;
+}
+async function publishOwnerControlMessage(ctx, channelId, content) {
+  var _a, _b, _c, _d;
+  const session = (_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session;
+  if (typeof ((_d = session == null ? void 0 : session.messages) == null ? void 0 : _d.send) !== "function") {
+    return { ok: false, error: "Sessão do Buzz indisponível para publicar a mensagem CONTROLE no canal." };
+  }
+  try {
+    const eventId = String(await session.messages.send(channelId, content, []) || "").trim().toLowerCase();
+    if (!CONTROL_HEX64_RE.test(eventId)) {
+      return { ok: false, error: "O Buzz não devolveu o id do evento CONTROLE publicado no canal." };
+    }
+    return { ok: true, eventId };
+  } catch (err) {
+    return { ok: false, error: `Falha ao publicar CONTROLE no canal: ${(err == null ? void 0 : err.message) || String(err)}` };
+  }
+}
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+async function applyOwnerControlChanges(ctx, slug, path, current, currentKnown, patch, next, opts) {
+  const changed = OWNER_CONTROL_FIELDS.filter(
+    (campo) => typeof patch[campo] === "boolean" && (!currentKnown || Boolean(current[campo]) !== patch[campo])
+  );
+  if (changed.length === 0) return { handled: false };
+  const channelId = typeof opts.channelId === "string" ? opts.channelId.trim() : "";
+  if (!CONTROL_UUID_RE.test(channelId)) {
+    return {
+      handled: true,
+      result: {
+        ok: false,
+        path,
+        control: current,
+        error: `Canal da empresa ${slug} não vinculado: Kill Switch/Drain exigem mensagem do Fundador no canal (DEC-005).`
+      }
+    };
+  }
+  const host = ctx == null ? void 0 : ctx.host;
+  const delays = Array.isArray(opts.retryDelaysMs) && opts.retryDelaysMs.length > 0 ? opts.retryDelaysMs : [0, 1500, 3e3, 6e3];
+  let stepControl = { ...next };
+  for (const campo of OWNER_CONTROL_FIELDS) stepControl[campo] = Boolean(current[campo]);
+  for (const campo of changed) {
+    const valor = Boolean(patch[campo]);
+    const pub = await publishOwnerControlMessage(ctx, channelId, buildOwnerControlContent(slug, campo, valor));
+    if (!pub.ok) return { handled: true, result: { ok: false, path, control: stepControl, error: pub.error } };
+    stepControl = { ...stepControl, [campo]: valor };
+    let lastError = "orgfy-controle-write não respondeu.";
+    let applied = false;
+    for (const delay of delays) {
+      if (delay > 0) await sleepMs(delay);
+      let parsed = null;
+      try {
+        const out = await host.runCommand(
+          "orgfy-controle-write",
+          JSON.stringify({ kind: "controle", tenant: slug, control: stepControl, owner_event_id: pub.eventId })
+        );
+        parsed = out ? JSON.parse(out) : null;
+      } catch (err) {
+        lastError = (err == null ? void 0 : err.message) || String(err);
+        continue;
+      }
+      if (parsed == null ? void 0 : parsed.ok) {
+        if (parsed.control && typeof parsed.control === "object") stepControl = { ...stepControl, ...parsed.control };
+        applied = true;
+        break;
+      }
+      lastError = (parsed == null ? void 0 : parsed.error) || lastError;
+      if ((parsed == null ? void 0 : parsed.status) !== "nao_encontrado" && (parsed == null ? void 0 : parsed.status) !== "indisponivel") break;
+    }
+    if (!applied) {
+      return {
+        handled: true,
+        result: {
+          ok: false,
+          path,
+          control: stepControl,
+          error: `${lastError} (mensagem CONTROLE ${pub.eventId.slice(0, 12)} já está no canal; o coordenador aplica ao verificá-la).`
+        }
+      };
+    }
+  }
+  return { handled: true, result: { ok: true, path, control: stepControl } };
+}
+async function writeTenantControl(ctx, tenant, patch, opts = {}) {
   var _a;
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   const path = getControlePath(slug);
@@ -10005,12 +10091,16 @@ async function writeTenantControl(ctx, tenant, patch) {
     limits: { gastoDiaUsd: 50, mergesDia: 20, agentes: 4, prsAbertos: 6, falhasSeguidas: 3 },
     pausedReason: null
   };
+  let currentKnown = false;
   try {
     if (host == null ? void 0 : host.readFile) {
       const raw = await host.readFile(path);
       const txt = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
       const parsed = JSON.parse(txt);
-      if (parsed && typeof parsed === "object") current = { ...current, ...parsed };
+      if (parsed && typeof parsed === "object") {
+        current = { ...current, ...parsed };
+        currentKnown = true;
+      }
     }
   } catch {
   }
@@ -10044,6 +10134,8 @@ async function writeTenantControl(ctx, tenant, patch) {
   } catch {
   }
   if (typeof (host == null ? void 0 : host.runCommand) === "function") {
+    const owner = await applyOwnerControlChanges(ctx, slug, path, current, currentKnown, patch, next, opts);
+    if (owner.handled) return owner.result;
     try {
       const out = await host.runCommand(
         "orgfy-controle-write",
@@ -10800,13 +10892,21 @@ function buildUnifiedOrgfyTools(ctx) {
           mergesDia: { type: "number", description: "Máximo de merges por dia" },
           agentes: { type: "number", description: "Capacidade simultânea de agentes/vagas no auto-despacho" },
           prsAbertos: { type: "number", description: "Limite de PRs abertos em paralelo (WIP)" },
-          falhasSeguidas: { type: "number", description: "Limite de falhas seguidas antes de pausar" },
-          killSwitch: { type: "boolean" }
+          falhasSeguidas: { type: "number", description: "Limite de falhas seguidas antes de pausar" }
         },
         required: ["empresa"]
       },
       execute: async (args) => {
         const empresa = String((args == null ? void 0 : args.empresa) || "orgfy").trim().toLowerCase();
+        if ((args == null ? void 0 : args.killSwitch) !== void 0 || (args == null ? void 0 : args.drain) !== void 0) {
+          return {
+            text: JSON.stringify({
+              ok: false,
+              error: "Kill Switch/Drain são exclusivos do Fundador (DEC-005): proponha a contenção no canal e aguarde a mensagem CONTROLE do Fundador."
+            }),
+            isError: true
+          };
+        }
         const limits = {};
         for (const k of ["gastoDiaUsd", "mergesDia", "agentes", "prsAbertos", "falhasSeguidas"]) {
           if (typeof (args == null ? void 0 : args[k]) === "number" && Number.isFinite(args[k])) limits[k] = args[k];
@@ -10814,7 +10914,6 @@ function buildUnifiedOrgfyTools(ctx) {
         const patch = {};
         if (args == null ? void 0 : args.mode) patch.mode = args.mode;
         if (typeof (args == null ? void 0 : args.autoMerge) === "boolean") patch.autoMerge = args.autoMerge;
-        if (typeof (args == null ? void 0 : args.killSwitch) === "boolean") patch.killSwitch = args.killSwitch;
         if (Object.keys(limits).length > 0) patch.limits = limits;
         const res = await writeTenantControl(ctx, empresa, patch);
         return { text: JSON.stringify(res, null, 2), isError: !res.ok };
@@ -71403,12 +71502,12 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "63f53032576b8c1c74e79c93e58004aa5154147309980c6e9787d8a650b38101"
+    sha256: "8e3b2c9ca2e01fdcc4cde3b0e33c4515508eff9c5fa01e6be090d393c6e1f910"
   },
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "de6c534db82c4d7339a6706eceff2b11ebe791fc5dfb325e48093c5e4bd5be0e"
+    sha256: "7149d791a7a11218eb00d60da2561e490192d47149a82dfc3fc6f53798a58286"
   },
   {
     id: "orgfy-holdout",
@@ -72745,27 +72844,6 @@ function createFactoryAppComponent(ctx, opts = {}) {
       }
       return void 0;
     }, [tenant, refresh]);
-    const handleControlUpdate = React.useCallback(
-      async (patch, message) => {
-        const res = await writeTenantControl(ctx, tenant, patch);
-        if (res.ok) {
-          settingsDirtyRef.current = false;
-          setStatus((prev) => {
-            var _a2, _b2;
-            return {
-              ...prev,
-              ...((_a2 = res.control) == null ? void 0 : _a2.mode) ? { mode: res.control.mode } : {},
-              ...typeof ((_b2 = res.control) == null ? void 0 : _b2.killSwitch) === "boolean" ? { killSwitch: res.control.killSwitch } : {}
-            };
-          });
-          notify2(message);
-          await refresh(tenant, true);
-        } else {
-          notify2(res.error ? `Falha ao gravar controle-${tenant}.json: ${res.error}` : `Falha ao gravar controle-${tenant}.json.`);
-        }
-      },
-      [tenant, notify2, refresh]
-    );
     const handleOpenInBuzz = React.useCallback(
       async (item) => {
         var _a2;
@@ -72804,6 +72882,27 @@ function createFactoryAppComponent(ctx, opts = {}) {
         return (slug === tenant && linkedChannelId ? linkedChannelId : null) || (slug === tenant ? (_a2 = status.tenantManifest) == null ? void 0 : _a2.canal : null) || (emp == null ? void 0 : emp.canal) || (slug === "board" ? (holding == null ? void 0 : holding.boardCanal) || findBuzzChannelIdByName(ctx, ["Conselho-Canal", "Conselho", "Board", "Conselho da Holding"]) || "80529b52-ee97-40d4-ab4c-aa9d13b9bcee" : null);
       },
       [tenant, linkedChannelId, status.tenantManifest, holding]
+    );
+    const handleControlUpdate = React.useCallback(
+      async (patch, message) => {
+        const res = await writeTenantControl(ctx, tenant, patch, { channelId: resolveActiveChannelId(tenant) });
+        if (res.ok) {
+          settingsDirtyRef.current = false;
+          setStatus((prev) => {
+            var _a2, _b2;
+            return {
+              ...prev,
+              ...((_a2 = res.control) == null ? void 0 : _a2.mode) ? { mode: res.control.mode } : {},
+              ...typeof ((_b2 = res.control) == null ? void 0 : _b2.killSwitch) === "boolean" ? { killSwitch: res.control.killSwitch } : {}
+            };
+          });
+          notify2(message);
+          await refresh(tenant, true);
+        } else {
+          notify2(res.error ? `Falha ao gravar controle-${tenant}.json: ${res.error}` : `Falha ao gravar controle-${tenant}.json.`);
+        }
+      },
+      [tenant, notify2, refresh, resolveActiveChannelId]
     );
     const handleSaveCanvas = React.useCallback(async () => {
       const canal = resolveActiveChannelId();

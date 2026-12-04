@@ -3087,4 +3087,119 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(appSrc.includes("GATE: aceito | Fundador | PR ${prId} | ${commitSha}"), "FactoryApp deve publicar linha GATE canônica");
     assert.ok(appSrc.includes("[AUTORIZAÇÃO DO FUNDADOR · RETOMADA DA FÁBRICA"), "onResumeFactory deve publicar autorização formal no canal");
   });
+  test("SPEC-0029 DEC-005: botão Kill Switch/Drain publica CONTROLE do Fundador no canal e repassa owner_event_id", async () => {
+    const CANAL = "11111111-2222-4333-8444-555555555555";
+    const mkId = (n) => String(n).repeat(64).slice(0, 64);
+    const mkCtx = ({ current = { killSwitch: false, drain: false }, cmdReplies = [] } = {}) => {
+      const sent = [];
+      const cmds = [];
+      let n = 0;
+      const ctx = {
+        relay: {
+          snapshot: () => ({
+            session: {
+              messages: {
+                send: (channel, text, mentions) => {
+                  n += 1;
+                  sent.push({ channel, text, mentions });
+                  return mkId(n);
+                },
+              },
+            },
+          }),
+        },
+        host: {
+          readFile: async () => new TextEncoder().encode(JSON.stringify(current)),
+          runCommand: async (id, input) => {
+            assert.equal(id, "orgfy-controle-write");
+            const parsed = JSON.parse(String(input));
+            cmds.push(parsed);
+            const reply = cmdReplies.length > 0 ? cmdReplies.shift() : null;
+            if (reply) return JSON.stringify(reply);
+            return JSON.stringify({ ok: true, path: "/tmp/controle.json", control: parsed.control });
+          },
+        },
+      };
+      return { ctx, sent, cmds };
+    };
+
+    // 1. Ligar o kill switch: 1 mensagem CONTROLE no canal da empresa + owner_event_id no write
+    {
+      const { ctx, sent, cmds } = mkCtx();
+      const res = await orgfyMod.writeTenantControl(ctx, "orgfy", { killSwitch: true }, { channelId: CANAL, retryDelaysMs: [0] });
+      assert.equal(res.ok, true, res.error);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].channel, CANAL);
+      assert.equal(sent[0].text, "CONTROLE: orgfy killSwitch=true");
+      assert.deepEqual(sent[0].mentions, []);
+      assert.equal(cmds.length, 1);
+      assert.equal(cmds[0].owner_event_id, mkId(1));
+      assert.equal(cmds[0].control.killSwitch, true);
+    }
+
+    // 2. Sem canal vinculado: recusa (fail-closed) e não grava nada
+    {
+      const { ctx, sent, cmds } = mkCtx();
+      const res = await orgfyMod.writeTenantControl(ctx, "orgfy", { killSwitch: true }, { retryDelaysMs: [0] });
+      assert.equal(res.ok, false);
+      assert.match(res.error, /canal/i);
+      assert.equal(sent.length, 0);
+      assert.equal(cmds.length, 0);
+    }
+
+    // 3. killSwitch e drain mudando juntos: um evento por campo, um write por evento
+    {
+      const { ctx, sent, cmds } = mkCtx();
+      const res = await orgfyMod.writeTenantControl(ctx, "lumen-iptv", { killSwitch: true, drain: true }, { channelId: CANAL, retryDelaysMs: [0] });
+      assert.equal(res.ok, true, res.error);
+      assert.deepEqual(sent.map((m) => m.text), ["CONTROLE: lumen-iptv killSwitch=true", "CONTROLE: lumen-iptv drain=true"]);
+      assert.equal(cmds.length, 2);
+      assert.equal(cmds[0].owner_event_id, mkId(1));
+      assert.equal(cmds[0].control.killSwitch, true);
+      assert.equal(cmds[0].control.drain, false, "drain só muda no write do seu próprio evento");
+      assert.equal(cmds[1].owner_event_id, mkId(2));
+      assert.equal(cmds[1].control.drain, true);
+    }
+
+    // 4. Relay ainda não propagou o evento: tenta de novo e conclui
+    {
+      const { ctx, sent, cmds } = mkCtx({ current: { killSwitch: true, drain: false }, cmdReplies: [{ ok: false, status: "nao_encontrado", error: "evento não encontrado" }] });
+      const res = await orgfyMod.writeTenantControl(ctx, "orgfy", { killSwitch: false }, { channelId: CANAL, retryDelaysMs: [0, 0] });
+      assert.equal(res.ok, true, res.error);
+      assert.equal(sent.length, 1, "não republica o evento a cada retry");
+      assert.equal(sent[0].text, "CONTROLE: orgfy killSwitch=false");
+      assert.equal(cmds.length, 2);
+      assert.equal(cmds[1].owner_event_id, mkId(1));
+    }
+
+    // 5. Recusa definitiva do script (ex.: pubkey não é OWNER) é devolvida, sem retry
+    {
+      const { ctx, cmds } = mkCtx({ cmdReplies: [{ ok: false, status: "invalido", error: "pubkey não é OWNER" }] });
+      const res = await orgfyMod.writeTenantControl(ctx, "orgfy", { killSwitch: true }, { channelId: CANAL, retryDelaysMs: [0, 0, 0] });
+      assert.equal(res.ok, false);
+      assert.match(res.error, /OWNER/);
+      assert.equal(cmds.length, 1);
+    }
+
+    // 6. Ajuste só de limites não publica nada no canal
+    {
+      const { ctx, sent, cmds } = mkCtx();
+      const res = await orgfyMod.writeTenantControl(ctx, "orgfy", { killSwitch: false, limits: { mergesDia: 7 } }, { channelId: CANAL, retryDelaysMs: [0] });
+      assert.equal(res.ok, true, res.error);
+      assert.equal(sent.length, 0);
+      assert.equal(cmds.length, 1);
+      assert.equal(cmds[0].owner_event_id, undefined);
+    }
+
+    // 7. Agente não alterna o freio: a tool orgfy_ajustar_limites não aceita killSwitch
+    const tool = h1.tools.get("orgfy_ajustar_limites");
+    assert.equal(tool.inputSchema.properties.killSwitch, undefined, "killSwitch não pode estar no schema da tool de agente");
+    const out = JSON.parse(await tool.call({}, {}, { empresa: "orgfy", killSwitch: true }));
+    assert.equal(out.ok, false);
+    assert.match(out.error, /Fundador/);
+
+    // 8. A UI passa o canal da empresa para o writeTenantControl
+    const appSrc = fs.readFileSync(path.resolve(__dirname, "src/factory/FactoryApp.tsx"), "utf8");
+    assert.ok(/writeTenantControl\(ctx, tenant, patch, \{ channelId: resolveActiveChannelId\(tenant\) \}\)/.test(appSrc), "FactoryApp deve passar o canal da empresa");
+  });
 }
