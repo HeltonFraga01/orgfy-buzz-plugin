@@ -8658,10 +8658,10 @@ function getOrgfyCrdtStore(ctx) {
   return fallbackSingleton;
 }
 const UUID_RE$1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const HEX64_RE = /^[0-9a-f]{64}$/i;
+const HEX64_RE$1 = /^[0-9a-f]{64}$/i;
 const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const isUuid = (v2) => typeof v2 === "string" && UUID_RE$1.test(v2.trim());
-const isHex64 = (v2) => typeof v2 === "string" && HEX64_RE.test(v2.trim());
+const isHex64 = (v2) => typeof v2 === "string" && HEX64_RE$1.test(v2.trim());
 function bech32Polymod(values) {
   const gen = [996825010, 642813549, 513874426, 1027748829, 705979059];
   let chk = 1;
@@ -8701,7 +8701,7 @@ function convertBits(data, fromBits, toBits, pad) {
 }
 function hexToNpub(hexPubkey) {
   const clean = String(hexPubkey || "").trim().toLowerCase();
-  if (!HEX64_RE.test(clean)) return null;
+  if (!HEX64_RE$1.test(clean)) return null;
   const bytes = [];
   for (let i = 0; i < 64; i += 2) {
     bytes.push(parseInt(clean.slice(i, i + 2), 16));
@@ -10172,6 +10172,344 @@ async function writeTenantControl(ctx, tenant, patch, opts = {}) {
   }
   return { ok: true, path, control: next };
 }
+const HEX64_RE = /^[0-9a-f]{64}$/i;
+const PADROES_SEGREDO = [
+  {
+    nome: "env_credencial",
+    regex: /\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY))\s*=\s*([^\s'"]{8,})/gi
+  },
+  {
+    nome: "bearer_token",
+    regex: /\bBearer\s+[A-Za-z0-9._-]{16,}\b/g
+  },
+  {
+    nome: "chave_prefixada",
+    regex: /\b(?:sk-(?:proj|live|test)-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/g
+  },
+  {
+    nome: "bloco_chave_privada",
+    regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g
+  },
+  {
+    nome: "dsn_com_credencial",
+    regex: /\b(?:postgres|postgresql|mysql|mongodb|redis)s?:\/\/[^:\s/@]+:[^@\s/]+@[^\s'"]+/gi
+  }
+];
+function redactBancadaOutput(text) {
+  if (!text) return text;
+  let out = text;
+  for (const p of PADROES_SEGREDO) {
+    p.regex.lastIndex = 0;
+    if (p.nome === "env_credencial") {
+      out = out.replace(p.regex, "$1=[REDIGIDO]");
+    } else {
+      out = out.replace(p.regex, "[REDIGIDO]");
+    }
+  }
+  return out;
+}
+function normalizeRoleForPolicy(rawRole, papeisPolicy) {
+  const role = rawRole.trim().toLowerCase();
+  if (role in papeisPolicy) return role;
+  if (role.startsWith("revisor") || role === "qa") {
+    if ("revisor" in papeisPolicy) return "revisor";
+  }
+  if (["executor", "backend", "frontend", "infra"].includes(role)) {
+    if ("executor" in papeisPolicy) return "executor";
+  }
+  return role;
+}
+function evaluateBancadaPolicy(params) {
+  var _a, _b, _c;
+  const pk = String(params.callerPubkey || "").trim().toLowerCase();
+  if (!HEX64_RE.test(pk)) {
+    return {
+      allowed: false,
+      codigo: "identidade_ausente",
+      correcao: "Identidade do chamador (client.pubkey) ausente ou inválida. Chame via sessão autenticada do Buzz (fail closed, AC-009)."
+    };
+  }
+  const papeisPolicy = (_b = (_a = params.manifesto) == null ? void 0 : _a.capacidades) == null ? void 0 : _b.papeis;
+  if (!papeisPolicy || typeof papeisPolicy !== "object") {
+    return {
+      allowed: false,
+      codigo: "politica_ausente",
+      correcao: "Manifesto da empresa não declara 'capacidades.papeis'. Defina capacidades no manifesto antes de usar a Bancada (fail closed, AC-009)."
+    };
+  }
+  const agentes = ((_c = params.manifesto) == null ? void 0 : _c.agentes) || {};
+  let rawRole = "";
+  for (const info of Object.values(agentes)) {
+    if (String((info == null ? void 0 : info.pubkey) || "").trim().toLowerCase() === pk) {
+      rawRole = String((info == null ? void 0 : info.papel) || "");
+      break;
+    }
+  }
+  if (!rawRole) {
+    return {
+      allowed: false,
+      codigo: "identidade_ausente",
+      correcao: `Pubkey ${pk.slice(0, 12)} não encontrada em agentes do manifesto da empresa (fail closed).`
+    };
+  }
+  const roleKey = normalizeRoleForPolicy(rawRole, papeisPolicy);
+  const policy = papeisPolicy[roleKey];
+  const backend = params.backend || "local";
+  const ferramentas = Array.isArray(policy == null ? void 0 : policy.ferramentas) ? policy.ferramentas : [];
+  const backends = Array.isArray(policy == null ? void 0 : policy.bancada) ? policy.bancada : [];
+  if (!ferramentas.includes(params.toolKind)) {
+    return {
+      allowed: false,
+      papel: roleKey,
+      codigo: "capacidade_ausente",
+      correcao: `Papel '${roleKey}' não possui a capacidade ferramentas:'${params.toolKind}'. Solicite ampliação via card de alçada (L1 COO Bento -> L2 Conselho -> L3 Iris).`
+    };
+  }
+  if (!backends.includes(backend)) {
+    return {
+      allowed: false,
+      papel: roleKey,
+      codigo: "capacidade_ausente",
+      correcao: `Papel '${roleKey}' não possui a capacidade bancada:'${backend}'. Solicite ampliação via card de alçada (L1 COO Bento -> L2 Conselho -> L3 Iris).`
+    };
+  }
+  return { allowed: true, papel: roleKey };
+}
+const ORGFY_BANCADA_INPUT_SCHEMA = {
+  type: "object",
+  oneOf: [
+    {
+      properties: {
+        acao: { const: "doctor" },
+        empresa: { type: "string" },
+        backend: { type: "string", enum: ["local"] }
+      },
+      required: ["acao"]
+    },
+    {
+      properties: {
+        acao: { const: "up" },
+        card: { type: "string" },
+        repo: { type: "string" },
+        ref: { type: "string" },
+        servicos: { type: "array", items: { type: "string" } },
+        ttl_min: { type: "number" },
+        empresa: { type: "string" },
+        backend: { type: "string", enum: ["local"] }
+      },
+      required: ["acao", "card", "repo", "ref"]
+    },
+    {
+      properties: {
+        acao: { const: "down" },
+        card: { type: "string" },
+        empresa: { type: "string" }
+      },
+      required: ["acao", "card"]
+    },
+    {
+      properties: {
+        acao: { const: "status" },
+        card: { type: "string" },
+        empresa: { type: "string" }
+      },
+      required: ["acao"]
+    },
+    {
+      properties: {
+        acao: { const: "exec" },
+        card: { type: "string" },
+        servico: { type: "string" },
+        argv: { type: "array", items: { type: "string" } },
+        empresa: { type: "string" }
+      },
+      required: ["acao", "card", "servico", "argv"]
+    },
+    {
+      properties: {
+        acao: { const: "logs" },
+        card: { type: "string" },
+        servico: { type: "string" },
+        linhas: { type: "number" },
+        empresa: { type: "string" }
+      },
+      required: ["acao", "card"]
+    },
+    {
+      properties: {
+        acao: { const: "evidencia" },
+        card: { type: "string" },
+        agente: { type: "string" },
+        base: { type: "string" },
+        empresa: { type: "string" }
+      },
+      required: ["acao", "card"]
+    }
+  ]
+};
+const ORGFY_NAV_INPUT_SCHEMA = {
+  type: "object",
+  oneOf: [
+    {
+      properties: { acao: { const: "open" }, card: { type: "string" }, url: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card", "url"]
+    },
+    {
+      properties: { acao: { const: "snapshot" }, card: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card"]
+    },
+    {
+      properties: { acao: { const: "click" }, card: { type: "string" }, ref: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card", "ref"]
+    },
+    {
+      properties: {
+        acao: { const: "type" },
+        card: { type: "string" },
+        ref: { type: "string" },
+        texto: { type: "string" },
+        empresa: { type: "string" }
+      },
+      required: ["acao", "card", "ref", "texto"]
+    },
+    {
+      properties: { acao: { const: "press" }, card: { type: "string" }, tecla: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card", "tecla"]
+    },
+    {
+      properties: { acao: { const: "screenshot" }, card: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card"]
+    },
+    {
+      properties: { acao: { const: "console" }, card: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card"]
+    },
+    {
+      properties: { acao: { const: "network" }, card: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card"]
+    },
+    {
+      properties: { acao: { const: "wait-settle" }, card: { type: "string" }, empresa: { type: "string" } },
+      required: ["acao", "card"]
+    }
+  ]
+};
+function buildBancadaArgv(args) {
+  const acao = String((args == null ? void 0 : args.acao) || "").trim();
+  const argv = [acao];
+  if (args == null ? void 0 : args.card) argv.push("--card", String(args.card));
+  if (acao === "up") {
+    if (args == null ? void 0 : args.repo) argv.push("--repo", String(args.repo));
+    if (args == null ? void 0 : args.ref) argv.push("--ref", String(args.ref));
+    if (Array.isArray(args == null ? void 0 : args.servicos) && args.servicos.length > 0) {
+      argv.push("--servicos", args.servicos.map(String).join(","));
+    }
+    if (typeof (args == null ? void 0 : args.ttl_min) === "number") argv.push("--ttl-min", String(args.ttl_min));
+  } else if (acao === "exec") {
+    if (args == null ? void 0 : args.servico) argv.push("--servico", String(args.servico));
+    if (Array.isArray(args == null ? void 0 : args.argv) && args.argv.length > 0) {
+      argv.push("--", ...args.argv.map(String));
+    }
+  } else if (acao === "logs") {
+    if (args == null ? void 0 : args.servico) argv.push("--servico", String(args.servico));
+    if (typeof (args == null ? void 0 : args.linhas) === "number") argv.push("--linhas", String(args.linhas));
+  } else if (acao === "evidencia") {
+    if (args == null ? void 0 : args.agente) argv.push("--agente", String(args.agente));
+    if (args == null ? void 0 : args.base) argv.push("--base", String(args.base));
+  }
+  return argv;
+}
+function buildNavArgv(args) {
+  const acao = String((args == null ? void 0 : args.acao) || "").trim();
+  const argv = ["nav", "--card", String((args == null ? void 0 : args.card) || ""), acao];
+  if (acao === "open" && (args == null ? void 0 : args.url)) argv.push(String(args.url));
+  else if (acao === "click" && (args == null ? void 0 : args.ref)) argv.push(String(args.ref));
+  else if (acao === "type") argv.push(String((args == null ? void 0 : args.ref) || ""), String((args == null ? void 0 : args.texto) || ""));
+  else if (acao === "press" && (args == null ? void 0 : args.tecla)) argv.push(String(args.tecla));
+  return argv;
+}
+function createHostBancadaDeps(ctx) {
+  return {
+    async loadManifest(empresa) {
+      var _a;
+      const slug = (empresa || "orgfy").trim().toLowerCase();
+      const readFile = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile;
+      if (typeof readFile !== "function") return null;
+      const candidates = [
+        `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/${slug}.json`,
+        `~/.buzz/REPOS/orgfy/empresas/${slug}.json`
+      ];
+      for (const p of candidates) {
+        try {
+          const raw = await readFile(p);
+          const text = typeof raw === "string" ? raw : typeof (raw == null ? void 0 : raw.text) === "string" ? raw.text : typeof (raw == null ? void 0 : raw.content) === "string" ? raw.content : null;
+          if (text) return JSON.parse(text);
+        } catch {
+        }
+      }
+      return null;
+    },
+    async runDriver(argv) {
+      var _a;
+      const spawnFn = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn;
+      if (typeof spawnFn !== "function") {
+        return {
+          ok: false,
+          stdout: JSON.stringify({
+            ok: false,
+            codigo: "host_spawn_indisponivel",
+            correcao: "ctx.host.spawn indisponível neste runtime."
+          })
+        };
+      }
+      const res = await spawnFn("orgfy-bancada", { args: argv, cwd: "/Users/heltonfraga/.buzz/REPOS/orgfy" });
+      const stdout = String((res == null ? void 0 : res.stdout) || "");
+      const stderr = String((res == null ? void 0 : res.stderr) || "");
+      const ok2 = Number((res == null ? void 0 : res.exitCode) ?? (res == null ? void 0 : res.code) ?? 0) === 0;
+      return { ok: ok2, stdout: stdout || stderr, stderr };
+    }
+  };
+}
+async function executeOrgfyBancadaTool(args, meta, deps) {
+  var _a;
+  const empresa = String((args == null ? void 0 : args.empresa) || "lumen-iptv");
+  const manifesto = await deps.loadManifest(empresa);
+  const policy = evaluateBancadaPolicy({
+    callerPubkey: (_a = meta == null ? void 0 : meta.client) == null ? void 0 : _a.pubkey,
+    toolKind: "bancada",
+    backend: String((args == null ? void 0 : args.backend) || "local"),
+    manifesto
+  });
+  if (!policy.allowed) {
+    return {
+      text: JSON.stringify({ ok: false, codigo: policy.codigo, correcao: policy.correcao }, null, 2),
+      isError: true
+    };
+  }
+  const argv = buildBancadaArgv(args);
+  const res = await deps.runDriver(argv);
+  return { text: redactBancadaOutput(res.stdout), isError: !res.ok };
+}
+async function executeOrgfyNavTool(args, meta, deps) {
+  var _a;
+  const empresa = String((args == null ? void 0 : args.empresa) || "lumen-iptv");
+  const manifesto = await deps.loadManifest(empresa);
+  const policy = evaluateBancadaPolicy({
+    callerPubkey: (_a = meta == null ? void 0 : meta.client) == null ? void 0 : _a.pubkey,
+    toolKind: "nav",
+    backend: String((args == null ? void 0 : args.backend) || "local"),
+    manifesto
+  });
+  if (!policy.allowed) {
+    return {
+      text: JSON.stringify({ ok: false, codigo: policy.codigo, correcao: policy.correcao }, null, 2),
+      isError: true
+    };
+  }
+  const argv = buildNavArgv(args);
+  const res = await deps.runDriver(argv);
+  return { text: redactBancadaOutput(res.stdout), isError: !res.ok };
+}
 function buildUnifiedOrgfyTools(ctx) {
   const rawTools = [
     {
@@ -11089,6 +11427,22 @@ function buildUnifiedOrgfyTools(ctx) {
           text: JSON.stringify({ ...res, notFound, note: "Wake entregue diretamente aos agentes sem postar mensagem como o Fundador." }, null, 2),
           isError: !res.ok
         };
+      }
+    },
+    {
+      name: "orgfy_bancada",
+      description: "Controla a Bancada local do PR (doctor, up, down, status, exec, logs, evidencia) com política por papel.",
+      inputSchema: ORGFY_BANCADA_INPUT_SCHEMA,
+      execute: async (args, meta) => {
+        return executeOrgfyBancadaTool(args || {}, meta, createHostBancadaDeps(ctx));
+      }
+    },
+    {
+      name: "orgfy_nav",
+      description: "Dirige o navegador da Bancada por 9 ações fechadas (open, snapshot, click, type, press, screenshot, console, network, wait-settle).",
+      inputSchema: ORGFY_NAV_INPUT_SCHEMA,
+      execute: async (args, meta) => {
+        return executeOrgfyNavTool(args || {}, meta, createHostBancadaDeps(ctx));
       }
     }
   ];
@@ -71528,6 +71882,11 @@ const PINNED_HOST_COMMANDS = Object.freeze([
     id: "orgfy-card-write",
     scriptPath: "ferramentas/esteira/card_write.py",
     sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1"
+  },
+  {
+    id: "orgfy-bancada",
+    scriptPath: "ferramentas/bancada/bin/orgfy-bancada",
+    sha256: "efb6de82c7116e9d0b948f6c6d1cbc81c79fb11c54a177e603880fa6100dd74c"
   }
 ]);
 const SHA256_K = new Uint32Array([

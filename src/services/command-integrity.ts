@@ -69,6 +69,11 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
     scriptPath: "ferramentas/esteira/card_write.py",
     sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1",
   },
+  {
+    id: "orgfy-bancada",
+    scriptPath: "ferramentas/bancada/bin/orgfy-bancada",
+    sha256: "efb6de82c7116e9d0b948f6c6d1cbc81c79fb11c54a177e603880fa6100dd74c",
+  },
 ]);
 
 const SHA256_K = new Uint32Array([

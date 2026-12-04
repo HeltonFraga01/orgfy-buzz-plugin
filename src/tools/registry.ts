@@ -51,6 +51,13 @@ import { sendBuzzChatMessageOrWake } from "../services/buzz-chat-dispatch";
 import { sendDesktopNotification } from "../services/mcp-server";
 import { recordGenAISpan } from "../services/telemetry-otel";
 import { writeTenantControl } from "../factory/factory-adapter";
+import {
+  ORGFY_BANCADA_INPUT_SCHEMA,
+  ORGFY_NAV_INPUT_SCHEMA,
+  createHostBancadaDeps,
+  executeOrgfyBancadaTool,
+  executeOrgfyNavTool,
+} from "../services/bancada-policy";
 
 export interface UnifiedOrgfyTool {
   name: string;
@@ -1032,6 +1039,22 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           text: JSON.stringify({ ...res, notFound, note: "Wake entregue diretamente aos agentes sem postar mensagem como o Fundador." }, null, 2),
           isError: !res.ok,
         };
+      },
+    },
+    {
+      name: "orgfy_bancada",
+      description: "Controla a Bancada local do PR (doctor, up, down, status, exec, logs, evidencia) com política por papel.",
+      inputSchema: ORGFY_BANCADA_INPUT_SCHEMA,
+      execute: async (args: any, meta?: { client?: any; context?: any }) => {
+        return executeOrgfyBancadaTool(args || {}, meta, createHostBancadaDeps(ctx));
+      },
+    },
+    {
+      name: "orgfy_nav",
+      description: "Dirige o navegador da Bancada por 9 ações fechadas (open, snapshot, click, type, press, screenshot, console, network, wait-settle).",
+      inputSchema: ORGFY_NAV_INPUT_SCHEMA,
+      execute: async (args: any, meta?: { client?: any; context?: any }) => {
+        return executeOrgfyNavTool(args || {}, meta, createHostBancadaDeps(ctx));
       },
     },
   ];

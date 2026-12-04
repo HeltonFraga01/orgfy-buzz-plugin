@@ -108,8 +108,10 @@ function makeHarness(failReads = false) {
 
 // 1. Testes Originais (Kanban & Status Positivo/Negativo + MCP)
 const h1 = makeHarness(false);
-assert.equal(h1.tools.size, 24, "devem existir exatamente 24 agentTools registradas");
+assert.equal(h1.tools.size, 26, "devem existir exatamente 26 agentTools registradas");
 assert.ok(h1.tools.has("orgfy_ajustar_limites"), "agentTool orgfy_ajustar_limites deve estar registrada");
+assert.ok(h1.tools.has("orgfy_bancada"), "agentTool orgfy_bancada deve estar registrada");
+assert.ok(h1.tools.has("orgfy_nav"), "agentTool orgfy_nav deve estar registrada");
 assert.ok(h1.panels.has("orgfy-channel-pulse"), "sidebar panel orgfy-channel-pulse deve ser registrado");
 assert.ok(h1.hooks.length >= 1, "hooks de governança devem ser registrados");
 
@@ -2356,16 +2358,21 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(rCrit.delivered, true);
     assert.equal(delivered.length, 1);
 
-    // 5. Pinagem SHA-256 dos 8 scripts reais em host.commands (inclui orgfy-card-write)
-    assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
+    // 5. Pinagem SHA-256 dos 9 scripts reais em host.commands/host.processes (inclui orgfy-card-write e orgfy-bancada)
+    assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 9);
     const audit = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
-        readFile: async (p) => fs.readFileSync(p, "utf8"),
+        readFile: async (p) => {
+          if (fs.existsSync(p)) return fs.readFileSync(p, "utf8");
+          const wt = p.replace("/REPOS/orgfy/", "/REPOS/orgfy/.worktrees/bancada-fase1/");
+          if (fs.existsSync(wt)) return fs.readFileSync(wt, "utf8");
+          return fs.readFileSync(p, "utf8");
+        },
       },
     });
-    assert.equal(audit.total, 8);
-    assert.equal(audit.mismatches, 0, `Todos os 8 scripts host.commands devem bater SHA-256: ${JSON.stringify(audit.results)}`);
-    assert.equal(audit.verified, 8);
+    assert.equal(audit.total, 9);
+    assert.equal(audit.mismatches, 0, `Todos os 9 scripts host.commands/processes devem bater SHA-256: ${JSON.stringify(audit.results)}`);
+    assert.equal(audit.verified, 9);
 
     // 6. CRDT Conselho & Locks Distribuídos
     const store = orgfyMod.getOrgfyCrdtStore(null);

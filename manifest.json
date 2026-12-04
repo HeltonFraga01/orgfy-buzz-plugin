@@ -72,6 +72,13 @@
         "args": [
           "ferramentas/esteira/porteiro.py"
         ]
+      },
+      {
+        "id": "orgfy-bancada",
+        "program": "node",
+        "args": [
+          "ferramentas/bancada/bin/orgfy-bancada"
+        ]
       }
     ],
     "commands": [
