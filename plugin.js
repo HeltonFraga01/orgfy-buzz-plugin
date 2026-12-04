@@ -7238,6 +7238,23 @@ function registerGovernanceAgentHooks(ctx) {
   const watchdogStarted = startGovernanceRadarWatchdog(ctx);
   return registered || watchdogStarted;
 }
+const CI_HUMAN_GATE_PATHS = [
+  "ferramentas/ci.sh",
+  "ci.sh",
+  "ferramentas/esteira_minima.py",
+  "ferramentas/seguranca_credenciais.py",
+  "ferramentas/soul-lint.sh",
+  "ferramentas/card-lint.sh",
+  "ferramentas/esteira/validar_l01_salvaguardas.py",
+  ".github/"
+];
+function pathsQueExigemGateHumano(escrita) {
+  return (escrita || []).map((p) => String(p || "").trim().replace(/^\.\//, "")).filter((p) => CI_HUMAN_GATE_PATHS.some((g) => g.endsWith("/") ? p.startsWith(g) : p === g));
+}
+function secaoLista(titulo, itens) {
+  const limpos = (itens || []).map((i) => String(i || "").trim()).filter(Boolean);
+  return limpos.length ? [`## ${titulo}`, ...limpos.map((i) => `- ${i}`), ""] : [];
+}
 function sanitizeSlug(raw) {
   return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "card";
 }
@@ -7264,8 +7281,8 @@ async function computeSha256Hex(text) {
 }
 function defaultSpecsfySkillsForAto(ato) {
   if (ato === "ato_1") return "specsfy-03-specify, specsfy-04-validate";
-  if (ato === "ato_2") return "specsfy-05-tasks, specsfy-06-tdd-bdd";
-  return "specsfy-07-implement, specsfy-documentator";
+  if (ato === "ato_2") return "specsfy-05-tasks, specsfy-06-implement";
+  return "specsfy-06-implement, specsfy-documentator";
 }
 function resolveEffortZone(effort) {
   if (effort <= 2) return "Z2 — atômico/cirúrgico";
@@ -7316,6 +7333,23 @@ function renderCanonicalCardMarkdown(params) {
     provaLinhas.push(`  Negativo: na base origin/main antes da alteração (RED), '${input.acceptance_command.trim()}' deve falhar (exit != 0)`);
   }
   const atoLabel = ato === "ato_1" ? "Ato I" : ato === "ato_2" ? "Ato II" : "Ato III";
+  const sensiveis = pathsQueExigemGateHumano(input.escrita_exclusiva);
+  const avisoGateHumano = sensiveis.length ? [`- Aviso: Escrita toca ${sensiveis.join(", ")} (CI_HUMAN_GATE_PATHS). O merge exige GATE humano assinado pelo Fundador; prepare tudo e pare no pedido do GATE.`] : [];
+  const laudo = [
+    "## Laudo de entrega (formato obrigatório)",
+    "Gravar em `docs/deliveries/<slug>.md` e resumir no ENTREGUE_PARA_REVISAO. Sem dado: `N/A — motivo`.",
+    "1. **Resumo:** o que foi feito, o que ficou pendente e o risco residual (máx. 8 linhas).",
+    "2. **Trilha Specsfy:** tabela `Etapa | Comando | Exit | Trecho real da saída` para cada gate tocado.",
+    "3. **Por passo P1..Pn:** status (FEITO, PARCIAL, NÃO FEITO, BLOQUEADO), arquivos alterados, teste que prova (comando + exit + saída).",
+    "4. **Prova negativa:** o que falha quando deveria falhar (RED observado antes do GREEN).",
+    "5. **Desvios:** onde e por que o executor saiu do card.",
+    "6. **CI e commits:** SHA final (40 hex), saída do comando de aceite, lista de commits e PR.",
+    "7. **Produção não afetada:** trecho de log ou probe cobrindo a janela de trabalho; serviços tocados.",
+    "8. **Ações humanas:** comandos prontos, na ordem, para o que só um humano executa.",
+    "9. **Pendências e decisões novas:** perguntas ao decisor e itens movidos para backlog (com caminho).",
+    "10. **Autoavaliação:** o que não foi possível provar e onde a confiança é menor.",
+    ""
+  ];
   const lines = [
     `<!-- orgfy:card ${formato} -->`,
     `# ${tituloCompleto}`,
@@ -7331,6 +7365,8 @@ function renderCanonicalCardMarkdown(params) {
     `- **Effort:** ${effort}/10 (${resolveEffortZone(effort)})`,
     ...specPath ? [`- **Spec:** ${specPath}`] : [],
     "",
+    ...secaoLista("Decisões confirmadas (não perguntar de novo)", input.decisoes_confirmadas),
+    ...secaoLista("Fatos verificados", input.fatos_verificados),
     "## Papéis e ambiente",
     `- **Tipo:** ${tipo}`,
     `- **Executor:** ${input.executor}`,
@@ -7366,6 +7402,10 @@ function renderCanonicalCardMarkdown(params) {
     "- Proibido: Push sem DECIDIDO",
     "- Proibido: Escrita fora de Escrita exclusiva",
     "- Proibido: Alterar o comando de aceite L-22 congelado",
+    "- Proibido: Force-push e push direto na main (a main só recebe merge do coordenador)",
+    "- Proibido: Segredo em código, log ou laudo (L-41)",
+    "- Proibido: Parar serviço de produção ou alterar configuração de agentes do Buzz sem DECIDIDO",
+    ...avisoGateHumano,
     "",
     "## O que fazer",
     ...passos.map((p, idx) => `- [ ] **P${idx + 1}:** ${p}`),
@@ -7399,7 +7439,11 @@ function renderCanonicalCardMarkdown(params) {
     "- **Isolamento:** Worktree próprio e isolamento de banco de testes",
     "- **Entrega:** Status ENTREGUE_PARA_REVISAO para o revisor independente",
     "",
+    ...secaoLista("Ações humanas (executor prepara, humano executa)", input.acoes_humanas),
     "## Contrato comum",
+    "- Rode `specsfy-setup` antes da skill da etapa e `specsfy context monitor --project . --check` no início, após cada passo e antes do Delivery Gate.",
+    "- Ciclo Specsfy/2.0 obrigatório (proibido pular gates): `gate spec` → `transition defined` → `gate tasks` → `specsfy-06-implement` (TDD RED→GREEN com marcadores `SPECSFY:`) → `gate trace --full-chain` → `gate acceptance` → `gate evidence --delivery` → `transition completed`.",
+    "- Decisão material nova, fora de Decisões confirmadas: não invente. Registre a pergunta no laudo, avise o decisor e siga com o restante. `NAO_SEI` é resposta aceita (L-23).",
     "- Escreva arquivos com a ferramenta de escrita de arquivos, não com heredoc, cat ou echo.",
     "- Checkpoint contínuo: ao iniciar ou concluir cada etapa P1..Pn, chame `orgfy_card_progress({ slug, action: 'update', step_id: 'P1', status: 'done', note: '<evidência>' })` para atualizar o checklist e colorir o grafo Mermaid. Se cair ou compactar contexto, leia `orgfy_card_progress({ slug, action: 'read' })` e retome da próxima etapa pendente.",
     "- Concluir: publicar ENTREGUE_PARA_REVISAO no canal com comando, exit code e saída real (L-22) e mencionar o revisor com `@Nome Exato`.",
@@ -7414,6 +7458,7 @@ function renderCanonicalCardMarkdown(params) {
     "- Commit e push obrigatórios no encerramento de todo turno de trabalho, mesmo parcial.",
     "- Nunca encerrar turno com alterações não commitadas na worktree ou sem registro de handoff.",
     "",
+    ...laudo,
     "## Comando de aceite",
     `<!-- l22-sha256: ${acceptanceHash} -->`,
     "```bash",
@@ -7792,6 +7837,9 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
           leitura: { type: "array", items: { type: "string" }, description: "Arquivos/paths autorizados para leitura" },
           passos: { type: "array", items: { type: "string" }, description: "Passos ordenados de execução" },
           fora_escopo: { type: "array", items: { type: "string" }, description: "Itens explicitamente fora de escopo" },
+          decisoes_confirmadas: { type: "array", items: { type: "string" }, description: "Decisões já tomadas pelo decisor/Fundador (ex.: 'DEC-005: ...'); o executor não pergunta de novo" },
+          fatos_verificados: { type: "array", items: { type: "string" }, description: "Fatos com âncora arquivo:linha ou comando, para o executor não redescobrir" },
+          acoes_humanas: { type: "array", items: { type: "string" }, description: "Ações que o executor prepara e só um humano executa (GATE, revogar acesso, promover tag)" },
           feito_quando: { type: "string", description: "Critério objetivo de conclusão" },
           prova_positiva: { type: "string", description: "Comando e saída esperada positiva" },
           prova_negativa: { type: "string", description: "Comando e saída esperada negativa" },
@@ -10537,6 +10585,9 @@ function buildUnifiedOrgfyTools(ctx) {
           leitura: { type: "array", items: { type: "string" } },
           passos: { type: "array", items: { type: "string" } },
           fora_escopo: { type: "array", items: { type: "string" } },
+          decisoes_confirmadas: { type: "array", items: { type: "string" }, description: "Decisões já tomadas pelo decisor/Fundador (ex.: 'DEC-005: ...'); o executor não pergunta de novo" },
+          fatos_verificados: { type: "array", items: { type: "string" }, description: "Fatos com âncora arquivo:linha ou comando, para o executor não redescobrir" },
+          acoes_humanas: { type: "array", items: { type: "string" }, description: "Ações que o executor prepara e só um humano executa (GATE, revogar acesso, promover tag)" },
           feito_quando: { type: "string" },
           prova_positiva: { type: "string" },
           prova_negativa: { type: "string" },
