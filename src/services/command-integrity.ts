@@ -37,7 +37,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "b644d12fb0b7c04fb70ab3a7bea44baf458118b65fad784eb71daea199d151a1",
+    sha256: "d9a7dea4a2db267a60dd60d02386c3b85a501fd9b2e6d74be281a6d5559f45b3",
   },
   {
     id: "orgfy-kpis",
@@ -47,7 +47,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "7149d791a7a11218eb00d60da2561e490192d47149a82dfc3fc6f53798a58286",
+    sha256: "fa30429712872319fd35595a17951f18168956ebdf608fb542fdf1117fea8417",
   },
   {
     id: "orgfy-holdout",
