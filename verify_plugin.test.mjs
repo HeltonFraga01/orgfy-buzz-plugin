@@ -1132,12 +1132,82 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   assert.equal(validZ3.ok, true);
   assert.equal(validZ3.effort, 5);
   assert.equal(validZ3.ato, "ato_3");
-  assert.ok(validZ3.markdown.includes("specsfy-07-implement"), "deve injetar skill Specsfy do Ato III");
+  assert.ok(validZ3.markdown.includes("specsfy-06-implement"), "deve injetar skill Specsfy real do Ato III (v0.41.4)");
+  assert.ok(!validZ3.markdown.includes("specsfy-07-implement"), "skill inexistente specsfy-07-implement não pode ser sugerida");
   assert.ok(validZ3.markdown.includes("- **Effort:** 5/10"), "deve registrar Effort no card");
   assert.ok(validZ3.markdown.includes("- **Spec:** specs/completed/0009-saneamento-hermes/spec.md"), "deve registrar Spec no card");
   assert.ok(validZ3.markdown.includes("RED"), "passos padrão devem exigir ciclo TDD RED->GREEN");
   assert.ok(validZ3.publishCommand.includes("--gate gate:implementacao"), "execucao não pode mais emitir --gate gate:qa");
   console.log("[SPECSFY CARD-CREATOR ENFORCEMENT OK]", JSON.stringify({ effort: validZ3.effort, ato: validZ3.ato, gate: "gate:implementacao" }));
+}
+
+// 18b. Template v3 enriquecido (prompt SPEC-0029): decisões confirmadas, fatos verificados,
+// ações humanas, GATE humano automático, contrato Specsfy completo e laudo de entrega padronizado
+{
+  const ato2 = await orgfyMod.createCanonicalCard({}, {
+    slug: "ato2-skills",
+    titulo: "Planejar tarefas",
+    autoridade: "SPEC-0029 + DECIDIDO Iris",
+    decisao: "Aprovado",
+    executor: "OrgFy Otto",
+    revisor: "OrgFy Teo",
+    escrita_exclusiva: ["specs/planned/0029-x/spec.md"],
+    feito_quando: "gate tasks Passed",
+    acceptance_command: "specsfy gate tasks",
+    ato: "ato_2",
+    tipo: "spec",
+  });
+  assert.equal(ato2.ok, true);
+  assert.ok(ato2.markdown.includes("specsfy-05-tasks, specsfy-06-implement"), "Ato II deve usar skills reais (05-tasks + 06-implement modo tests)");
+  assert.ok(!ato2.markdown.includes("specsfy-06-tdd-bdd"), "skill inexistente specsfy-06-tdd-bdd não pode ser sugerida");
+
+  const rico = await orgfyMod.createCanonicalCard({}, {
+    slug: "template-rico",
+    titulo: "Kill switch exclusivo do Fundador",
+    autoridade: "specs/defined/0029-correcao-esteira/spec.md + DECIDIDO Iris",
+    decisao: "Aprovado",
+    executor: "OrgFy Otto",
+    revisor: "OrgFy Teo",
+    escrita_exclusiva: ["ferramentas/esteira/controle_fabrica_write.py", "ferramentas/esteira_minima.py"],
+    feito_quando: "ci exit 0",
+    acceptance_command: "./ferramentas/ci.sh",
+    effort: 6,
+    spec_path: "specs/defined/0029-correcao-esteira/spec.md",
+    decisoes_confirmadas: ["DEC-005: kill switch é exclusivo do Fundador"],
+    fatos_verificados: ["ferramentas/esteira_minima.py:1802 lê controle.get('killSwitch')"],
+    acoes_humanas: ["Assinar GATE humano do PR"],
+  });
+  assert.equal(rico.ok, true, rico.message);
+  const md = rico.markdown;
+  assert.ok(md.includes("## Decisões confirmadas (não perguntar de novo)\n- DEC-005: kill switch é exclusivo do Fundador"), "deve renderizar decisões confirmadas");
+  assert.ok(md.includes("## Fatos verificados\n- ferramentas/esteira_minima.py:1802"), "deve renderizar fatos verificados com arquivo:linha");
+  assert.ok(md.includes("## Ações humanas (executor prepara, humano executa)\n- Assinar GATE humano do PR"), "deve renderizar ações humanas");
+  assert.ok(md.includes("GATE humano assinado pelo Fundador") && md.includes("ferramentas/esteira_minima.py"), "Escrita em CI_HUMAN_GATE_PATHS deve avisar GATE humano obrigatório");
+  assert.ok(md.includes("Proibido: Force-push"), "regra padrão deve proibir force-push e push direto na main");
+  assert.ok(md.includes("Proibido: Segredo em código, log ou laudo (L-41)"), "regra padrão deve cobrir L-41");
+  assert.ok(md.includes("`specsfy-setup`") && md.includes("gate trace --full-chain") && md.includes("specsfy context monitor --project . --check"), "contrato comum deve exigir ciclo Specsfy completo e monitor de contexto");
+  assert.ok(md.includes("Decisão material nova"), "contrato comum deve mandar registrar decisão nova em vez de inventar");
+  assert.ok(md.includes("## Laudo de entrega (formato obrigatório)"), "deve exigir laudo padronizado");
+  for (const sec of ["Resumo", "Trilha Specsfy", "Por passo P1..Pn", "Prova negativa", "Desvios", "Produção não afetada", "Pendências e decisões novas", "Autoavaliação"]) {
+    assert.ok(md.includes(sec), `laudo deve conter '${sec}'`);
+  }
+  assert.ok(md.indexOf("## Laudo de entrega") < md.indexOf("## Comando de aceite"), "Comando de aceite continua a última seção (L-22)");
+
+  const enxuto = await orgfyMod.createCanonicalCard({}, {
+    slug: "template-enxuto",
+    titulo: "Hotfix cirúrgico",
+    autoridade: "DECIDIDO Iris",
+    decisao: "Aprovado",
+    executor: "OrgFy Otto",
+    revisor: "OrgFy Teo",
+    escrita_exclusiva: ["src/a.ts"],
+    feito_quando: "exit 0",
+    acceptance_command: "node --test verify_plugin.test.mjs",
+  });
+  assert.equal(enxuto.ok, true);
+  assert.ok(!enxuto.markdown.includes("## Decisões confirmadas"), "seções opcionais não aparecem sem dados");
+  assert.ok(!enxuto.markdown.includes("GATE humano assinado pelo Fundador"), "sem path sensível não há aviso de GATE humano");
+  console.log("[CARD TEMPLATE ENRIQUECIDO OK]", JSON.stringify({ linhas: md.split("\n").length }));
 }
 
 // 19. Auto-Failover v2: bloqueio de tab_jump/auto/*, probe com tools, reset de sessão ("new") e hook turn.failed para 400 tool calling
