@@ -52,7 +52,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-holdout",
     scriptPath: "ferramentas/esteira/holdout_runner.py",
-    sha256: "730070cb98c5ed6d148f78e806e1a1856841cdca9f9347d73ff50b1954d852a2",
+    sha256: "175a27ab6c809c3dac785c9ff3fb32c40d71e86fde258c60e62f93b8f4280116",
   },
   {
     id: "orgfy-trust-engine",
