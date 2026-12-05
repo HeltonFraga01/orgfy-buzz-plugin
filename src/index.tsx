@@ -224,6 +224,7 @@ import {
   fetchFactoryStatus,
   writeTenantControl,
 } from "./factory/factory-adapter";
+import { formatarStatusBonequinho } from "./factory/codeden-floor/scene/agent-card";
 import { FACTORY_SHADOW_CSS, attachFactoryShadowStyles } from "./factory/shadow-shell";
 import { PT_BR } from "./i18n/pt-BR";
 
@@ -250,6 +251,7 @@ export {
   parseSnapshotEsteira,
   SNAPSHOT_SCHEMA_VERSION,
   SNAPSHOT_ETAPAS_VALIDAS,
+  formatarStatusBonequinho,
   buildEmptyFactoryStatus,
   fetchFactoryStatus,
   writeTenantControl,

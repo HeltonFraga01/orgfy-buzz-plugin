@@ -115,3 +115,38 @@ export function agentLabel(card: AgentCardModel): string {
   const what = [card.refs, card.title].filter(Boolean).join(" ");
   return [card.role, what || null, card.step, card.status].filter(Boolean).join(", ");
 }
+
+const ETAPA_BONEQUINHO_PT_BR: Record<string, string> = {
+  entrada: "Entrada",
+  triagem: "Triagem",
+  despacho: "Despacho",
+  executando: "Executando",
+  entrega: "Entrega",
+  ci_fila: "Fila de CI",
+  revisao: "Revisão",
+  fila_merge: "Fila de merge",
+  promocao: "Promoção",
+  vigilancia: "Vigilância",
+  integrado: "Integrado",
+  bloqueado: "Bloqueado",
+};
+
+export interface BonequinhoSnapshotInput {
+  nome?: string;
+  papel?: string;
+  card_atual?: string | null;
+  etapa_atual?: string | null;
+  sessao_contida?: boolean;
+}
+
+/** SPEC-0039 FR-4: rótulo fiel do bonequinho a partir do snapshot da esteira. */
+export function formatarStatusBonequinho(agente: BonequinhoSnapshotInput | null | undefined): string {
+  if (!agente) return "Livre";
+  const card = agente.card_atual ? String(agente.card_atual).trim() : "";
+  const etapaRaw = agente.etapa_atual ? String(agente.etapa_atual).trim().toLowerCase() : "";
+  const etapaLabel = etapaRaw ? ETAPA_BONEQUINHO_PT_BR[etapaRaw] || etapaRaw : "";
+  const base = card
+    ? `${etapaLabel || "Em curso"} · #${card}`
+    : "Livre";
+  return agente.sessao_contida ? `${base} · Sessão contida` : base;
+}

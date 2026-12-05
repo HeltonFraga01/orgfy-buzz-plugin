@@ -75848,6 +75848,28 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
     return pageContent;
   };
 }
+const ETAPA_BONEQUINHO_PT_BR = {
+  entrada: "Entrada",
+  triagem: "Triagem",
+  despacho: "Despacho",
+  executando: "Executando",
+  entrega: "Entrega",
+  ci_fila: "Fila de CI",
+  revisao: "Revisão",
+  fila_merge: "Fila de merge",
+  promocao: "Promoção",
+  vigilancia: "Vigilância",
+  integrado: "Integrado",
+  bloqueado: "Bloqueado"
+};
+function formatarStatusBonequinho(agente) {
+  if (!agente) return "Livre";
+  const card = agente.card_atual ? String(agente.card_atual).trim() : "";
+  const etapaRaw = agente.etapa_atual ? String(agente.etapa_atual).trim().toLowerCase() : "";
+  const etapaLabel = etapaRaw ? ETAPA_BONEQUINHO_PT_BR[etapaRaw] || etapaRaw : "";
+  const base = card ? `${etapaLabel || "Em curso"} · #${card}` : "Livre";
+  return agente.sessao_contida ? `${base} · Sessão contida` : base;
+}
 const ORGFY_BASE_INSTRUCTION_SECTIONS = {
   publishing: "Post only verified outputs. Cite exact file paths, command results, and test counts observed after the last edit. Never claim unverified checks or hidden state.",
   progress: "Send brief status updates only when blocked or finished. Do not narrate intermediate tool calls; execute and return proof.",
@@ -76123,6 +76145,7 @@ export {
   filterQuickViewItems,
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
+  formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,
   getOrgfyCrdtStore,
