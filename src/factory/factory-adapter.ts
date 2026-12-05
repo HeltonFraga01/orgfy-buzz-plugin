@@ -120,6 +120,20 @@ export function parseSnapshotEsteira(raw: unknown): SnapshotEsteiraV1 {
   return obj as SnapshotEsteiraV1;
 }
 
+/** SPEC-0039 FR-5: formata alçada do card em pt-BR (ex.: "L1 · 31 min → L2") ou null sem escalada. */
+export function formatarAlcadaCard(alcada: SnapshotAlcada | null | undefined): string | null {
+  if (!alcada || typeof alcada !== "object") return null;
+  const nivel = String(alcada.nivel || "").trim();
+  if (!nivel) return null;
+  const partes: string[] = [nivel];
+  if (typeof alcada.prazo_restante_min === "number" && Number.isFinite(alcada.prazo_restante_min)) {
+    partes.push(`${Math.max(0, Math.round(alcada.prazo_restante_min))} min`);
+  }
+  const base = partes.join(" · ");
+  const acao = alcada.acao_padrao ? String(alcada.acao_padrao).trim() : "";
+  return acao ? `${base} → ${acao}` : base;
+}
+
 export interface FactoryWorkItem {
   id: string;
   title: string;

@@ -9178,6 +9178,18 @@ function parseSnapshotEsteira(raw) {
   }
   return obj;
 }
+function formatarAlcadaCard(alcada) {
+  if (!alcada || typeof alcada !== "object") return null;
+  const nivel = String(alcada.nivel || "").trim();
+  if (!nivel) return null;
+  const partes = [nivel];
+  if (typeof alcada.prazo_restante_min === "number" && Number.isFinite(alcada.prazo_restante_min)) {
+    partes.push(`${Math.max(0, Math.round(alcada.prazo_restante_min))} min`);
+  }
+  const base = partes.join(" · ");
+  const acao = alcada.acao_padrao ? String(alcada.acao_padrao).trim() : "";
+  return acao ? `${base} → ${acao}` : base;
+}
 const VALID_MODES = /* @__PURE__ */ new Set(["manual", "assisted", "software_factory", "dark_factory"]);
 const VALID_LOOP_STATES = /* @__PURE__ */ new Set(["idle", "discovering", "building", "verifying", "paused", "stopped", "draining"]);
 function parseFactoryStatus(raw) {
@@ -19154,6 +19166,7 @@ function renderPipelineDiagram(props) {
           const ageMin = typeof w.stalledMinutes === "number" ? w.stalledMinutes : Math.max(0, Math.floor((Date.now() - w.updatedAt) / 6e4));
           const ageTxt = ageMin >= 60 ? `${Math.floor(ageMin / 60)}h` : `${ageMin}m`;
           const dotTone = itemRunning ? "running" : w.stage === "building" ? "idle" : toneOfItem(w);
+          const alcadaTxt = formatarAlcadaCard(w.alcada);
           return h(
             "button",
             {
@@ -19162,13 +19175,15 @@ function renderPipelineDiagram(props) {
               className: "of-chip",
               "data-alert": alert ? "true" : "false",
               title: `${w.title}
-Etapa: ${itemStalled ? `parado há ${ageTxt} (sem agente ativo e sem PR)` : w.stage}${w.attempts > 1 ? `
+Etapa: ${itemStalled ? `parado há ${ageTxt} (sem agente ativo e sem PR)` : w.etapa || w.stage}${alcadaTxt ? `
+Alçada: ${alcadaTxt}` : ""}${w.attempts > 1 ? `
 Refazer rodada ${w.attempts}` : ""}
 Clique para abrir o card/sessão`,
               onClick: () => onSelectItem(w)
             },
             alert ? h("span", null, "⚠") : h("span", { className: "of-dot", "data-tone": dotTone }),
             h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, `#${w.id.slice(0, 8)}`),
+            alcadaTxt && h("span", { style: { opacity: 0.85, fontSize: "9.5px" } }, alcadaTxt),
             w.attempts > 1 && h("span", { style: { opacity: 0.75 } }, `↻${w.attempts}`)
           );
         }),
@@ -76145,6 +76160,7 @@ export {
   filterQuickViewItems,
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
+  formatarAlcadaCard,
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,

@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory/pipeline-diagram.tsx
 // Diagrama de Pipelines ao vivo fiel ao CodeDen: Oráculo -> Issue -> Identificar tipo -> Fan -> Bug / Feature / Docs (L-01 mantido!) -> Fan -> Merge.
 
-import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
+import { formatarAlcadaCard, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
 import { PT_BR } from "../i18n/pt-BR";
 
 export interface PipelineDiagramProps {
@@ -220,6 +220,7 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
             const ageMin = typeof w.stalledMinutes === "number" ? w.stalledMinutes : Math.max(0, Math.floor((Date.now() - w.updatedAt) / 60000));
             const ageTxt = ageMin >= 60 ? `${Math.floor(ageMin / 60)}h` : `${ageMin}m`;
             const dotTone = itemRunning ? "running" : w.stage === "building" ? "idle" : toneOfItem(w);
+            const alcadaTxt = formatarAlcadaCard(w.alcada);
             return h(
               "button",
               {
@@ -227,11 +228,12 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
                 type: "button",
                 className: "of-chip",
                 "data-alert": alert ? "true" : "false",
-                title: `${w.title}\nEtapa: ${itemStalled ? `parado há ${ageTxt} (sem agente ativo e sem PR)` : w.stage}${w.attempts > 1 ? `\nRefazer rodada ${w.attempts}` : ""}\nClique para abrir o card/sessão`,
+                title: `${w.title}\nEtapa: ${itemStalled ? `parado há ${ageTxt} (sem agente ativo e sem PR)` : w.etapa || w.stage}${alcadaTxt ? `\nAlçada: ${alcadaTxt}` : ""}${w.attempts > 1 ? `\nRefazer rodada ${w.attempts}` : ""}\nClique para abrir o card/sessão`,
                 onClick: () => onSelectItem(w),
               },
               alert ? h("span", null, "⚠") : h("span", { className: "of-dot", "data-tone": dotTone }),
               h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, `#${w.id.slice(0, 8)}`),
+              alcadaTxt && h("span", { style: { opacity: 0.85, fontSize: "9.5px" } }, alcadaTxt),
               w.attempts > 1 && h("span", { style: { opacity: 0.75 } }, `↻${w.attempts}`)
             );
           }),
