@@ -19,6 +19,8 @@ const MAX_CHIPS = 4;
 
 function classifyLane(item: FactoryWorkItem): "bug" | "feature" | "docs" {
   if (item.type === "bug" || item.type === "feature" || item.type === "docs") return item.type;
+  // Quando o item vem do snapshot tipado (SPEC-0039 FR-3), não inferimos por regex de título
+  if (item.etapa) return "feature";
   const t = `${item.title} ${item.workKey}`.toLowerCase();
   if (t.includes("fix") || t.includes("bug") || t.includes("hotfix")) return "bug";
   if (t.includes("doc") || t.includes("readme") || t.includes("prd")) return "docs";
@@ -26,6 +28,24 @@ function classifyLane(item: FactoryWorkItem): "bug" | "feature" | "docs" {
 }
 
 function bucketStep(item: FactoryWorkItem, lane: "bug" | "feature" | "docs"): string {
+  // SPEC-0039 FR-3: quando etapa explícita do snapshot está presente, mapeia direto sem heurística
+  if (item.etapa) {
+    switch (item.etapa) {
+      case "ci_fila":
+        return lane === "bug" ? "ci_bug" : lane === "docs" ? "checks" : "ci_feat";
+      case "revisao":
+        return lane === "docs" ? "review_docs" : "review";
+      case "fila_merge":
+      case "promocao":
+      case "vigilancia":
+      case "integrado":
+        return "merge";
+      case "bloqueado":
+        return "bloqueado";
+      default:
+        return lane === "bug" ? "fix" : lane === "docs" ? "implement_docs" : "implement";
+    }
+  }
   const st = String(item.step || item.stage || "").toLowerCase();
   if (item.stage === "merged" || st === "merge") return "merge";
   if (st.includes("check") || st.includes("ci") || item.stage === "failed") {
@@ -72,7 +92,19 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
     ...status.inProgress,
     ...status.recent.filter((w) => w.stage === "escalated"),
   ];
-  const mergeItems = live.filter((w) => w.step === "merge" || w.stage === "watching");
+  const mergeItems = live.filter(
+    (w) =>
+      w.etapa === "fila_merge" ||
+      w.etapa === "promocao" ||
+      w.etapa === "vigilancia" ||
+      w.step === "merge" ||
+      w.stage === "watching"
+  );
+  const blockedItems = live.filter(
+    (w) => w.etapa === "bloqueado" || Boolean(w.motivoBloqueio) || w.stage === "failed"
+  );
+  const promocaoItems = live.filter((w) => w.etapa === "promocao");
+  const vigilanciaItems = live.filter((w) => w.etapa === "vigilancia");
 
   const laneBuckets: Record<string, FactoryWorkItem[]> = {
     reproduce: [],
@@ -86,6 +118,7 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
     implement_docs: [],
     checks: [],
     review_docs: [],
+    bloqueado: [],
   };
 
   for (const item of status.inProgress) {
@@ -634,7 +667,7 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
           kind: status.limits.autoMerge ? "auto" : "workspace",
           badge: status.limits.autoMerge ? "Auto-merge" : "COO · GATE",
           title: PT_BR.pipelines.mergeLabel,
-          help: "Após CI verde + Revisor L-01, o coordenador valida CI pós-merge sobre a main (com auto-revert se falhar) e integra. Se travar: L1 COO Bento → L2 CEO/Conselho → L3 Bestie OrgFy Iris.",
+          help: "Após CI verde + Revisor L-01, o coordenador valida CI pós-merge sobre a main (com auto-revert se falhar) e integra. Etapas finais: fila_merge → promocao → vigilancia. Se travar: L1 COO Bento → L2 CEO/Conselho → L3 Bestie OrgFy Iris.",
           items: mergeItems,
           width: "142px",
           footer: h(
@@ -647,6 +680,39 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
               : "fila de merge vazia"
           ),
         }),
+        Arrow(true),
+        Node({
+          keyId: "promocao-vigilancia",
+          kind: "checks",
+          badge: "Promoção · Vigilância",
+          title: "Promoção & Vigilância",
+          help: "Etapas promocao e vigilancia: promove o commit integrado e monitora regressões pós-merge.",
+          items: [...promocaoItems, ...vigilanciaItems],
+          width: "136px",
+          footer: h(
+            "span",
+            { className: "of-muted", style: { fontSize: "10px" } },
+            promocaoItems.length + vigilanciaItems.length > 0
+              ? `${promocaoItems.length} promoção · ${vigilanciaItems.length} vigilância`
+              : "sem alertas"
+          ),
+        }),
+        blockedItems.length > 0 && Arrow(true),
+        blockedItems.length > 0 &&
+          Node({
+            keyId: "bloqueado",
+            kind: "human",
+            badge: "Bloqueado",
+            title: "Bloqueios ativos",
+            help: "Cards na etapa bloqueado exibem o motivo_bloqueio registrado pela esteira.",
+            items: blockedItems,
+            width: "144px",
+            footer: h(
+              "span",
+              { style: { fontSize: "9.5px", color: "var(--status-waiting)", fontWeight: 600 } },
+              String(blockedItems[0]?.motivoBloqueio || blockedItems[0]?.reason || "bloqueado")
+            ),
+          }),
         Arrow(true),
         (() => {
           const scItems = Array.isArray(status.spotChecks?.items) ? status.spotChecks!.items! : [];

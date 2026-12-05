@@ -49,7 +49,7 @@ export const PT_BR = {
     scoutBadge: "PO · Discovery",
     scoutHelp: "Product Owner (OrgFy Sol PO) audita o workspace contra o Canvas/Visão, cria o card v4 e abre a issue no relay.",
     issueLabel: "Issue (Relay NIP-34)",
-    issueBadge: "Humano ou PO",
+    issueBadge: "Relay NIP-34",
     issueHelp: "Issues kind 1621 abertas por autores confiáveis listados em empresas/<tenant>.json.",
     classifyLabel: "Triagem · Decisions",
     classifyBadge: "Decisions",

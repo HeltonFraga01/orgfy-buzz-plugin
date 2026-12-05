@@ -9133,6 +9133,51 @@ async function navigateToBuzzChannel(ctx, channelId, options) {
   }
   return { ok: false, mode: "none" };
 }
+const SNAPSHOT_SCHEMA_VERSION = "1.0.0";
+const SNAPSHOT_ETAPAS_VALIDAS = [
+  "entrada",
+  "triagem",
+  "despacho",
+  "executando",
+  "entrega",
+  "ci_fila",
+  "revisao",
+  "fila_merge",
+  "promocao",
+  "vigilancia",
+  "integrado",
+  "bloqueado"
+];
+const SNAPSHOT_ETAPAS_SET = new Set(SNAPSHOT_ETAPAS_VALIDAS);
+function parseSnapshotEsteira(raw) {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("SnapshotEsteira inválido: objeto esperado");
+  }
+  const obj = raw;
+  if (obj.schema_version !== SNAPSHOT_SCHEMA_VERSION) {
+    throw new Error(
+      `SnapshotEsteira incompatível: schema_version=${String(obj.schema_version)} (esperado ${SNAPSHOT_SCHEMA_VERSION})`
+    );
+  }
+  if (!Array.isArray(obj.cards)) {
+    throw new Error("SnapshotEsteira inválido: cards deve ser array");
+  }
+  for (const card of obj.cards) {
+    if (!card || typeof card !== "object" || !SNAPSHOT_ETAPAS_SET.has(String(card.etapa))) {
+      throw new Error(`SnapshotEsteira inválido: etapa desconhecida '${String(card == null ? void 0 : card.etapa)}'`);
+    }
+  }
+  if (!Array.isArray(obj.agentes)) {
+    throw new Error("SnapshotEsteira inválido: agentes deve ser array");
+  }
+  if (!obj.kpis || typeof obj.kpis !== "object") {
+    throw new Error("SnapshotEsteira inválido: kpis obrigatório");
+  }
+  if (typeof obj.kpis.precisam_de_voce !== "number" || typeof obj.kpis.falhas !== "number") {
+    throw new Error("SnapshotEsteira inválido: kpis.precisam_de_voce e kpis.falhas devem ser números");
+  }
+  return obj;
+}
 const VALID_MODES = /* @__PURE__ */ new Set(["manual", "assisted", "software_factory", "dark_factory"]);
 const VALID_LOOP_STATES = /* @__PURE__ */ new Set(["idle", "discovering", "building", "verifying", "paused", "stopped", "draining"]);
 function parseFactoryStatus(raw) {
@@ -17015,7 +17060,7 @@ const PT_BR = {
     scoutBadge: "PO · Discovery",
     scoutHelp: "Product Owner (OrgFy Sol PO) audita o workspace contra o Canvas/Visão, cria o card v4 e abre a issue no relay.",
     issueLabel: "Issue (Relay NIP-34)",
-    issueBadge: "Humano ou PO",
+    issueBadge: "Relay NIP-34",
     issueHelp: "Issues kind 1621 abertas por autores confiáveis listados em empresas/<tenant>.json.",
     classifyLabel: "Triagem · Decisions",
     classifyBadge: "Decisions",
@@ -18938,12 +18983,30 @@ function attachFactoryShadowStyles(hostEl) {
 const MAX_CHIPS = 4;
 function classifyLane(item) {
   if (item.type === "bug" || item.type === "feature" || item.type === "docs") return item.type;
+  if (item.etapa) return "feature";
   const t = `${item.title} ${item.workKey}`.toLowerCase();
   if (t.includes("fix") || t.includes("bug") || t.includes("hotfix")) return "bug";
   if (t.includes("doc") || t.includes("readme") || t.includes("prd")) return "docs";
   return "feature";
 }
 function bucketStep(item, lane) {
+  if (item.etapa) {
+    switch (item.etapa) {
+      case "ci_fila":
+        return lane === "bug" ? "ci_bug" : lane === "docs" ? "checks" : "ci_feat";
+      case "revisao":
+        return lane === "docs" ? "review_docs" : "review";
+      case "fila_merge":
+      case "promocao":
+      case "vigilancia":
+      case "integrado":
+        return "merge";
+      case "bloqueado":
+        return "bloqueado";
+      default:
+        return lane === "bug" ? "fix" : lane === "docs" ? "implement_docs" : "implement";
+    }
+  }
   const st = String(item.step || item.stage || "").toLowerCase();
   if (item.stage === "merged" || st === "merge") return "merge";
   if (st.includes("check") || st.includes("ci") || item.stage === "failed") {
@@ -18965,7 +19028,7 @@ function toneOfItem(item) {
   return "idle";
 }
 function renderPipelineDiagram(props) {
-  var _a, _b;
+  var _a, _b, _c, _d;
   const { h, status, activeHelpKey, onToggleHelp, onSelectItem } = props;
   const workingNowCount = typeof props.workingNowCount === "number" ? props.workingNowCount : 0;
   const activePkSet = new Set((props.activeTurnPubkeys || []).map((p) => p.toLowerCase()).filter(Boolean));
@@ -18989,7 +19052,14 @@ function renderPipelineDiagram(props) {
     ...status.inProgress,
     ...status.recent.filter((w) => w.stage === "escalated")
   ];
-  const mergeItems = live.filter((w) => w.step === "merge" || w.stage === "watching");
+  const mergeItems = live.filter(
+    (w) => w.etapa === "fila_merge" || w.etapa === "promocao" || w.etapa === "vigilancia" || w.step === "merge" || w.stage === "watching"
+  );
+  const blockedItems = live.filter(
+    (w) => w.etapa === "bloqueado" || Boolean(w.motivoBloqueio) || w.stage === "failed"
+  );
+  const promocaoItems = live.filter((w) => w.etapa === "promocao");
+  const vigilanciaItems = live.filter((w) => w.etapa === "vigilancia");
   const laneBuckets = {
     reproduce: [],
     fix: [],
@@ -19001,7 +19071,8 @@ function renderPipelineDiagram(props) {
     review_feature: [],
     implement_docs: [],
     checks: [],
-    review_docs: []
+    review_docs: [],
+    bloqueado: []
   };
   for (const item of status.inProgress) {
     const lane = classifyLane(item);
@@ -19512,13 +19583,43 @@ Na fila aguardando agente livre`,
           kind: status.limits.autoMerge ? "auto" : "workspace",
           badge: status.limits.autoMerge ? "Auto-merge" : "COO · GATE",
           title: PT_BR.pipelines.mergeLabel,
-          help: "Após CI verde + Revisor L-01, o coordenador valida CI pós-merge sobre a main (com auto-revert se falhar) e integra. Se travar: L1 COO Bento → L2 CEO/Conselho → L3 Bestie OrgFy Iris.",
+          help: "Após CI verde + Revisor L-01, o coordenador valida CI pós-merge sobre a main (com auto-revert se falhar) e integra. Etapas finais: fila_merge → promocao → vigilancia. Se travar: L1 COO Bento → L2 CEO/Conselho → L3 Bestie OrgFy Iris.",
           items: mergeItems,
           width: "142px",
           footer: h(
             "span",
             { className: "of-muted", style: { fontSize: "10px" } },
             mergeItems.length > 0 ? status.limits.autoMerge ? "CI pós-merge + push" : "Bento → Conselho → Iris" : "fila de merge vazia"
+          )
+        }),
+        Arrow(true),
+        Node({
+          keyId: "promocao-vigilancia",
+          kind: "checks",
+          badge: "Promoção · Vigilância",
+          title: "Promoção & Vigilância",
+          help: "Etapas promocao e vigilancia: promove o commit integrado e monitora regressões pós-merge.",
+          items: [...promocaoItems, ...vigilanciaItems],
+          width: "136px",
+          footer: h(
+            "span",
+            { className: "of-muted", style: { fontSize: "10px" } },
+            promocaoItems.length + vigilanciaItems.length > 0 ? `${promocaoItems.length} promoção · ${vigilanciaItems.length} vigilância` : "sem alertas"
+          )
+        }),
+        blockedItems.length > 0 && Arrow(true),
+        blockedItems.length > 0 && Node({
+          keyId: "bloqueado",
+          kind: "human",
+          badge: "Bloqueado",
+          title: "Bloqueios ativos",
+          help: "Cards na etapa bloqueado exibem o motivo_bloqueio registrado pela esteira.",
+          items: blockedItems,
+          width: "144px",
+          footer: h(
+            "span",
+            { style: { fontSize: "9.5px", color: "var(--status-waiting)", fontWeight: 600 } },
+            String(((_c = blockedItems[0]) == null ? void 0 : _c.motivoBloqueio) || ((_d = blockedItems[0]) == null ? void 0 : _d.reason) || "bloqueado")
           )
         }),
         Arrow(true),
@@ -71497,27 +71598,27 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "b644d12fb0b7c04fb70ab3a7bea44baf458118b65fad784eb71daea199d151a1"
+    sha256: "333b66477ce1dfb2ac9c0f09e9b0ee7f24c8cecb82b6276c60899c0c99e1c9a2"
   },
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "8e3b2c9ca2e01fdcc4cde3b0e33c4515508eff9c5fa01e6be090d393c6e1f910"
+    sha256: "cecde5e537646658276bcccdfc5c548d87a055ae2d898d9d306546a7a35cd6f7"
   },
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "7149d791a7a11218eb00d60da2561e490192d47149a82dfc3fc6f53798a58286"
+    sha256: "fa30429712872319fd35595a17951f18168956ebdf608fb542fdf1117fea8417"
   },
   {
     id: "orgfy-holdout",
     scriptPath: "ferramentas/esteira/holdout_runner.py",
-    sha256: "730070cb98c5ed6d148f78e806e1a1856841cdca9f9347d73ff50b1954d852a2"
+    sha256: "175a27ab6c809c3dac785c9ff3fb32c40d71e86fde258c60e62f93b8f4280116"
   },
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "4e735a1f13dcbcc0930c548216003239c02c363edbb38dc4dbecd6a376ed99ef"
+    sha256: "86a7ffb4ec0ca09e3864e17b856e488a99c542273c2439c9c901a871c3a037d9"
   },
   {
     id: "orgfy-holding-scaffold",
@@ -75977,6 +76078,8 @@ export {
   OrgfyCrdtStore,
   PINNED_HOST_COMMANDS,
   PT_BR,
+  SNAPSHOT_ETAPAS_VALIDAS,
+  SNAPSHOT_SCHEMA_VERSION,
   SVG,
   TENANTS,
   THEME,
@@ -76043,6 +76146,7 @@ export {
   parseFactoryStatus,
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
+  parseSnapshotEsteira,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   reconcileAgentPresenceAndLocks,

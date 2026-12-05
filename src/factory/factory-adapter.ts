@@ -20,6 +20,106 @@ export type FactoryItemStage =
   | "failed"
   | "escalated";
 
+export const SNAPSHOT_SCHEMA_VERSION = "1.0.0" as const;
+
+export const SNAPSHOT_ETAPAS_VALIDAS = [
+  "entrada",
+  "triagem",
+  "despacho",
+  "executando",
+  "entrega",
+  "ci_fila",
+  "revisao",
+  "fila_merge",
+  "promocao",
+  "vigilancia",
+  "integrado",
+  "bloqueado",
+] as const;
+
+export type SnapshotEtapa = (typeof SNAPSHOT_ETAPAS_VALIDAS)[number];
+
+const SNAPSHOT_ETAPAS_SET = new Set<string>(SNAPSHOT_ETAPAS_VALIDAS);
+
+export interface SnapshotAlcada {
+  nivel: string;
+  prazo_restante_min?: number | null;
+  acao_padrao?: string | null;
+}
+
+export interface SnapshotCard {
+  id: string;
+  titulo: string;
+  tipo: string;
+  etapa: SnapshotEtapa;
+  motivo_bloqueio: string | null;
+  dono_atual: string | null;
+  executor: string | null;
+  revisores: string[];
+  alcada: SnapshotAlcada | null;
+  ultimo_efeito_em: number | string | null;
+  sessoes: unknown[];
+}
+
+export interface SnapshotAgente {
+  nome: string;
+  papel: string;
+  card_atual: string | null;
+  etapa_atual: SnapshotEtapa | null;
+  label_status?: string;
+  sessao_contida: boolean;
+}
+
+export interface SnapshotEsteiraV1 {
+  schema_version: typeof SNAPSHOT_SCHEMA_VERSION;
+  gerado_em: string;
+  modo_efetivo: string;
+  modo_origem: string;
+  controle: Record<string, any>;
+  aviso_controle: string | null;
+  fila_ci: { tamanho: number; parada: boolean; mensagem?: string };
+  fila_por_revisor: Record<string, unknown>;
+  cards: SnapshotCard[];
+  agentes: SnapshotAgente[];
+  kpis: {
+    precisam_de_voce: number;
+    falhas: number;
+    prs_parados_2h: number;
+    pct_main_via_esteira: number;
+    merges_hoje: number;
+  };
+}
+
+export function parseSnapshotEsteira(raw: unknown): SnapshotEsteiraV1 {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("SnapshotEsteira inválido: objeto esperado");
+  }
+  const obj = raw as Record<string, any>;
+  if (obj.schema_version !== SNAPSHOT_SCHEMA_VERSION) {
+    throw new Error(
+      `SnapshotEsteira incompatível: schema_version=${String(obj.schema_version)} (esperado ${SNAPSHOT_SCHEMA_VERSION})`
+    );
+  }
+  if (!Array.isArray(obj.cards)) {
+    throw new Error("SnapshotEsteira inválido: cards deve ser array");
+  }
+  for (const card of obj.cards) {
+    if (!card || typeof card !== "object" || !SNAPSHOT_ETAPAS_SET.has(String(card.etapa))) {
+      throw new Error(`SnapshotEsteira inválido: etapa desconhecida '${String(card?.etapa)}'`);
+    }
+  }
+  if (!Array.isArray(obj.agentes)) {
+    throw new Error("SnapshotEsteira inválido: agentes deve ser array");
+  }
+  if (!obj.kpis || typeof obj.kpis !== "object") {
+    throw new Error("SnapshotEsteira inválido: kpis obrigatório");
+  }
+  if (typeof obj.kpis.precisam_de_voce !== "number" || typeof obj.kpis.falhas !== "number") {
+    throw new Error("SnapshotEsteira inválido: kpis.precisam_de_voce e kpis.falhas devem ser números");
+  }
+  return obj as SnapshotEsteiraV1;
+}
+
 export interface FactoryWorkItem {
   id: string;
   title: string;
@@ -27,6 +127,9 @@ export interface FactoryWorkItem {
   stage: FactoryItemStage;
   step: string;
   type: "bug" | "feature" | "docs" | null;
+  etapa?: SnapshotEtapa;
+  motivoBloqueio?: string | null;
+  alcada?: SnapshotAlcada | null;
   attempts: number;
   sessionId: string | null;
   activeSessionId: string | null;
@@ -274,6 +377,7 @@ export interface FactoryStatusPayload {
       evaluated_at?: string | null;
     }>;
   } | null;
+  snapshot?: SnapshotEsteiraV1 | null;
   indisponivel: string[];
 }
 
