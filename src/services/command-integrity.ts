@@ -37,7 +37,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "c8df43f5cdff3c75762d645b728f3cb3413828d05ff9b11211a1c883c97ed658",
+    sha256: "5981fc2c5ad3ce2fdb60d6c3eedccd670e9b92aca9993c3556cdda032facde64",
   },
   {
     id: "orgfy-kpis",
