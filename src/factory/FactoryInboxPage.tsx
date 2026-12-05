@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/routes/inbox.tsx, components/inbox/inbox-entry.tsx, inbox-actions.tsx, factory-inbox.tsx, run-failed-actions.tsx, bulk-dismiss.tsx, lib/inbox.ts
 // Inbox 1:1 CodeDen herdando 100% o sistema de cores e acento personalizado do Buzz Desktop (--affordance-accent-prominent, --text-on-accent, --bg-panel, --surface-inset, --text-primary/tertiary, --border-primary).
 
-import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
+import { normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
 import type { OrgfyAutomation } from "./AutomationEditor";
 import type { CrdtBackendInfo, OrgfyQuestionCard, QuestionCardAnswer } from "../services/orgfy-crdt-store";
 
@@ -248,7 +248,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
       attempts: item.attempts || 1,
       prShort: item.id.slice(0, 8),
       branch: branchMatch ? branchMatch[1].trim() : undefined,
-      sessionTarget: { name: Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0] || "OrgFy Teo" },
+      sessionTarget: { name: normalizarListaRevisores(Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0])[0] || "OrgFy Teo" },
       workItem: item,
       waitsOnYou: true,
     });

@@ -6,6 +6,7 @@ import { PT_BR } from "../i18n/pt-BR";
 import {
   buildEmptyFactoryStatus,
   fetchFactoryStatus,
+  normalizarListaRevisores,
   writeTenantControl,
   type AutonomyMode,
   type FactoryStatusPayload,
@@ -3409,7 +3410,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
             target === "iris"
               ? holding?.ceoHolding?.nome || "OrgFy Iris"
               : target === "review_l01"
-              ? Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0] || "OrgFy Teo"
+              ? normalizarListaRevisores(Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0])[0] || "OrgFy Teo"
               : status.tenantManifest?.coo || "OrgFy Bento";
           const ag =
             tenantAgents.find((a) => a.name.toLowerCase() === targetName.toLowerCase()) ||

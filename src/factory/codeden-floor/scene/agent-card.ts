@@ -10,43 +10,43 @@ import type { AgentRole, AgentStatus, AgentStep, BlockedOn, SceneAgent } from ".
  */
 
 export const ROLE_LABEL: Record<AgentRole, string> = {
-  builder: "Builder",
-  reviewer: "Reviewer",
-  rebaser: "Rebaser",
-  integrator: "Integrator",
-  scout: "Scout",
-  area: "Area reviewer",
-  pm: "Project manager",
+  builder: "Executor",
+  reviewer: "Revisor",
+  rebaser: "Rebase",
+  integrator: "Integrador",
+  scout: "Oráculo",
+  area: "Revisor de área",
+  pm: "Gerente de projeto",
 };
 
 export const STEP_LABEL: Record<AgentStep, string> = {
-  reproducing: "Reproducing",
-  analyzing: "Analyzing",
-  implementing: "Implementing",
-  revising: "Revising",
-  reviewing: "Reviewing",
-  rebasing: "Rebasing",
-  merging: "Merging",
-  watching_ci: "Watching CI",
+  reproducing: "Reproduzindo",
+  analyzing: "Analisando",
+  implementing: "Implementando",
+  revising: "Refazendo",
+  reviewing: "Revisando",
+  rebasing: "Fazendo rebase",
+  merging: "Integrando",
+  watching_ci: "Acompanhando CI",
 };
 
 export const STATUS_LABEL: Record<AgentStatus, string> = {
-  working: "Working",
-  thinking: "Thinking",
-  approval: "Waiting for approval",
-  blocked: "Blocked",
-  done: "Done",
-  idle: "Idle",
+  working: "Trabalhando",
+  thinking: "Pensando",
+  approval: "Aguardando aprovação",
+  blocked: "Bloqueado",
+  done: "Concluído",
+  idle: "Livre",
 };
 
 const BLOCKED_LABEL: Record<BlockedOn, string> = {
-  ci: "waits for CI",
-  conflicts: "merge conflicts to resolve",
-  agent: "waits for a free agent",
-  turn: "waits its turn to merge",
-  person: "waits on a person",
-  failed: "its session failed",
-  cut_off: "its session was cut off",
+  ci: "aguardando CI",
+  conflicts: "conflitos de merge",
+  agent: "aguardando agente livre",
+  turn: "aguardando vez na fila de merge",
+  person: "aguardando decisão humana",
+  failed: "sessão falhou",
+  cut_off: "sessão interrompida",
 };
 
 export interface AgentCardModel {
@@ -56,7 +56,7 @@ export interface AgentCardModel {
   /** The item's title, or null. */
   title: string | null;
   step: string;
-  /** "Claude Code · opus", or "No session yet". */
+  /** "Claude Code · opus", or "Sem sessão ainda". */
   model: string;
   progress: string | null;
   /** Time in this step ("12 min"), or null when unknown. */
@@ -65,21 +65,21 @@ export interface AgentCardModel {
   statusKind: AgentStatus;
 }
 
-/** A step's length in a few characters: "under a minute", "12 min", "2 h 5 min", "3 days". */
+/** A step's length in a few characters: "menos de 1 min", "12 min", "2 h 5 min", "3 days". */
 export function stepTime(ms: number): string {
   const min = Math.floor(ms / 60_000);
-  if (min < 1) return "under a minute";
+  if (min < 1) return "menos de 1 min";
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
   const d = Math.floor(h / 24);
-  return d === 1 ? "1 day" : `${d} days`;
+  return d === 1 ? "1 dia" : `${d} dias`;
 }
 
 function stepOf(a: SceneAgent): string {
   if (!a.step) return a.activity ?? "—";
   const queued = a.step === "merging" ? a.card?.pr?.queuePosition : null;
-  return queued ? `${STEP_LABEL[a.step]} (number ${queued} in line)` : STEP_LABEL[a.step];
+  return queued ? `${STEP_LABEL[a.step]} (posição ${queued} na fila)` : STEP_LABEL[a.step];
 }
 
 export function agentCard(a: SceneAgent, now: number): AgentCardModel {
@@ -99,7 +99,7 @@ export function agentCard(a: SceneAgent, now: number): AgentCardModel {
     refs,
     title: w?.title ?? null,
     step: stepOf(a),
-    model: [a.provider, a.model].filter(Boolean).join(" · ") || "No session yet",
+    model: [a.provider, a.model].filter(Boolean).join(" · ") || "Sem sessão ainda",
     progress: a.progress,
     inStep: Number.isNaN(since) ? null : stepTime(Math.max(0, now - since)),
     status:

@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/routes/project.tsx, components/project/now-next.tsx, components/factory/factory-panel.tsx, components/usage/project-spend-card.tsx
 // Visão Geral modular em 5 blocos independentes (AGORA + PRÓXIMOS | Fábrica de Software | Gasto | Sessões & Agentes | Automações), 100% no tema do Buzz e com dados reais do Buzz + OrgFy.
 
-import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
+import { normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { PT_BR } from "../i18n/pt-BR";
@@ -865,7 +865,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   const pid = String(pr.id || idx);
                   const isQ = Boolean(pr.quarentena);
                   const matched = status.inProgress.find((w) => w.id === pid);
-                  const revName = Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0] || "OrgFy Teo";
+                  const revName = normalizarListaRevisores(Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0])[0] || "OrgFy Teo";
                   return {
                     id: pid,
                     prNum: pid.slice(0, 6),

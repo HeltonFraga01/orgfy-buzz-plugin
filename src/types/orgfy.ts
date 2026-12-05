@@ -65,7 +65,7 @@ export interface EmpresaManifest {
     max_consecutive_agent_replies: number;
   };
   papeis: Record<string, string>;
-  revisores_por_superficie?: Record<string, string>;
+  revisores_por_superficie?: Record<string, string | string[]>;
   revisores?: string[];
   executores?: string[];
 }

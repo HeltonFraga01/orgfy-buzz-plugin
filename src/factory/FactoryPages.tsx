@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/routes/inbox.tsx, reports/index.tsx, automations.tsx, agents.tsx, vision.tsx, components/factory/autonomy-dialog.tsx, limits-editor.tsx
 // Páginas secundárias 100% adaptadas ao motor OrgFy: Conselho (Board), Inbox, Uso & Custos, Automações, Agentes por Empresa (com papel, modelo vivo e DM ↗), Canvas / Visão e Configurações.
 
-import type { AutonomyMode, FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
+import { normalizarListaRevisores, type AutonomyMode, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
 import type { BuzzCanvasHistoryEntry, BuzzLiveTelemetrySnapshot } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import type { HoldingControlPlaneSnapshot } from "../services/holding-service";
@@ -1712,10 +1712,9 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
               ui: { trustId: "feature", paths: ["src/factory/**", "src/components/**", "manifest.json"], desc: "Design System CodeDen/Buzz, acessibilidade, Shadow DOM e UX nativa." },
               arquitetura: { trustId: "infra", paths: ["ferramentas/esteira/**", "contratos/alcadas_politica.json"], desc: "Fronteiras de módulos, contratos, performance e dívida estrutural." },
             };
-            const approvedReviewers = revisoresSurf.filter(([, rev]) => {
-              const row = modelos.find((m) => m.agente.toLowerCase() === String(rev).toLowerCase());
-              return row?.evalStatus === "approved";
-            }).length;
+            const approvedReviewers = revisoresSurf.filter(([, rev]) =>
+              normalizarListaRevisores(rev).some((r) => modelos.find((m) => m.agente.toLowerCase() === r.toLowerCase())?.evalStatus === "approved")
+            ).length;
             const openReviewsCount = status.inProgress.filter((i) => i.stage === "verifying").length;
             return h(
               "div",
@@ -1755,9 +1754,12 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                       revisoresSurf.map(([superficie, revisor]) => {
                         const keyNorm = superficie.toLowerCase();
                         const meta = surfaceMeta[keyNorm] || { trustId: "feature", paths: ["**"], desc: "Revisão técnica independente L-01." };
-                        const agSpec = tenantAgents.find((a) => a.name.toLowerCase() === String(revisor).toLowerCase());
-                        const evalRow = modelos.find((m) => m.agente.toLowerCase() === String(revisor).toLowerCase());
-                        const liveMatch = liveCrew.find((c) => c.key === agSpec?.agentKey || c.name.toLowerCase() === String(revisor).toLowerCase());
+                        const revisoresList = normalizarListaRevisores(revisor);
+                        const revisorPrincipal = revisoresList[0] || "OrgFy Teo";
+                        const revisoresDisplay = revisoresList.join(", ") || revisorPrincipal;
+                        const agSpec = tenantAgents.find((a) => a.name.toLowerCase() === revisorPrincipal.toLowerCase());
+                        const evalRow = modelos.find((m) => m.agente.toLowerCase() === revisorPrincipal.toLowerCase());
+                        const liveMatch = liveCrew.find((c) => c.key === agSpec?.agentKey || c.name.toLowerCase() === revisorPrincipal.toLowerCase());
                         const pkLower = (agSpec?.pubkey || liveMatch?.pubkey || "").toLowerCase();
                         const liveTurn = pkLower && props.telemetry?.byPubkey ? props.telemetry.byPubkey[pkLower] : null;
                         const trustCat = status.trustEngine?.categories?.find((c) => c.id === meta.trustId) || null;
@@ -1780,8 +1782,8 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                             "button",
                             {
                               type: "button",
-                              "data-agent-profile-trigger": revisor,
-                              title: `Abrir perfil de ${revisor} na coluna lateral`,
+                              "data-agent-profile-trigger": revisorPrincipal,
+                              title: `Abrir perfil de ${revisoresDisplay} na coluna lateral`,
                               style: {
                                 display: "flex",
                                 alignItems: "center",
@@ -1794,15 +1796,15 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                 textAlign: "left",
                                 cursor: props.onOpenAgentProfile ? "pointer" : "default",
                               },
-                              onClick: () => props.onOpenAgentProfile?.({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor }),
+                              onClick: () => props.onOpenAgentProfile?.({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisorPrincipal }),
                             },
                             liveMatch?.picture
-                              ? h("img", { src: liveMatch.picture, alt: revisor, style: { width: "28px", height: "28px", borderRadius: "7px", objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 } })
-                              : h("span", { className: "of-project-tile", style: { width: "28px", height: "28px", fontSize: "12px", flexShrink: 0 } }, String(revisor).replace(/^OrgFy\s+/i, "").charAt(0).toUpperCase()),
+                              ? h("img", { src: liveMatch.picture, alt: revisoresDisplay, style: { width: "28px", height: "28px", borderRadius: "7px", objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 } })
+                              : h("span", { className: "of-project-tile", style: { width: "28px", height: "28px", fontSize: "12px", flexShrink: 0 } }, revisorPrincipal.replace(/^OrgFy\s+/i, "").charAt(0).toUpperCase()),
                             h(
                               "div",
                               { style: { minWidth: 0, flex: 1 } },
-                              h("div", { style: { fontSize: "13.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" } }, revisor, h("span", { className: "of-dot", "data-tone": liveTurn ? "running" : agSpec?.inBuzz ? "done" : "idle" })),
+                              h("div", { style: { fontSize: "13.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" } }, revisoresDisplay, h("span", { className: "of-dot", "data-tone": liveTurn ? "running" : agSpec?.inBuzz ? "done" : "idle" })),
                               h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, liveTurn ? `⚡ ${liveTurn.stepLabel}` : agSpec?.funcao || "Revisor titular L-01")
                             )
                           ),
@@ -1828,7 +1830,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                   type: "button",
                                   className: "of-btn",
                                   style: { padding: "3px 8px", fontSize: "11px" },
-                                  onClick: () => onOpenAgentDm({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor }),
+                                  onClick: () => onOpenAgentDm({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisorPrincipal }),
                                 },
                                 "DM ↗"
                               ),
@@ -1840,7 +1842,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                   className: "of-btn",
                                   "data-variant": "ghost",
                                   style: { padding: "3px 8px", fontSize: "11px" },
-                                  onClick: () => props.onOpenAgentActivity!({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor, channelId: status.tenantManifest?.canal || undefined }),
+                                  onClick: () => props.onOpenAgentActivity!({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisorPrincipal, channelId: status.tenantManifest?.canal || undefined }),
                                 },
                                 "Atividade"
                               ),
@@ -1852,7 +1854,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
                                   className: "of-btn",
                                   "data-variant": "ghost",
                                   style: { padding: "3px 8px", fontSize: "11px" },
-                                  onClick: () => props.onOpenAgentProfile!({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisor }),
+                                  onClick: () => props.onOpenAgentProfile!({ key: agSpec?.agentKey || liveMatch?.key, pubkey: agSpec?.pubkey || liveMatch?.pubkey, name: revisorPrincipal }),
                                 },
                                 "Perfil"
                               ),

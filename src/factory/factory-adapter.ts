@@ -134,6 +134,18 @@ export function formatarAlcadaCard(alcada: SnapshotAlcada | null | undefined): s
   return acao ? `${base} → ${acao}` : base;
 }
 
+/** SPEC-0039 FR-6: normaliza revisor por superfície (string ou string[]) para string[]. */
+export function normalizarListaRevisores(val: string | string[] | null | undefined): string[] {
+  if (Array.isArray(val)) {
+    return val.map((s) => String(s || "").trim()).filter(Boolean);
+  }
+  if (typeof val === "string") {
+    const t = val.trim();
+    return t ? [t] : [];
+  }
+  return [];
+}
+
 export interface FactoryWorkItem {
   id: string;
   title: string;
@@ -204,7 +216,7 @@ export interface TenantManifestInfo {
   budgetTokensDiario: number | null;
   tokensPorCard: number | null;
   cpiMinimo: number | null;
-  revisoresPorSuperficie: Record<string, string>;
+  revisoresPorSuperficie: Record<string, string | string[]>;
   agentes: TenantAgentSpec[];
 }
 

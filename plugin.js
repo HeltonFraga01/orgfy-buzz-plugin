@@ -9190,6 +9190,16 @@ function formatarAlcadaCard(alcada) {
   const acao = alcada.acao_padrao ? String(alcada.acao_padrao).trim() : "";
   return acao ? `${base} → ${acao}` : base;
 }
+function normalizarListaRevisores(val) {
+  if (Array.isArray(val)) {
+    return val.map((s) => String(s || "").trim()).filter(Boolean);
+  }
+  if (typeof val === "string") {
+    const t = val.trim();
+    return t ? [t] : [];
+  }
+  return [];
+}
 const VALID_MODES = /* @__PURE__ */ new Set(["manual", "assisted", "software_factory", "dark_factory"]);
 const VALID_LOOP_STATES = /* @__PURE__ */ new Set(["idle", "discovering", "building", "verifying", "paused", "stopped", "draining"]);
 function parseFactoryStatus(raw) {
@@ -20558,7 +20568,7 @@ function renderFactoryOverviewPanel(props) {
             const pid = String(pr.id || idx);
             const isQ = Boolean(pr.quarentena);
             const matched = status.inProgress.find((w) => w.id === pid);
-            const revName = Object.values(((_a3 = status.tenantManifest) == null ? void 0 : _a3.revisoresPorSuperficie) || {})[0] || "OrgFy Teo";
+            const revName = normalizarListaRevisores(Object.values(((_a3 = status.tenantManifest) == null ? void 0 : _a3.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo";
             return {
               id: pid,
               prNum: pid.slice(0, 6),
@@ -66738,7 +66748,7 @@ function buildEntries(props) {
       attempts: item.attempts || 1,
       prShort: item.id.slice(0, 8),
       branch: branchMatch ? branchMatch[1].trim() : void 0,
-      sessionTarget: { name: Object.values(((_c = status.tenantManifest) == null ? void 0 : _c.revisoresPorSuperficie) || {})[0] || "OrgFy Teo" },
+      sessionTarget: { name: normalizarListaRevisores(Object.values(((_c = status.tenantManifest) == null ? void 0 : _c.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo" },
       workItem: item,
       waitsOnYou: true
     });
@@ -68959,10 +68969,12 @@ function renderFactorySecondaryPage(props) {
           ui: { trustId: "feature", paths: ["src/factory/**", "src/components/**", "manifest.json"], desc: "Design System CodeDen/Buzz, acessibilidade, Shadow DOM e UX nativa." },
           arquitetura: { trustId: "infra", paths: ["ferramentas/esteira/**", "contratos/alcadas_politica.json"], desc: "Fronteiras de módulos, contratos, performance e dívida estrutural." }
         };
-        const approvedReviewers = revisoresSurf.filter(([, rev]) => {
-          const row = modelos.find((m) => m.agente.toLowerCase() === String(rev).toLowerCase());
-          return (row == null ? void 0 : row.evalStatus) === "approved";
-        }).length;
+        const approvedReviewers = revisoresSurf.filter(
+          ([, rev]) => normalizarListaRevisores(rev).some((r) => {
+            var _a3;
+            return ((_a3 = modelos.find((m) => m.agente.toLowerCase() === r.toLowerCase())) == null ? void 0 : _a3.evalStatus) === "approved";
+          })
+        ).length;
         const openReviewsCount = status.inProgress.filter((i) => i.stage === "verifying").length;
         return h(
           "div",
@@ -69001,9 +69013,12 @@ function renderFactorySecondaryPage(props) {
                 var _a3, _b3, _c3;
                 const keyNorm = superficie.toLowerCase();
                 const meta = surfaceMeta[keyNorm] || { trustId: "feature", paths: ["**"], desc: "Revisão técnica independente L-01." };
-                const agSpec = tenantAgents.find((a) => a.name.toLowerCase() === String(revisor).toLowerCase());
-                const evalRow = modelos.find((m) => m.agente.toLowerCase() === String(revisor).toLowerCase());
-                const liveMatch = liveCrew.find((c) => c.key === (agSpec == null ? void 0 : agSpec.agentKey) || c.name.toLowerCase() === String(revisor).toLowerCase());
+                const revisoresList = normalizarListaRevisores(revisor);
+                const revisorPrincipal = revisoresList[0] || "OrgFy Teo";
+                const revisoresDisplay = revisoresList.join(", ") || revisorPrincipal;
+                const agSpec = tenantAgents.find((a) => a.name.toLowerCase() === revisorPrincipal.toLowerCase());
+                const evalRow = modelos.find((m) => m.agente.toLowerCase() === revisorPrincipal.toLowerCase());
+                const liveMatch = liveCrew.find((c) => c.key === (agSpec == null ? void 0 : agSpec.agentKey) || c.name.toLowerCase() === revisorPrincipal.toLowerCase());
                 const pkLower = ((agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey) || "").toLowerCase();
                 const liveTurn = pkLower && ((_a3 = props.telemetry) == null ? void 0 : _a3.byPubkey) ? props.telemetry.byPubkey[pkLower] : null;
                 const trustCat = ((_c3 = (_b3 = status.trustEngine) == null ? void 0 : _b3.categories) == null ? void 0 : _c3.find((c) => c.id === meta.trustId)) || null;
@@ -69025,8 +69040,8 @@ function renderFactorySecondaryPage(props) {
                     "button",
                     {
                       type: "button",
-                      "data-agent-profile-trigger": revisor,
-                      title: `Abrir perfil de ${revisor} na coluna lateral`,
+                      "data-agent-profile-trigger": revisorPrincipal,
+                      title: `Abrir perfil de ${revisoresDisplay} na coluna lateral`,
                       style: {
                         display: "flex",
                         alignItems: "center",
@@ -69041,14 +69056,14 @@ function renderFactorySecondaryPage(props) {
                       },
                       onClick: () => {
                         var _a4;
-                        return (_a4 = props.onOpenAgentProfile) == null ? void 0 : _a4.call(props, { key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor });
+                        return (_a4 = props.onOpenAgentProfile) == null ? void 0 : _a4.call(props, { key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisorPrincipal });
                       }
                     },
-                    (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", { src: liveMatch.picture, alt: revisor, style: { width: "28px", height: "28px", borderRadius: "7px", objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 } }) : h("span", { className: "of-project-tile", style: { width: "28px", height: "28px", fontSize: "12px", flexShrink: 0 } }, String(revisor).replace(/^OrgFy\s+/i, "").charAt(0).toUpperCase()),
+                    (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", { src: liveMatch.picture, alt: revisoresDisplay, style: { width: "28px", height: "28px", borderRadius: "7px", objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 } }) : h("span", { className: "of-project-tile", style: { width: "28px", height: "28px", fontSize: "12px", flexShrink: 0 } }, revisorPrincipal.replace(/^OrgFy\s+/i, "").charAt(0).toUpperCase()),
                     h(
                       "div",
                       { style: { minWidth: 0, flex: 1 } },
-                      h("div", { style: { fontSize: "13.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" } }, revisor, h("span", { className: "of-dot", "data-tone": liveTurn ? "running" : (agSpec == null ? void 0 : agSpec.inBuzz) ? "done" : "idle" })),
+                      h("div", { style: { fontSize: "13.5px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" } }, revisoresDisplay, h("span", { className: "of-dot", "data-tone": liveTurn ? "running" : (agSpec == null ? void 0 : agSpec.inBuzz) ? "done" : "idle" })),
                       h("div", { className: "of-muted", style: { fontSize: "10.5px" } }, liveTurn ? `⚡ ${liveTurn.stepLabel}` : (agSpec == null ? void 0 : agSpec.funcao) || "Revisor titular L-01")
                     )
                   ),
@@ -69073,7 +69088,7 @@ function renderFactorySecondaryPage(props) {
                         type: "button",
                         className: "of-btn",
                         style: { padding: "3px 8px", fontSize: "11px" },
-                        onClick: () => onOpenAgentDm({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor })
+                        onClick: () => onOpenAgentDm({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisorPrincipal })
                       },
                       "DM ↗"
                     ),
@@ -69086,7 +69101,7 @@ function renderFactorySecondaryPage(props) {
                         style: { padding: "3px 8px", fontSize: "11px" },
                         onClick: () => {
                           var _a4;
-                          return props.onOpenAgentActivity({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
+                          return props.onOpenAgentActivity({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisorPrincipal, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
                         }
                       },
                       "Atividade"
@@ -69098,7 +69113,7 @@ function renderFactorySecondaryPage(props) {
                         className: "of-btn",
                         "data-variant": "ghost",
                         style: { padding: "3px 8px", fontSize: "11px" },
-                        onClick: () => props.onOpenAgentProfile({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisor })
+                        onClick: () => props.onOpenAgentProfile({ key: (agSpec == null ? void 0 : agSpec.agentKey) || (liveMatch == null ? void 0 : liveMatch.key), pubkey: (agSpec == null ? void 0 : agSpec.pubkey) || (liveMatch == null ? void 0 : liveMatch.pubkey), name: revisorPrincipal })
                       },
                       "Perfil"
                     ),
@@ -75398,7 +75413,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         onApproveHumanGate: handleApproveHumanGate,
         onEscalateItem: async (targetItem, target) => {
           var _a2, _b2, _c2;
-          const targetName = target === "iris" ? ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris" : target === "review_l01" ? Object.values(((_b2 = status.tenantManifest) == null ? void 0 : _b2.revisoresPorSuperficie) || {})[0] || "OrgFy Teo" : ((_c2 = status.tenantManifest) == null ? void 0 : _c2.coo) || "OrgFy Bento";
+          const targetName = target === "iris" ? ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris" : target === "review_l01" ? normalizarListaRevisores(Object.values(((_b2 = status.tenantManifest) == null ? void 0 : _b2.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo" : ((_c2 = status.tenantManifest) == null ? void 0 : _c2.coo) || "OrgFy Bento";
           const ag = tenantAgents.find((a) => a.name.toLowerCase() === targetName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes(targetName.toLowerCase()));
           const agentKey = (ag && "agentKey" in ag ? ag.agentKey : ag == null ? void 0 : ag.key) || "";
           const actionLabel = target === "iris" ? "ESCALADA CEO HOLDING (Iris)" : target === "review_l01" ? "SOLICITAÇÃO DE REVISÃO L-01 / GATE" : "TRATAMENTO OPERACIONAL COO";
@@ -76173,6 +76188,7 @@ export {
   insertOrgfyPickerEntry,
   isUnsupportedAgentModel,
   listBuzzDocs,
+  normalizarListaRevisores,
   notifyRespectingFocus,
   openBuzzBundledPage,
   openBuzzDoc,
