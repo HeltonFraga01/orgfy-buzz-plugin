@@ -1186,9 +1186,11 @@ export async function executeDespachar(
     issueId: string;
     executor: string;
     revisor: string;
+    somenteValidar?: boolean;
+    assinantePubkey?: string;
     onOutput?: (chunk: string) => void;
   }
-): Promise<{ code: number | null; output: string }> {
+): Promise<{ code: number | null; output: string; evento?: { kind: number; content: string; tags: string[][] } }> {
   let combinedOutput = "";
   const appendChunk = (chunk: string) => {
     combinedOutput += chunk;
@@ -1202,6 +1204,9 @@ export async function executeDespachar(
     options.executor,
     options.revisor,
   ];
+  if (options.somenteValidar) {
+    pyArgs.push("--dry-run");
+  }
   appendChunk(`[EXEC] python3 ferramentas/esteira/despachar ${pyArgs.join(" ")}\n`);
 
   if (!ctx?.host?.spawn) {
@@ -1232,7 +1237,20 @@ export async function executeDespachar(
       const code = await proc.exited;
       if (code === 0) {
         appendChunk(`\n[PROCESSO ENCERRADO] Código de saída: 0\n`);
-        return { code: 0, output: combinedOutput };
+        let evento: { kind: number; content: string; tags: string[][] } | undefined;
+        for (const ln of attemptOutput.split(/\r?\n/).reverse()) {
+          const trimmed = ln.trim();
+          if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            try {
+              const parsed = JSON.parse(trimmed);
+              if (parsed?.evento && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
+                evento = parsed.evento;
+                break;
+              }
+            } catch {}
+          }
+        }
+        return { code: 0, output: combinedOutput, evento };
       }
 
       if (attempt < maxAttempts && isTransientRelayMiss(attemptOutput)) {
@@ -1244,6 +1262,11 @@ export async function executeDespachar(
         continue;
       }
 
+      if (/(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(attemptOutput)) {
+        appendChunk(
+          `\n[DICA] rode \`python3 ferramentas/esteira/despachar --empresa ${options.empresa} ${options.issueId} "${options.executor}" "${options.revisor}"\` no seu shell: ele já tem a sua credencial.\n`
+        );
+      }
       appendChunk(`\n[PROCESSO ENCERRADO] Código de saída: ${code}\n`);
       return { code, output: combinedOutput };
     } catch (err: any) {
@@ -1256,8 +1279,9 @@ export async function executeDespachar(
 }
 
 /**
- * Executa o comando determinístico de Gate (Aceite ou Recusa) via `ctx.host.spawn` com bash.
- * cd ~/.buzz/REPOS/orgfy && python3 ferramentas/esteira/gate --empresa <slug> <PR_ID> aceito|recusado "<motivo>" --revisor "<NOME>"
+ * Executa o comando determinístico de Gate (Aceite ou Recusa) via `ctx.host.spawn`.
+ * No modo AgentTool (Item 17), passa `--emitir-evento-json` e `--assinante-pubkey` para que o processo
+ * valide tudo e devolva o template de evento sem publicar; o plugin publica via `client.publish`.
  */
 export async function executeGate(
   ctx: any,
@@ -1267,9 +1291,11 @@ export async function executeGate(
     acao: "aceito" | "recusado";
     motivo: string;
     revisor: string;
+    emitirEventoJson?: boolean;
+    assinantePubkey?: string;
     onOutput?: (chunk: string) => void;
   }
-): Promise<{ code: number | null; output: string }> {
+): Promise<{ code: number | null; output: string; evento?: { kind: number; content: string; tags: string[][] } }> {
   let combinedOutput = "";
   const appendChunk = (chunk: string) => {
     combinedOutput += chunk;
@@ -1286,6 +1312,12 @@ export async function executeGate(
     pyArgs.push(options.motivo);
   }
   pyArgs.push("--revisor", options.revisor);
+  if (options.emitirEventoJson) {
+    pyArgs.push("--emitir-evento-json");
+  }
+  if (options.assinantePubkey) {
+    pyArgs.push("--assinante-pubkey", options.assinantePubkey);
+  }
 
   appendChunk(`[EXEC] python3 ferramentas/esteira/gate ${pyArgs.join(" ")}\n`);
 
@@ -1295,16 +1327,40 @@ export async function executeGate(
   }
 
   try {
+    let rawStdout = "";
     const proc = await ctx.host.spawn("orgfy-gate", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
-      onStdout: appendChunk,
+      onStdout: (chunk: string) => {
+        rawStdout += chunk;
+        appendChunk(chunk);
+      },
       onStderr: appendChunk,
     });
 
     const code = await proc.exited;
+    let evento: { kind: number; content: string; tags: string[][] } | undefined;
+    if (code === 0 && options.emitirEventoJson) {
+      for (const ln of rawStdout.split(/\r?\n/).reverse()) {
+        const trimmed = ln.trim();
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed?.evento && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
+              evento = parsed.evento;
+              break;
+            }
+          } catch {}
+        }
+      }
+    }
+    if (code !== 0 && /(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(combinedOutput)) {
+      appendChunk(
+        `\n[DICA] rode \`python3 ferramentas/esteira/gate --empresa ${options.empresa} ${options.prId} ${options.acao}\` no seu shell: ele já tem a sua credencial.\n`
+      );
+    }
     appendChunk(`\n[PROCESSO ENCERRADO] Código de saída: ${code}\n`);
-    return { code, output: combinedOutput };
+    return { code, output: combinedOutput, evento };
   } catch (err: any) {
     appendChunk(`\n[ERRO NA EXECUÇÃO] ${err?.message || String(err)}\n`);
     return { code: 1, output: combinedOutput };
@@ -1312,16 +1368,17 @@ export async function executeGate(
 }
 
 /**
- * Executa uma rodada única do Porteiro via `ctx.host.spawn` com bash.
- * cd ~/.buzz/REPOS/orgfy && python3 ferramentas/esteira/porteiro.py --empresa <slug> --uma-vez
+ * Executa uma rodada única do Porteiro via `ctx.host.spawn`.
+ * Em modo AgentTool, usa `--dry-run` para não publicar fora da identidade do agente chamador.
  */
 export async function executePorteiroSync(
   ctx: any,
   options: {
     empresa: string;
+    somenteLeitura?: boolean;
     onOutput?: (chunk: string) => void;
   }
-): Promise<{ code: number | null; output: string }> {
+): Promise<{ code: number | null; output: string; evento?: { kind: number; content: string; tags: string[][] } }> {
   let combinedOutput = "";
   const appendChunk = (chunk: string) => {
     combinedOutput += chunk;
@@ -1333,6 +1390,9 @@ export async function executePorteiroSync(
     options.empresa,
     "--uma-vez",
   ];
+  if (options.somenteLeitura) {
+    pyArgs.push("--dry-run");
+  }
   appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}\n`);
 
   if (!ctx?.host?.spawn) {
@@ -1341,16 +1401,40 @@ export async function executePorteiroSync(
   }
 
   try {
+    let rawStdout = "";
     const proc = await ctx.host.spawn("orgfy-porteiro", {
       args: pyArgs,
       cwd: ORGFY_ABS_PATH,
-      onStdout: appendChunk,
+      onStdout: (chunk: string) => {
+        rawStdout += chunk;
+        appendChunk(chunk);
+      },
       onStderr: appendChunk,
     });
 
     const code = await proc.exited;
+    let evento: { kind: number; content: string; tags: string[][] } | undefined;
+    if (code === 0) {
+      for (const ln of rawStdout.split(/\r?\n/).reverse()) {
+        const trimmed = ln.trim();
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed?.evento && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
+              evento = parsed.evento;
+              break;
+            }
+          } catch {}
+        }
+      }
+    }
+    if (code !== 0 && /(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(combinedOutput)) {
+      appendChunk(
+        `\n[DICA] rode \`python3 ferramentas/esteira/porteiro.py --empresa ${options.empresa} --uma-vez\` no seu shell: ele já tem a sua credencial.\n`
+      );
+    }
     appendChunk(`\n[PORTEIRO FINALIZADO] Código: ${code}\n`);
-    return { code, output: combinedOutput };
+    return { code, output: combinedOutput, evento };
   } catch (err: any) {
     appendChunk(`\n[ERRO NO PORTEIRO] ${err?.message || String(err)}\n`);
     return { code: 1, output: combinedOutput };

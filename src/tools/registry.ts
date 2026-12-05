@@ -146,12 +146,30 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
         },
         required: ["issue_id", "executor", "revisor"],
       },
-      execute: async (args) => {
+      execute: async (args, meta) => {
         const issueId = String(args?.issue_id || args?.issueId || "").trim();
         const executor = String(args?.executor || "").trim();
         const revisor = String(args?.revisor || "").trim();
         if (!issueId || !executor || !revisor) {
           return { text: "Erro: issue_id, executor e revisor são obrigatórios.", isError: true };
+        }
+        const client = meta?.client;
+        const signerPubkey = typeof client?.pubkey === "string" ? client.pubkey.trim().toLowerCase() : "";
+        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
+          return {
+            text: JSON.stringify(
+              {
+                status: "error",
+                code: "CLIENT_REQUIRED",
+                error:
+                  `client BuzzClient do agente chamador ausente para orgfy_despachar: ` +
+                  `rode \`python3 ferramentas/esteira/despachar --empresa ${args?.empresa || "orgfy"} ${issueId} "${executor}" "${revisor}"\` no seu shell: ele já tem a sua credencial.`,
+              },
+              null,
+              2
+            ),
+            isError: true,
+          };
         }
 
         const kpiRes = await fetchKpisEsteira(ctx);
@@ -180,9 +198,23 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           issueId,
           executor,
           revisor,
+          somenteValidar: true,
+          assinantePubkey: signerPubkey,
         });
         if (res.code !== 0) {
           await releaseCheckoutLock(ctx, issueId, executor, true);
+        }
+        let publishedEvent: any = null;
+        if (res.code === 0) {
+          const tpl = res.evento || {
+            kind: 9,
+            content: `[DESPACHO] Issue ${issueId} | Executor: ${executor} | Revisor: ${revisor}`,
+            tags: [
+              ...(meta?.context?.channel ? [["h", String(meta.context.channel)]] : []),
+              ["orgfy-despacho", issueId, executor, revisor],
+            ],
+          };
+          publishedEvent = await client.publish(tpl);
         }
         const attentionContract = buildBuzzAttentionContract({
           slug: issueId.slice(0, 24),
@@ -196,6 +228,8 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
             {
               status: res.code === 0 ? "ok" : "error",
               exitCode: res.code,
+              signerPubkey,
+              publishedEvent,
               budgetGate,
               lock: res.code === 0 ? lockRes.lock : null,
               lockReleasedOnFailure: res.code !== 0,
@@ -212,7 +246,7 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
     {
       name: "orgfy_gate",
       description:
-        "Aplica o Gate Caixa-Preta da esteira OrgFy a um PR (aceito ou recusado) com validação de probes e checagem DSAP.",
+        "Aplica o Gate Caixa-Preta da esteira OrgFy a um PR (aceito ou recusado) com validação de probes e checagem DSAP, publicando com a identidade do agente chamador via client.publish.",
       inputSchema: {
         type: "object",
         properties: {
@@ -226,11 +260,29 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
         },
         required: ["pr_id", "decisao"],
       },
-      execute: async (args) => {
+      execute: async (args, meta) => {
         const prId = String(args?.pr_id || args?.prId || "").trim();
         const acao = String(args?.decisao || args?.acao || "").trim();
         if (!prId || (acao !== "aceito" && acao !== "recusado")) {
           return { text: "Erro: pr_id e decisao ('aceito' | 'recusado') são obrigatórios.", isError: true };
+        }
+        const client = meta?.client;
+        const signerPubkey = typeof client?.pubkey === "string" ? client.pubkey.trim().toLowerCase() : "";
+        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
+          return {
+            text: JSON.stringify(
+              {
+                status: "error",
+                code: "CLIENT_REQUIRED",
+                error:
+                  `client BuzzClient do agente chamador ausente para orgfy_gate: ` +
+                  `rode \`python3 ferramentas/esteira/gate --empresa ${args?.empresa || "orgfy"} ${prId} ${acao}\` no seu shell: ele já tem a sua credencial.`,
+              },
+              null,
+              2
+            ),
+            isError: true,
+          };
         }
         const res = await executeGate(ctx, {
           empresa: args?.empresa || "orgfy",
@@ -238,7 +290,30 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           acao: acao as "aceito" | "recusado",
           motivo: args?.motivo || "Decisão emitida via OrgFy Control Room",
           revisor: args?.revisor || "QA Sentinel",
+          emitirEventoJson: true,
+          assinantePubkey: signerPubkey,
         });
+        let publishedEvent: any = null;
+        if (res.code === 0) {
+          if (!res.evento) {
+            return {
+              text: JSON.stringify(
+                {
+                  status: "error",
+                  code: "GATE_EVENT_MISSING",
+                  error:
+                    `gate não devolveu evento JSON para publicação via client.publish; ` +
+                    `rode \`python3 ferramentas/esteira/gate --empresa ${args?.empresa || "orgfy"} ${prId} ${acao}\` no seu shell: ele já tem a sua credencial.`,
+                  output: res.output,
+                },
+                null,
+                2
+              ),
+              isError: true,
+            };
+          }
+          publishedEvent = await client.publish(res.evento);
+        }
         let attentionCleanup = null;
         if (res.code === 0 && acao === "aceito") {
           attentionCleanup = await cleanupAttentionOnStageChange(ctx, {
@@ -248,24 +323,64 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           });
         }
         return {
-          text: JSON.stringify({ status: res.code === 0 ? "ok" : "error", exitCode: res.code, attentionCleanup, output: res.output }, null, 2),
+          text: JSON.stringify(
+            {
+              status: res.code === 0 ? "ok" : "error",
+              exitCode: res.code,
+              signerPubkey,
+              publishedEvent,
+              attentionCleanup,
+              output: res.output,
+            },
+            null,
+            2
+          ),
           isError: res.code !== 0,
         };
       },
     },
     {
       name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada determinística do Porteiro (porteiro.py --uma-vez) para reconciliar eventos Nostr e PRs.",
+      description: "Dispara uma rodada determinística do Porteiro (porteiro.py --uma-vez) sem publicar fora da identidade do agente chamador.",
       inputSchema: {
         type: "object",
         properties: {
           empresa: { type: "string", description: "Slug da empresa (default: 'orgfy')" },
         },
       },
-      execute: async (args) => {
-        const res = await executePorteiroSync(ctx, { empresa: args?.empresa || "orgfy" });
+      execute: async (args, meta) => {
+        const client = meta?.client;
+        const signerPubkey = typeof client?.pubkey === "string" ? client.pubkey.trim().toLowerCase() : "";
+        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
+          return {
+            text: JSON.stringify(
+              {
+                status: "error",
+                code: "CLIENT_REQUIRED",
+                error:
+                  `client BuzzClient do agente chamador ausente para orgfy_porteiro_sync: ` +
+                  `rode \`python3 ferramentas/esteira/porteiro.py --empresa ${args?.empresa || "orgfy"} --uma-vez\` no seu shell: ele já tem a sua credencial.`,
+              },
+              null,
+              2
+            ),
+            isError: true,
+          };
+        }
+        const res = await executePorteiroSync(ctx, {
+          empresa: args?.empresa || "orgfy",
+          somenteLeitura: true,
+        });
+        let publishedEvent: any = null;
+        if (res.code === 0 && res.evento) {
+          publishedEvent = await client.publish(res.evento);
+        }
         return {
-          text: JSON.stringify({ status: res.code === 0 ? "ok" : "error", exitCode: res.code, output: res.output }, null, 2),
+          text: JSON.stringify(
+            { status: res.code === 0 ? "ok" : "error", exitCode: res.code, signerPubkey, publishedEvent, output: res.output },
+            null,
+            2
+          ),
           isError: res.code !== 0,
         };
       },
