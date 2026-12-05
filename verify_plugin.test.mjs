@@ -3203,3 +3203,18 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(/writeTenantControl\(ctx, tenant, patch, \{ channelId: resolveActiveChannelId\(tenant\) \}\)/.test(appSrc), "FactoryApp deve passar o canal da empresa");
   });
 }
+
+// Claude Code (externo): tipo de agente hospedado com chave no Keychain e NIP-OA do dono
+{
+  const { test } = await import("node:test");
+  test("Claude Code (externo): manifest declara orgfy-claude-identidade e o bundle registra o tipo hospedado", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "manifest.json"), "utf8"));
+    const cmd = (manifest.host.commands || []).find((c) => c.id === "orgfy-claude-identidade");
+    assert.ok(cmd, "comando orgfy-claude-identidade ausente");
+    assert.ok(cmd.maxInputBytes > 0, "comando precisa aceitar stdin");
+    assert.ok(cmd.args.join(" ").includes("scripts/claude_identidade.py"), "comando deve rodar scripts/claude_identidade.py");
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    assert.ok(bundle.includes("claude-code-externo"), "bundle não registra o tipo claude-code-externo");
+    assert.ok(!/BUZZ_PRIVATE_KEY|find-generic-password/.test(fs.readFileSync(path.resolve(__dirname, "src/agents/claude-code-externo.ts"), "utf8")), "o plugin não pode tocar a chave privada");
+  });
+}

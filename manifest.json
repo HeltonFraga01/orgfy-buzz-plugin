@@ -159,6 +159,16 @@
         ],
         "maxInputBytes": 65536,
         "maxOutputBytes": 16384
+      },
+      {
+        "id": "orgfy-claude-identidade",
+        "program": "python3",
+        "args": [
+          "-c",
+          "import os,runpy,sys; p=os.path.expanduser('~/.buzz/REPOS/orgfy-buzz-plugin/scripts/claude_identidade.py'); sys.argv=[p]; runpy.run_path(p,run_name='__main__')"
+        ],
+        "maxInputBytes": 8192,
+        "maxOutputBytes": 8192
       }
     ]
   }

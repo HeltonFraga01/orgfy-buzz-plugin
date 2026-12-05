@@ -9356,7 +9356,7 @@ function describeOrgfyRole(papelRaw) {
   return map[p] || { funcao: p ? `Agente · ${p}` : "Agente da Esteira", categoria: "execucao" };
 }
 async function hydrateFactoryStatusFromFiles(ctx, slug) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L;
   const base = buildEmptyFactoryStatus(slug);
   const host = ctx == null ? void 0 : ctx.host;
   const stateRelPath = slug === "orgfy" ? ".esteira/estado/esteira-minima-state.json" : `.esteira/estado/esteira-minima-${slug}-state.json`;
@@ -9849,7 +9849,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   const kpiMergedToday = Number(((_v = (_u = (_t = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _t.vazao_por_tenant) == null ? void 0 : _u[slug]) == null ? void 0 : _v.hoje) ?? (slug === "orgfy" ? (_w = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _w.vazao_hoje : 0) ?? 0);
   const realMergesToday = Math.max(stateMergedToday, Number.isFinite(kpiMergedToday) ? kpiMergedToday : 0);
   const kpiMerged7d = Number(
-    ((_z2 = (_y2 = (_x2 = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _x2.vazao_por_tenant) == null ? void 0 : _y2[slug]) == null ? void 0 : _z2["7d"]) ?? (slug === "orgfy" ? (_A = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _A.vazao_7d : void 0) ?? recent.length
+    ((_z2 = (_y2 = (_x2 = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _x2.vazao_por_tenant) == null ? void 0 : _y2[slug]) == null ? void 0 : _z2["7d"]) ?? (slug === "orgfy" ? ((_A = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _A.merges_7d) ?? ((_B = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _B.vazao_7d) : void 0) ?? recent.length
   );
   const realMerged7d = Math.max(stateMerged7d, Number.isFinite(kpiMerged7d) ? kpiMerged7d : 0);
   const mergeFailuresCount = (esteiraState == null ? void 0 : esteiraState.merge_failures) && typeof esteiraState.merge_failures === "object" ? Object.keys(esteiraState.merge_failures).length : 0;
@@ -9862,16 +9862,16 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     loopState: killSwitch ? "stopped" : drainOn ? "draining" : inProgress.length > 0 || runningList.length > 0 ? "building" : "idle",
     pausedReason: (controle == null ? void 0 : controle.pausedReason) || null,
     limits: {
-      maxConcurrentSessions: Number(((_B = controle == null ? void 0 : controle.limits) == null ? void 0 : _B.agentes) ?? 4),
-      maxMergesPerDay: Number(((_C = controle == null ? void 0 : controle.limits) == null ? void 0 : _C.mergesDia) ?? 20),
-      dailyBudget: { usd: Number(((_D = controle == null ? void 0 : controle.limits) == null ? void 0 : _D.gastoDiaUsd) ?? 50) },
-      pauseAfterConsecutiveFailures: Number(((_E = controle == null ? void 0 : controle.limits) == null ? void 0 : _E.falhasSeguidas) ?? 3),
+      maxConcurrentSessions: Number(((_C = controle == null ? void 0 : controle.limits) == null ? void 0 : _C.agentes) ?? 4),
+      maxMergesPerDay: Number(((_D = controle == null ? void 0 : controle.limits) == null ? void 0 : _D.mergesDia) ?? 20),
+      dailyBudget: { usd: Number(((_E = controle == null ? void 0 : controle.limits) == null ? void 0 : _E.gastoDiaUsd) ?? 50) },
+      pauseAfterConsecutiveFailures: Number(((_F = controle == null ? void 0 : controle.limits) == null ? void 0 : _F.falhasSeguidas) ?? 3),
       autoMerge: Boolean((controle == null ? void 0 : controle.autoMerge) ?? false),
       mergePolicy: (controle == null ? void 0 : controle.mergePolicy) === "fast" ? "fast" : "strict"
     },
     spendToday: {
-      tokens: Number(((_F = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _F.tokens_hoje) ?? 0),
-      usd: Number(((_G = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _G.custo_hoje_usd) ?? 0)
+      tokens: Number(((_G = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _G.tokens_hoje) ?? 0),
+      usd: Number(((_H = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _H.custo_hoje_usd) ?? 0)
     },
     mergesToday: realMergesToday,
     stats: {
@@ -9914,8 +9914,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     orgfyVision: {
       projectMd: projectMd ? projectMd.slice(0, 2400) : null,
       agentsMd: agentsMd ? agentsMd.slice(0, 2400) : null,
-      invariantes: Array.isArray((_H = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _H.invariantes) ? boardJson.protocolo_governanca.invariantes : [],
-      cadeiaComando: Array.isArray((_I = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _I.cadeia_comando) ? boardJson.protocolo_governanca.cadeia_comando : [],
+      invariantes: Array.isArray((_I = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _I.invariantes) ? boardJson.protocolo_governanca.invariantes : [],
+      cadeiaComando: Array.isArray((_J = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _J.cadeia_comando) ? boardJson.protocolo_governanca.cadeia_comando : [],
       fluxoEscalada: (boardJson == null ? void 0 : boardJson.fluxo_escalada) && typeof boardJson.fluxo_escalada === "object" ? boardJson.fluxo_escalada : {},
       regrasProbatorias: Object.entries((regrasJson == null ? void 0 : regrasJson.regras) || {}).map(([id, r]) => ({
         id,
@@ -9927,8 +9927,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       canalBuzz: typeof (empresaJson == null ? void 0 : empresaJson.canal) === "string" ? empresaJson.canal : null,
       papeis: (empresaJson == null ? void 0 : empresaJson.papeis) && typeof empresaJson.papeis === "object" ? empresaJson.papeis : {}
     },
-    lastTickAt: ((_J = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _J.timestamp) ? Number(esteiraState.ultimo_ciclo.timestamp) < 1e12 ? Number(esteiraState.ultimo_ciclo.timestamp) * 1e3 : Number(esteiraState.ultimo_ciclo.timestamp) : Date.now(),
-    coordenador: !killSwitch && (slug === "board" || Boolean((_K = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _K.timestamp)) ? "ativo" : "parado",
+    lastTickAt: ((_K = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _K.timestamp) ? Number(esteiraState.ultimo_ciclo.timestamp) < 1e12 ? Number(esteiraState.ultimo_ciclo.timestamp) * 1e3 : Number(esteiraState.ultimo_ciclo.timestamp) : Date.now(),
+    coordenador: !killSwitch && (slug === "board" || Boolean((_L = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _L.timestamp)) ? "ativo" : "parado",
     kpis: kpis ? {
       disponivel: true,
       gerado_em: kpis.gerado_em || null,
@@ -15673,6 +15673,59 @@ function registerBuzzNativeIntegrations(ctx) {
   }
   lastNativeState = { ...state };
   return state;
+}
+const CLAUDE_EXTERNO_TYPE_ID = "claude-code-externo";
+const COMANDO = "orgfy-claude-identidade";
+async function chamarIdentidade(ctx, pedido) {
+  var _a;
+  if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand)) throw new Error("host.runCommand indisponível: identidade do Claude Code exige o Buzz Desktop.");
+  const out = await ctx.host.runCommand(COMANDO, JSON.stringify(pedido));
+  let parsed = null;
+  try {
+    parsed = out ? JSON.parse(out) : null;
+  } catch {
+    parsed = null;
+  }
+  if (!parsed) throw new Error(`${COMANDO} não respondeu JSON.`);
+  if (!parsed.ok) throw new Error(parsed.erro || `${COMANDO} recusou: ${JSON.stringify(parsed).slice(0, 300)}`);
+  return parsed;
+}
+function buildClaudeExternoAgentType(ctx) {
+  return {
+    id: CLAUDE_EXTERNO_TYPE_ID,
+    title: "Claude Code (externo)",
+    description: "Sessão do Claude Code no Mac do Fundador. Fala no canal com a própria chave (Keychain) e a sua atestação; não roda dentro do Buzz.",
+    defaults: () => ({ config: {} }),
+    summary: () => "Claude Code · externo",
+    remote: {
+      async provision(_input) {
+        const res = await chamarIdentidade(ctx, { acao: "pubkey" });
+        const pubkey = String(res.pubkey || "");
+        if (!/^[0-9a-f]{64}$/.test(pubkey)) throw new Error("pubkey do Claude Code inválida.");
+        return { pubkey };
+      },
+      async activate(input) {
+        await chamarIdentidade(ctx, { acao: "ativar", pubkey: input.pubkey, name: input.name, auth: [...input.auth] });
+      },
+      async profile(input) {
+        await chamarIdentidade(ctx, { acao: "perfil", pubkey: input.pubkey, name: input.name, picture: input.picture || "" });
+      },
+      async remove(input) {
+        await chamarIdentidade(ctx, { acao: "remover", pubkey: input.pubkey });
+      }
+    }
+  };
+}
+function registerClaudeExternoAgentType(ctx) {
+  const agents = ctx == null ? void 0 : ctx.agents;
+  if (!(agents == null ? void 0 : agents.register) || typeof agents.register !== "function") return false;
+  try {
+    agents.register(buildClaudeExternoAgentType(ctx));
+    return true;
+  } catch (err) {
+    console.warn("[ORGFY] Falha ao registrar tipo de agente Claude Code (externo):", err);
+    return false;
+  }
 }
 function createChannelPulsePanel(ctx, fetchKpis) {
   const React = ctx.react;
@@ -71628,12 +71681,12 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "333b66477ce1dfb2ac9c0f09e9b0ee7f24c8cecb82b6276c60899c0c99e1c9a2"
+    sha256: "b91ea6a59152257abf7621f8aa4055e2323e49217846c626d8732d1e4e84f6ec"
   },
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "cecde5e537646658276bcccdfc5c548d87a055ae2d898d9d306546a7a35cd6f7"
+    sha256: "acf81c096a76f887e2d3f8c6686dd198d37bc3518189189da69fd3b07cfe1040"
   },
   {
     id: "orgfy-controle-write",
@@ -76073,6 +76126,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
     }
   }
   const stopAutoReconciler = startAutoAgentModelReconciler(ctx);
+  registerClaudeExternoAgentType(ctx);
   if ((_c = ctx.agents) == null ? void 0 : _c.addTool) {
     try {
       const unifiedTools = buildUnifiedOrgfyTools(ctx);

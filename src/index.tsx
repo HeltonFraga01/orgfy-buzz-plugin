@@ -63,6 +63,7 @@ import {
   updateOrgfySidebarCounts,
   subscribeRelayUpdates,
 } from "./services/buzz-native";
+import { registerClaudeExternoAgentType } from "./agents/claude-code-externo";
 import {
   getTelemetrySnapshot,
   subscribeTelemetry,
@@ -2336,6 +2337,9 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 
   // ── AUTO-RECONCILIADOR EVAL-FIRST DE MODELOS NO BOOT + PERIÓDICO (ctx.agents.save) ──
   const stopAutoReconciler = startAutoAgentModelReconciler(ctx);
+
+  // ── TIPO DE AGENTE HOSPEDADO: Claude Code (externo), chave no Keychain + NIP-OA do dono ──
+  registerClaudeExternoAgentType(ctx);
 
   // ── REGISTRO UNIFICADO DAS AGENT TOOLS (v13 SINGLE SOURCE OF TRUTH + OTEL TRACING) ──
   if ((ctx.agents as any)?.addTool) {
