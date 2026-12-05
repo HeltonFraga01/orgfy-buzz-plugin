@@ -1238,7 +1238,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
   const realMergesToday = Math.max(stateMergedToday, Number.isFinite(kpiMergedToday) ? kpiMergedToday : 0);
   const kpiMerged7d = Number(
     (kpis as any)?.fluxo?.vazao_por_tenant?.[slug]?.["7d"] ??
-      (slug === "orgfy" ? (kpis as any)?.fluxo?.vazao_7d : undefined) ??
+      (slug === "orgfy" ? ((kpis as any)?.fluxo?.merges_7d ?? (kpis as any)?.fluxo?.vazao_7d) : undefined) ??
       recent.length
   );
   const realMerged7d = Math.max(stateMerged7d, Number.isFinite(kpiMerged7d) ? kpiMerged7d : 0);
