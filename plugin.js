@@ -72202,7 +72202,7 @@ function decodeReadFileResult(raw) {
   }
   return null;
 }
-async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy") {
+async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_ROOT) {
   var _a;
   const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
   if (!spec) {
@@ -72259,7 +72259,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = "/Users/hel
     detail: lastErr
   };
 }
-async function auditAllHostCommandsIntegrity(ctx, repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy") {
+async function auditAllHostCommandsIntegrity(ctx, repoRoot = ORGFY_REPO_ROOT) {
   const results = await Promise.all(
     PINNED_HOST_COMMANDS.map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
   );

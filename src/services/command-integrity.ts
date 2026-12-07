@@ -4,6 +4,8 @@
 // Usa Web Crypto (SubtleCrypto) no Buzz Desktop com fallback Node crypto em testes.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { ORGFY_REPO_ROOT } from "../config";
+
 export interface PinnedHostCommandSpec {
   id: string;
   scriptPath: string;
@@ -172,7 +174,7 @@ export function decodeReadFileResult(raw: any): string | null {
 export async function verifyHostCommandIntegrity(
   ctx: any,
   commandId: string,
-  repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy"
+  repoRoot = ORGFY_REPO_ROOT
 ): Promise<CommandIntegrityCheckResult> {
   const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
   if (!spec) {
@@ -232,7 +234,7 @@ export async function verifyHostCommandIntegrity(
 
 export async function auditAllHostCommandsIntegrity(
   ctx: any,
-  repoRoot = "/Users/heltonfraga/.buzz/REPOS/orgfy"
+  repoRoot = ORGFY_REPO_ROOT
 ): Promise<CommandIntegrityAuditSummary> {
   const results = await Promise.all(
     PINNED_HOST_COMMANDS.map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))

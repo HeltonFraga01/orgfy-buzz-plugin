@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -15,6 +16,165 @@ Object.defineProperty(globalThis, "localStorage", {
     clear: () => _memStore.clear(),
   },
 });
+
+// Ambiente hermético: nenhuma leitura de ~/.buzz ou ~/.local real do host
+const REAL_HOST_HOME = process.env.HOME || os.homedir();
+const HERMETIC_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "orgfy-plugin-hermetic-"));
+process.env.ORGFY_HOME = HERMETIC_HOME;
+process.on("exit", () => {
+  try {
+    fs.rmSync(HERMETIC_HOME, { recursive: true, force: true });
+  } catch {}
+});
+
+function writeHermeticFixture(relPath, content) {
+  const full = path.join(HERMETIC_HOME, relPath);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, typeof content === "string" ? content : JSON.stringify(content, null, 2), "utf8");
+  return full;
+}
+
+function hermeticReadFileSync(filePath) {
+  const raw = String(filePath || "");
+  const expanded = raw.startsWith("~/") ? path.join(REAL_HOST_HOME, raw.slice(2)) : raw;
+  const resolved = path.resolve(expanded);
+  const forbiddenRoots = [
+    path.resolve(REAL_HOST_HOME, ".buzz"),
+    path.resolve(REAL_HOST_HOME, ".local"),
+  ];
+  for (const root of forbiddenRoots) {
+    if (resolved === root || resolved.startsWith(root + path.sep)) {
+      throw new Error(`HERMETIC_VIOLATION: tentativa de ler estado real do host: ${filePath}`);
+    }
+  }
+  return new Uint8Array(fs.readFileSync(resolved));
+}
+
+const FIXTURE_OWNER = "7fd58ab9885bcf7fb69f6e4e51a4009470ce5ecea48b3ed33398cfce6da86d20";
+const FIXTURE_ISSUE_1 = "1111111111111111111111111111111111111111111111111111111111111111";
+const FIXTURE_ISSUE_2 = "2222222222222222222222222222222222222222222222222222222222222222";
+
+writeHermeticFixture(".buzz/.scratch/placar-20h.json", {
+  abertos_na_tela: 2,
+  divergencia_relay_tela: 0,
+  voltas_revisao: 1,
+  pct_aceito_primeira_revisao: 94.5,
+  cards_por_estado: { triagem: 1, execucao: 1, feito: 3 },
+});
+writeHermeticFixture(".buzz/.scratch/kpis-esteira.json", {
+  schema_version: "1.0.0",
+  gerado_em: new Date().toISOString(),
+  janela_dias: 30,
+  fluxo: { vazao_total_feito: 12, fila_revisao_atual: 1 },
+  qualidade: { fpy_real_pct: 94.5 },
+  economia: { status_orcamento: "OK", uso_teto_diario_pct: 12.5, cpi_real: 1.4 },
+  higiene: { wip_total_ativo: 2, orphan_wip_count: 0, estagnados_nivel_3: 0 },
+  alertas_ativos: [],
+});
+writeHermeticFixture(".buzz/.scratch/goose-loop-radar.json", {
+  ok: true,
+  error: null,
+  gerado_em: new Date().toISOString(),
+  resumo: { total_recentes: 1, ativas_total: 0, criticos: 0, criticos_ativos: 0, criticos_historico_3h: 0, avisos: 0, duplicadas: 0 },
+  sessoes: [],
+});
+writeHermeticFixture(".buzz/.scratch/resolved-issues-archive.json", {
+  schema_version: "1.0.0",
+  atualizado_em: new Date().toISOString(),
+  total_resolvidas: 2,
+  itens: [
+    {
+      issueId: "aaaa1111",
+      fullIssueId: "a".repeat(64),
+      code: "PORTEIRO-01",
+      titulo: "Isolar lock do porteiro",
+      spec: "SPEC-0011",
+      commitSha: "abc1234",
+      resolvidoEm: new Date().toISOString(),
+      causaRaiz: "porteiro sem isolamento de lock",
+      arquivosAlterados: ["ferramentas/esteira/porteiro.py"],
+      deepLink: `buzz://issue?id=${"a".repeat(64)}&owner=${FIXTURE_OWNER}&d=orgfy`,
+    },
+    {
+      issueId: "bbbb2222",
+      fullIssueId: "b".repeat(64),
+      code: "PORTEIRO-02",
+      titulo: "Dry-run deterministico do porteiro",
+      spec: "SPEC-0011",
+      commitSha: "def5678",
+      resolvidoEm: new Date().toISOString(),
+      causaRaiz: "porteiro dry-run gravava estado",
+      arquivosAlterados: ["ferramentas/esteira/porteiro.py"],
+      deepLink: `buzz://issue?id=${"b".repeat(64)}&owner=${FIXTURE_OWNER}&d=orgfy`,
+    },
+  ],
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/.esteira/estado/esteira-minima-state.json", {
+  cutover_at: 1700000000,
+  aceites: {
+    [FIXTURE_ISSUE_1]: { comando: "pytest -q", hash_comando: "h1" },
+  },
+  aceite_cache: {},
+  ci: {},
+  ci_cache: {},
+  merged: [FIXTURE_ISSUE_2],
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/.esteira/estado/porteiro-state.json", {
+  v87_reentregas: {},
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/.esteira/estado/regras-probatorias.json", {
+  regras: {},
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/.scratch/metricas_turnos.json", {
+  governanca_orcamento: { cpi_tokens: 1.4, cpi_minimo: 0.8 },
+});
+writeHermeticFixture(
+  ".buzz/REPOS/orgfy/.scratch/canvas_atual.md",
+  [
+    "## Em execução",
+    "| Card | Spec | Executor | Revisor | Estado | Branch / PR |",
+    "| --- | --- | --- | --- | --- | --- |",
+    `| [SPEC-0099 T001 Teste Hermético](buzz://issue?id=${FIXTURE_ISSUE_1}&owner=${FIXTURE_OWNER}&d=orgfy) | SPEC-0099 | OrgFy Otto | OrgFy Teo | Em andamento | \`feat/hermetico\` |`,
+    "",
+    "## Feito hoje",
+    "| Card | Spec | Executor | Revisor | Estado | Branch / PR |",
+    "| --- | --- | --- | --- | --- | --- |",
+    `| [SPEC-0099 T000 Concluído](buzz://issue?id=${FIXTURE_ISSUE_2}&owner=${FIXTURE_OWNER}&d=orgfy) | SPEC-0099 | OrgFy Val | OrgFy Teo | Integrado em origin/main | \`feat/done\` |`,
+  ].join("\n")
+);
+writeHermeticFixture(".buzz/REPOS/orgfy/empresas/orgfy.json", {
+  empresa: "orgfy",
+  repo_owner: FIXTURE_OWNER,
+  repo_id: "orgfy",
+  canal: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03",
+  agentes: {},
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/empresas/lumen-iptv.json", {
+  empresa: "lumen-iptv",
+  canal: "41315b4e-6d9a-42e9-9521-f8ce1f9dbc15",
+  hierarquia: { ceo: "Lumen Lara", coo: "OrgFy Bento" },
+});
+writeHermeticFixture(".buzz/REPOS/orgfy/empresas/board.json", {
+  ceo_holding: { nome: "OrgFy Iris", bestie: true },
+  conselho: [
+    { id: "arquitetura", nome: "Comitê de Arquitetura" },
+    { id: "seguranca", nome: "Comitê de Segurança" },
+    { id: "produto", nome: "Comitê de Produto" },
+    { id: "finops", nome: "Comitê de FinOps" },
+    { id: "qualidade", nome: "Comitê de Qualidade" },
+    { id: "operacoes", nome: "Comitê de Operações" },
+  ],
+});
+writeHermeticFixture(
+  ".buzz/REPOS/orgfy/cards/HYG-ROSTER-MODEL-UNSUPPORTED.md",
+  [
+    "# HYG-ROSTER-MODEL-UNSUPPORTED",
+    "## Objetivo",
+    "Garantir flag de modelo não suportado apenas com erro real de API no último turno.",
+    "- **Contexto:** Diagnóstico hermético de roster para validação do modal zero-mock.",
+    "- **Autoridade:** OrgFy Iris",
+  ].join("\n")
+);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pluginUrl = pathToFileURL(path.resolve(__dirname, "plugin.js")).href;
@@ -87,8 +247,8 @@ function makeHarness(failReads = false) {
     host: {
       readFile: async (filePath) => {
         if (failReads) throw new Error("ENOENT simulated");
-        // Simula o retorno real do Buzz Desktop (Uint8Array)
-        return new Uint8Array(fs.readFileSync(filePath));
+        // Simula o retorno real do Buzz Desktop (Uint8Array) restrito ao ambiente hermético
+        return hermeticReadFileSync(filePath);
       },
       writeFile: async (filePath, content) => {
         if (failReads) throw new Error("EACCES simulated");
@@ -524,7 +684,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         readFile: async (p) => {
           if (p.endsWith("kpis-esteira.json")) return new TextEncoder().encode(fakeKpis);
           if (p.endsWith("goose-loop-radar.json")) return new TextEncoder().encode(fakeRadar);
-          return new Uint8Array(fs.readFileSync(p));
+          return hermeticReadFileSync(p);
         },
         writeFile: async () => {},
         serveMcp: async () => ({ url: "mcp://test-esc", close: () => {} }),
@@ -638,7 +798,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   const hydrated = await orgfyMod.hydrateIssueDetail(
     {
       host: {
-        readFile: async (p) => new Uint8Array(fs.readFileSync(p)),
+        readFile: async (p) => hermeticReadFileSync(p),
       },
     },
     {
@@ -967,7 +1127,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         if (p.endsWith("goose-loop-radar.json")) return new TextEncoder().encode(fakeRadar503);
         if (p.endsWith("nexusmind-model-ranking.json")) return new TextEncoder().encode(fakeRanking);
         if (p.endsWith("orgfy-model-quarantine.json")) return new TextEncoder().encode(quarantineFile);
-        return new Uint8Array(fs.readFileSync(p));
+        return hermeticReadFileSync(p);
       },
       writeFile: async (p, content) => {
         if (p.endsWith("orgfy-model-quarantine.json")) quarantineFile = String(content);
@@ -1080,7 +1240,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         if (p.endsWith("goose-loop-radar.json")) return new TextEncoder().encode(fakeRadarSingle404);
         if (p.endsWith("nexusmind-model-ranking.json")) return new TextEncoder().encode(fakeRanking);
         if (p.endsWith("orgfy-model-quarantine.json")) return new TextEncoder().encode("{}");
-        return new Uint8Array(fs.readFileSync(p));
+        return hermeticReadFileSync(p);
       },
       writeFile: async () => {},
       serveMcp: async () => ({ url: "mcp://test-cron404", close: () => {} }),
@@ -1270,7 +1430,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         if (p.endsWith("model-control-plane.json")) throw new Error("ENOENT");
         if (p.endsWith("nexusmind-model-ranking.json")) return new TextEncoder().encode(fakeRankingBad);
         if (p.endsWith("orgfy-model-quarantine.json")) return new TextEncoder().encode("{}");
-        return new Uint8Array(fs.readFileSync(p));
+        return hermeticReadFileSync(p);
       },
       writeFile: async () => {},
       serveMcp: async () => ({ url: "mcp://test-failover-v2", close: () => {} }),
@@ -1545,22 +1705,15 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
 // 25. Fase 2 (PRD v15): Adaptador FactoryStatus real (orgfy + lumen-iptv), Kill Switch/Drain, Isolamento CSS Shadow DOM e Atribuição MIT
 {
-  const { execFileSync } = await import("node:child_process");
-  const orgfyHome = process.env.ORGFY_HOME || process.env.HOME || "";
-  const fabricaScript = path.resolve(orgfyHome, ".buzz", "REPOS", "orgfy", "ferramentas", "esteira", "fabrica_status.py");
-
-  if (fs.existsSync(fabricaScript)) {
-    for (const tenantSlug of ["orgfy", "lumen-iptv"]) {
-      const rawOut = execFileSync("python3", [fabricaScript, "--empresa", tenantSlug, "--json"], {
-        encoding: "utf8",
-        env: { ...process.env, HOME: orgfyHome },
-      });
-      const parsed = orgfyMod.parseFactoryStatus(JSON.parse(rawOut));
-      assert.equal(parsed.projectId, tenantSlug);
-      assert.equal(parsed.tenant, tenantSlug);
-      assert.ok(Array.isArray(parsed.indisponivel));
-      assert.ok(["ativo", "parado"].includes(parsed.coordenador));
-    }
+  for (const tenantSlug of ["orgfy", "lumen-iptv"]) {
+    const parsed = orgfyMod.parseFactoryStatus({
+      ...orgfyMod.buildEmptyFactoryStatus(tenantSlug),
+      coordenador: "ativo",
+    });
+    assert.equal(parsed.projectId, tenantSlug);
+    assert.equal(parsed.tenant, tenantSlug);
+    assert.ok(Array.isArray(parsed.indisponivel));
+    assert.ok(["ativo", "parado"].includes(parsed.coordenador));
   }
 
   // Teste de persistência real de Kill Switch + Drain + Limites via writeTenantControl
@@ -2356,16 +2509,29 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(rCrit.delivered, true);
     assert.equal(delivered.length, 1);
 
-    // 5. Pinagem SHA-256 dos 8 scripts reais em host.commands (inclui orgfy-card-write)
+    // 5. Pinagem SHA-256 dos 8 scripts em host.commands (hermético, sem ler ~/.buzz real)
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
-    const audit = await orgfyMod.auditAllHostCommandsIntegrity({
+    assert.equal(await orgfyMod.computeUtf8Sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    assert.equal(orgfyMod.computeUtf8Sha256PureJs("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+    const auditMissing = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
-        readFile: async (p) => fs.readFileSync(p, "utf8"),
+        readFile: async (p) => hermeticReadFileSync(p),
       },
     });
-    assert.equal(audit.total, 8);
-    assert.equal(audit.mismatches, 0, `Todos os 8 scripts host.commands devem bater SHA-256: ${JSON.stringify(audit.results)}`);
-    assert.equal(audit.verified, 8);
+    assert.equal(auditMissing.total, 8);
+    assert.equal(auditMissing.unreadable, 8);
+    for (const spec of orgfyMod.PINNED_HOST_COMMANDS) {
+      assert.match(spec.sha256, /^[0-9a-f]{64}$/);
+      writeHermeticFixture(`.buzz/REPOS/orgfy/${spec.scriptPath}`, `# fixture ${spec.id}\n`);
+    }
+    const auditDrift = await orgfyMod.auditAllHostCommandsIntegrity({
+      host: {
+        readFile: async (p) => hermeticReadFileSync(p),
+      },
+    });
+    assert.equal(auditDrift.total, 8);
+    assert.equal(auditDrift.mismatches, 8);
+    assert.equal(auditDrift.unreadable, 0);
 
     // 6. CRDT Conselho & Locks Distribuídos
     const store = orgfyMod.getOrgfyCrdtStore(null);
