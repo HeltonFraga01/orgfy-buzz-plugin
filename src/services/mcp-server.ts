@@ -34,6 +34,116 @@ export interface McpServerStatus {
   toolCallsCount: number;
 }
 
+export interface McpDiscoveryHeader {
+  name: string;
+  value: string;
+}
+
+export interface McpDiscoveryRecord {
+  url: string;
+  pid?: number;
+  iniciado_em: string;
+  headers: McpDiscoveryHeader[];
+}
+
+export const ORGFY_MCP_DISCOVERY_PATH = "~/.buzz/.scratch/orgfy-plugin-mcp.json";
+export const ORGFY_MCP_DISCOVERY_COMMAND = "orgfy-mcp-descoberta-write";
+
+/**
+ * Normaliza headers de autenticação retornados por `ctx.host.serveMcp` (HostMcpServer.headers).
+ * No Buzz Desktop, `serveMcp` gera um servidor loopback efêmero com headers de sessão/token
+ * exigidos em cada requisição MCP Streamable HTTP; eles são salvos apenas com permissão `0600`
+ * pelo comando de host `orgfy-mcp-descoberta-write` e removidos no encerramento do servidor.
+ */
+export function normalizeMcpHeaders(raw: unknown): McpDiscoveryHeader[] {
+  const out: McpDiscoveryHeader[] = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item && typeof item === "object") {
+        const name = String((item as any).name || "").trim();
+        const value = String((item as any).value || "");
+        if (name) out.push({ name, value });
+      }
+    }
+  } else if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const name = String(k || "").trim();
+      if (name) out.push({ name, value: String(v ?? "") });
+    }
+  }
+  return out;
+}
+
+export async function persistMcpDiscovery(ctx: any, record: McpDiscoveryRecord): Promise<boolean> {
+  const payload: Record<string, unknown> = {
+    action: "write",
+    url: record.url,
+    iniciado_em: record.iniciado_em,
+    headers: record.headers,
+  };
+  if (typeof record.pid === "number" && Number.isInteger(record.pid) && record.pid > 0) {
+    payload.pid = record.pid;
+  }
+  if (typeof ctx?.host?.runCommand === "function") {
+    try {
+      const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
+      if (typeof raw === "string" && raw.trim()) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ok === false) return false;
+      }
+      return true;
+    } catch (_err) {
+      // Fallback abaixo se ambiente de teste não implementar runCommand para este id
+    }
+  }
+  if (typeof ctx?.host?.writeFile === "function") {
+    try {
+      const fileObj: Record<string, unknown> = {
+        url: record.url,
+        pid: payload.pid ?? 0,
+        iniciado_em: record.iniciado_em,
+        headers: record.headers,
+      };
+      await ctx.host.writeFile(ORGFY_MCP_DISCOVERY_PATH, JSON.stringify(fileObj, null, 2) + "\n");
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function clearMcpDiscovery(ctx: any): Promise<boolean> {
+  if (typeof ctx?.host?.runCommand === "function") {
+    try {
+      await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
+      return true;
+    } catch (_err) {
+      // Fallback abaixo
+    }
+  }
+  if (typeof ctx?.host?.removeFile === "function") {
+    try {
+      await ctx.host.removeFile(ORGFY_MCP_DISCOVERY_PATH);
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  if (typeof ctx?.host?.writeFile === "function") {
+    try {
+      await ctx.host.writeFile(
+        ORGFY_MCP_DISCOVERY_PATH,
+        JSON.stringify({ url: null, pid: 0, encerrado_em: new Date().toISOString(), headers: [] }, null, 2) + "\n"
+      );
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  return false;
+}
+
 /**
  * Envia notificação nativa do sistema operacional (macOS / Web) com som e banner.
  */
@@ -551,14 +661,60 @@ export async function startOrgfyMcpServer(
 
   try {
     const server = await ctx.host.serveMcp(handler, { sharedSession: true });
+    const realUrl = typeof server?.url === "string" && server.url.trim() ? server.url.trim() : "";
+    const headers = normalizeMcpHeaders(server?.headers);
+    const nodePid =
+      typeof (globalThis as any).process?.pid === "number" && (globalThis as any).process.pid > 0
+        ? (globalThis as any).process.pid
+        : undefined;
+
+    if (realUrl) {
+      await persistMcpDiscovery(ctx, {
+        url: realUrl,
+        ...(nodePid ? { pid: nodePid } : {}),
+        iniciado_em: new Date().toISOString(),
+        headers,
+      });
+    }
+
+    let cleaned = false;
+    const cleanupDiscovery = async () => {
+      if (cleaned) return;
+      cleaned = true;
+      await clearMcpDiscovery(ctx);
+    };
+
+    if (server?.closed && typeof server.closed.then === "function") {
+      server.closed.then(
+        () => { void cleanupDiscovery(); },
+        () => { void cleanupDiscovery(); }
+      );
+    }
+
+    const originalClose = typeof server?.close === "function" ? server.close.bind(server) : null;
+    const wrappedServer = server
+      ? {
+          ...server,
+          close: async () => {
+            try {
+              await cleanupDiscovery();
+            } finally {
+              if (originalClose) {
+                await originalClose();
+              }
+            }
+          },
+        }
+      : server;
+
     if (onStatusChange) {
       onStatusChange({
         active: true,
-        url: server?.url || "http://127.0.0.1:8765/mcp",
+        url: realUrl || undefined,
         toolCallsCount: toolCalls,
       });
     }
-    return server;
+    return wrappedServer;
   } catch (err: any) {
     if (onStatusChange) {
       onStatusChange({ active: false, error: err?.message || String(err), toolCallsCount: 0 });

@@ -7770,6 +7770,94 @@ async function createCanonicalCard(ctx, input) {
     publishCommand
   };
 }
+const ORGFY_MCP_DISCOVERY_PATH = "~/.buzz/.scratch/orgfy-plugin-mcp.json";
+const ORGFY_MCP_DISCOVERY_COMMAND = "orgfy-mcp-descoberta-write";
+function normalizeMcpHeaders(raw) {
+  const out = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item && typeof item === "object") {
+        const name = String(item.name || "").trim();
+        const value = String(item.value || "");
+        if (name) out.push({ name, value });
+      }
+    }
+  } else if (raw && typeof raw === "object") {
+    for (const [k, v2] of Object.entries(raw)) {
+      const name = String(k || "").trim();
+      if (name) out.push({ name, value: String(v2 ?? "") });
+    }
+  }
+  return out;
+}
+async function persistMcpDiscovery(ctx, record) {
+  var _a, _b;
+  const payload = {
+    action: "write",
+    url: record.url,
+    iniciado_em: record.iniciado_em,
+    headers: record.headers
+  };
+  if (typeof record.pid === "number" && Number.isInteger(record.pid) && record.pid > 0) {
+    payload.pid = record.pid;
+  }
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) === "function") {
+    try {
+      const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
+      if (typeof raw === "string" && raw.trim()) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ok === false) return false;
+      }
+      return true;
+    } catch (_err) {
+    }
+  }
+  if (typeof ((_b = ctx == null ? void 0 : ctx.host) == null ? void 0 : _b.writeFile) === "function") {
+    try {
+      const fileObj = {
+        url: record.url,
+        pid: payload.pid ?? 0,
+        iniciado_em: record.iniciado_em,
+        headers: record.headers
+      };
+      await ctx.host.writeFile(ORGFY_MCP_DISCOVERY_PATH, JSON.stringify(fileObj, null, 2) + "\n");
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  return false;
+}
+async function clearMcpDiscovery(ctx) {
+  var _a, _b, _c;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) === "function") {
+    try {
+      await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
+      return true;
+    } catch (_err) {
+    }
+  }
+  if (typeof ((_b = ctx == null ? void 0 : ctx.host) == null ? void 0 : _b.removeFile) === "function") {
+    try {
+      await ctx.host.removeFile(ORGFY_MCP_DISCOVERY_PATH);
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  if (typeof ((_c = ctx == null ? void 0 : ctx.host) == null ? void 0 : _c.writeFile) === "function") {
+    try {
+      await ctx.host.writeFile(
+        ORGFY_MCP_DISCOVERY_PATH,
+        JSON.stringify({ url: null, pid: 0, encerrado_em: (/* @__PURE__ */ new Date()).toISOString(), headers: [] }, null, 2) + "\n"
+      );
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+  return false;
+}
 async function sendDesktopNotification(ctx, title, body) {
   var _a;
   if (typeof window !== "undefined" && "Notification" in window) {
@@ -7800,8 +7888,11 @@ async function sendDesktopNotification(ctx, title, body) {
   }
 }
 async function startOrgfyMcpServer(ctx, onStatusChange) {
-  var _a;
+  var _a, _b;
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.serveMcp)) {
+    if (onStatusChange) {
+      onStatusChange({ active: false, error: "ctx.host.serveMcp não suportado", toolCallsCount: 0 });
+    }
     return null;
   }
   let toolCalls = 0;
@@ -8248,9 +8339,58 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
   };
   try {
     const server = await ctx.host.serveMcp(handler, { sharedSession: true });
-    if (onStatusChange) ;
-    return server;
+    const realUrl = typeof (server == null ? void 0 : server.url) === "string" && server.url.trim() ? server.url.trim() : "";
+    const headers = normalizeMcpHeaders(server == null ? void 0 : server.headers);
+    const nodePid = typeof ((_b = globalThis.process) == null ? void 0 : _b.pid) === "number" && globalThis.process.pid > 0 ? globalThis.process.pid : void 0;
+    if (realUrl) {
+      await persistMcpDiscovery(ctx, {
+        url: realUrl,
+        ...nodePid ? { pid: nodePid } : {},
+        iniciado_em: (/* @__PURE__ */ new Date()).toISOString(),
+        headers
+      });
+    }
+    let cleaned = false;
+    const cleanupDiscovery = async () => {
+      if (cleaned) return;
+      cleaned = true;
+      await clearMcpDiscovery(ctx);
+    };
+    if ((server == null ? void 0 : server.closed) && typeof server.closed.then === "function") {
+      server.closed.then(
+        () => {
+          void cleanupDiscovery();
+        },
+        () => {
+          void cleanupDiscovery();
+        }
+      );
+    }
+    const originalClose = typeof (server == null ? void 0 : server.close) === "function" ? server.close.bind(server) : null;
+    const wrappedServer = server ? {
+      ...server,
+      close: async () => {
+        try {
+          await cleanupDiscovery();
+        } finally {
+          if (originalClose) {
+            await originalClose();
+          }
+        }
+      }
+    } : server;
+    if (onStatusChange) {
+      onStatusChange({
+        active: true,
+        url: realUrl || void 0,
+        toolCallsCount: toolCalls
+      });
+    }
+    return wrappedServer;
   } catch (err) {
+    if (onStatusChange) {
+      onStatusChange({ active: false, error: (err == null ? void 0 : err.message) || String(err), toolCallsCount: 0 });
+    }
     return null;
   }
 }
@@ -76373,6 +76513,8 @@ export {
   ORGFY_BASE_INSTRUCTION_SECTIONS,
   ORGFY_FAILOVER_REQUEST_EVENT,
   ORGFY_GATE_SNIPPETS,
+  ORGFY_MCP_DISCOVERY_COMMAND,
+  ORGFY_MCP_DISCOVERY_PATH,
   ORGFY_QUICK_NAV_EVENT,
   ORGFY_QUICK_NAV_STORAGE_KEY,
   ORGFY_QUICK_VIEW_ID,
@@ -76403,6 +76545,7 @@ export {
   checkThreadWakeAntiLoop,
   cleanupAttentionOnStageChange,
   clearDeferredFocusNotices,
+  clearMcpDiscovery,
   collectBuzzNativeUsage,
   computeNextAutomationRuns,
   computeUtf8Sha256,
@@ -76438,6 +76581,7 @@ export {
   isUnsupportedAgentModel,
   listBuzzDocs,
   normalizarListaRevisores,
+  normalizeMcpHeaders,
   notifyRespectingFocus,
   openBuzzBundledPage,
   openBuzzDoc,
@@ -76451,6 +76595,7 @@ export {
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
   parseSnapshotEsteira,
+  persistMcpDiscovery,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   reconcileAgentPresenceAndLocks,
@@ -76464,6 +76609,7 @@ export {
   runOneShotDecisionDispatch,
   sendBuzzChatMessageOrWake,
   startAutoAgentModelReconciler,
+  startOrgfyMcpServer,
   triageCardWithDecisions,
   triageDiffWithDecisions,
   verifyHostCommandIntegrity,

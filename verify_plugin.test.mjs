@@ -3217,4 +3217,121 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("claude-code-externo"), "bundle não registra o tipo claude-code-externo");
     assert.ok(!/BUZZ_PRIVATE_KEY|find-generic-password/.test(fs.readFileSync(path.resolve(__dirname, "src/agents/claude-code-externo.ts"), "utf8")), "o plugin não pode tocar a chave privada");
   });
+
+  test("Descoberta MCP do plugin: manifest declara orgfy-mcp-descoberta-write, startOrgfyMcpServer grava/limpa e script aplica 0600", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const os = await import("node:os");
+
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "manifest.json"), "utf8"));
+    const cmd = (manifest.host.commands || []).find((c) => c.id === "orgfy-mcp-descoberta-write");
+    assert.ok(cmd, "manifest.json deve declarar comando host orgfy-mcp-descoberta-write");
+    assert.ok(cmd.maxInputBytes >= 4096, "orgfy-mcp-descoberta-write deve aceitar stdin");
+    const scriptPath = path.resolve(__dirname, "scripts/mcp_descoberta_write.py");
+    assert.ok(fs.existsSync(scriptPath), "scripts/mcp_descoberta_write.py deve existir");
+
+    // 1. Caminho real do Buzz Desktop: serveMcp + runCommand (write na subida, delete no close)
+    const cmdCalls = [];
+    let closedResolve = null;
+    const closedPromise = new Promise((r) => { closedResolve = r; });
+    const fakeUrl = new URL("/mcp", "http://localhost:54321").href;
+    const fakeHeaders = [{ name: "X-Orgfy-Mcp", value: "tok-ephemeral-123" }];
+    let closeCalls = 0;
+
+    const srv = await orgfyMod.startOrgfyMcpServer({
+      host: {
+        serveMcp: async (_handler, opts) => {
+          assert.equal(opts?.sharedSession, true);
+          return {
+            url: fakeUrl,
+            headers: fakeHeaders,
+            close: async () => {
+              closeCalls += 1;
+              if (closedResolve) closedResolve();
+            },
+            closed: closedPromise,
+          };
+        },
+        runCommand: async (id, input) => {
+          cmdCalls.push({ id, payload: JSON.parse(String(input || "{}")) });
+          return JSON.stringify({ ok: true });
+        },
+      },
+    });
+    assert.ok(srv, "startOrgfyMcpServer deve retornar o handle do servidor");
+    assert.equal(cmdCalls.length, 1, "subida do MCP deve gravar arquivo de descoberta via runCommand");
+    assert.equal(cmdCalls[0].id, "orgfy-mcp-descoberta-write");
+    assert.equal(cmdCalls[0].payload.action, "write");
+    assert.equal(cmdCalls[0].payload.url, fakeUrl);
+    assert.deepEqual(cmdCalls[0].payload.headers, fakeHeaders);
+    assert.ok(cmdCalls[0].payload.iniciado_em, "iniciado_em deve estar presente");
+
+    await srv.close();
+    await closedPromise;
+    assert.equal(closeCalls, 1, "close() original do servidor deve ser chamado");
+    assert.ok(
+      cmdCalls.some((c) => c.id === "orgfy-mcp-descoberta-write" && c.payload.action === "delete"),
+      "encerramento do MCP deve limpar o arquivo de descoberta"
+    );
+
+    // 2. Fallback com host.writeFile (ambiente de teste / host alternativo)
+    const memWrites = new Map();
+    const srv2 = await orgfyMod.startOrgfyMcpServer({
+      host: {
+        serveMcp: async () => ({
+          url: fakeUrl,
+          headers: fakeHeaders,
+          close: async () => {},
+        }),
+        writeFile: async (p, content) => {
+          memWrites.set(p, String(content));
+        },
+      },
+    });
+    assert.ok(srv2);
+    const savedRaw = memWrites.get(orgfyMod.ORGFY_MCP_DISCOVERY_PATH);
+    assert.ok(savedRaw, "writeFile fallback deve persistir em ORGFY_MCP_DISCOVERY_PATH");
+    const savedObj = JSON.parse(savedRaw);
+    assert.equal(savedObj.url, fakeUrl);
+    assert.equal(typeof savedObj.pid, "number");
+    assert.deepEqual(savedObj.headers, fakeHeaders);
+
+    // 3. Execução direta do script Python: escrita atômica com permissão 0600 e remoção no delete
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "orgfy-mcp-disc-"));
+    try {
+      const outWrite = JSON.parse(
+        execFileSync("python3", [scriptPath], {
+          input: JSON.stringify({
+            action: "write",
+            url: fakeUrl,
+            pid: process.pid,
+            iniciado_em: "2026-12-07T00:00:00Z",
+            headers: fakeHeaders,
+          }),
+          encoding: "utf8",
+          env: { ...process.env, ORGFY_BUZZ_DIR: tmpDir },
+        })
+      );
+      assert.equal(outWrite.ok, true);
+      const discPath = path.join(tmpDir, ".scratch", "orgfy-plugin-mcp.json");
+      assert.ok(fs.existsSync(discPath), "arquivo de descoberta deve existir após write");
+      const mode = fs.statSync(discPath).mode & 0o777;
+      assert.equal(mode, 0o600, `permissão deve ser 0600, obtido 0${mode.toString(8)}`);
+      const diskJson = JSON.parse(fs.readFileSync(discPath, "utf8"));
+      assert.equal(diskJson.url, fakeUrl);
+      assert.equal(diskJson.pid, process.pid);
+      assert.deepEqual(diskJson.headers, fakeHeaders);
+
+      const outDel = JSON.parse(
+        execFileSync("python3", [scriptPath], {
+          input: JSON.stringify({ action: "delete" }),
+          encoding: "utf8",
+          env: { ...process.env, ORGFY_BUZZ_DIR: tmpDir },
+        })
+      );
+      assert.equal(outDel.ok, true);
+      assert.equal(fs.existsSync(discPath), false, "arquivo de descoberta deve ser removido após delete");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 }

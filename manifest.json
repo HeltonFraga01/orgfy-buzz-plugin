@@ -169,6 +169,16 @@
         ],
         "maxInputBytes": 8192,
         "maxOutputBytes": 8192
+      },
+      {
+        "id": "orgfy-mcp-descoberta-write",
+        "program": "python3",
+        "args": [
+          "-c",
+          "import os,runpy,sys; p=os.path.expanduser('~/.buzz/REPOS/orgfy-buzz-plugin/scripts/mcp_descoberta_write.py'); sys.argv=[p]; runpy.run_path(p,run_name='__main__')"
+        ],
+        "maxInputBytes": 8192,
+        "maxOutputBytes": 4096
       }
     ]
   }

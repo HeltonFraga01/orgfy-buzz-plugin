@@ -41,6 +41,11 @@ import {
 import {
   startOrgfyMcpServer,
   sendDesktopNotification,
+  persistMcpDiscovery,
+  clearMcpDiscovery,
+  normalizeMcpHeaders,
+  ORGFY_MCP_DISCOVERY_PATH,
+  ORGFY_MCP_DISCOVERY_COMMAND,
   type McpServerStatus,
 } from "./services/mcp-server";
 import {
@@ -141,6 +146,12 @@ import {
 } from "./components/OrgfyComposerPicker";
 
 export {
+  startOrgfyMcpServer,
+  persistMcpDiscovery,
+  clearMcpDiscovery,
+  normalizeMcpHeaders,
+  ORGFY_MCP_DISCOVERY_PATH,
+  ORGFY_MCP_DISCOVERY_COMMAND,
   checkMentionTargetIdentity,
   checkThreadWakeAntiLoop,
   resetThreadWakeGuardForTests,
