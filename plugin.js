@@ -9428,6 +9428,48 @@ function normalizarListaRevisores(val) {
   return [];
 }
 const PAINEL_AUSENTE_MOTIVO = "esteira ainda não publicou o painel";
+const PAINEL_DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false
+});
+function formatarDataPainel(valor) {
+  if (valor === null || valor === void 0 || valor === "") return "—";
+  let ms;
+  if (valor instanceof Date) {
+    ms = valor.getTime();
+  } else if (typeof valor === "number") {
+    if (!Number.isFinite(valor) || valor <= 0) return "—";
+    ms = valor < 1e12 ? valor * 1e3 : valor;
+  } else {
+    const txt = String(valor).trim();
+    if (!txt) return "—";
+    if (/^\d+(\.\d+)?$/.test(txt)) {
+      const num = Number(txt);
+      if (!Number.isFinite(num) || num <= 0) return "—";
+      ms = num < 1e12 ? num * 1e3 : num;
+    } else {
+      ms = Date.parse(txt);
+    }
+  }
+  if (!Number.isFinite(ms)) return "—";
+  const parts = PAINEL_DATE_FORMATTER.formatToParts(new Date(ms));
+  const get = (t) => {
+    var _a;
+    return ((_a = parts.find((p) => p.type === t)) == null ? void 0 : _a.value) || "";
+  };
+  const day = get("day");
+  const month = get("month");
+  const year = get("year");
+  const hour = get("hour");
+  const minute = get("minute");
+  if (!day || !month || !year || !hour || !minute) return "—";
+  return `${day}/${month}/${year} ${hour}:${minute} -03`;
+}
 async function readPainelOrgfy(ctx, slug) {
   const raw = await readOrgfyJson(ctx, `.esteira/estado/painel-${slug}.json`, null).catch(() => null);
   if (!raw || typeof raw !== "object" || typeof raw.schema_version !== "number") {
@@ -20451,7 +20493,7 @@ function renderFactoryOverviewPanel(props) {
             },
             h("span", { className: "of-pill", "data-tone": "failed", style: { fontSize: "10.5px", fontWeight: 600 } }, a.componente),
             h("span", { style: { fontWeight: 500 } }, a.motivo),
-            a.desde ? h("span", { className: "of-mono of-muted", style: { fontSize: "11px", marginLeft: "auto" } }, `desde ${a.desde}`) : null
+            a.desde ? h("span", { className: "of-mono of-muted", style: { fontSize: "11px", marginLeft: "auto" } }, `desde ${formatarDataPainel(a.desde)}`) : null
           )
         )
       )
@@ -21285,9 +21327,11 @@ function renderFactoryOverviewPanel(props) {
                   )
                 );
               })(),
-              // Card Verificador (sombra)
+              // Card Verificador (sombra) — T84: taxa de concordância + últimos pareceres + vazio explícito
               (() => {
                 const ver = (painel == null ? void 0 : painel.verificador) || null;
+                const pareceres = Array.isArray(ver == null ? void 0 : ver.ultimos_pareceres) ? ver.ultimos_pareceres : [];
+                const semAmostras = !ver || (ver.total_avaliados ?? 0) === 0 && pareceres.length === 0;
                 return h(
                   "div",
                   { className: "of-surface", "data-painel-verificador-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
@@ -21297,26 +21341,97 @@ function renderFactoryOverviewPanel(props) {
                     h("strong", null, "Verificador (sombra)"),
                     ver ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${ver.dias ?? 30}d`) : null
                   ),
-                  !ver ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
+                  !ver ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, `${painelAusenteMsg} · 0 amostras ainda`) : h(
                     "div",
-                    { style: { display: "flex", alignItems: "baseline", gap: "16px", flexWrap: "wrap" } },
+                    { style: { display: "flex", flexDirection: "column", gap: "8px" } },
                     h(
                       "div",
-                      { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                      h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Concordância"),
-                      h("span", { className: "of-mono of-num", style: { fontSize: "18px", fontWeight: 700 } }, fmtPct(ver.concordancia_pct))
+                      { style: { display: "flex", alignItems: "baseline", gap: "16px", flexWrap: "wrap" } },
+                      h(
+                        "div",
+                        { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Concordância"),
+                        h("span", { className: "of-mono of-num", style: { fontSize: "18px", fontWeight: 700 } }, fmtPct(ver.concordancia_pct))
+                      ),
+                      h(
+                        "div",
+                        { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Amostras"),
+                        h("span", { className: "of-mono of-num", style: { fontSize: "14px", fontWeight: 600 } }, `${ver.total_comparados} comparados / ${ver.total_avaliados} avaliados`)
+                      )
                     ),
-                    h(
+                    semAmostras ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, "0 amostras ainda") : pareceres.length === 0 ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, "0 amostras ainda") : h(
                       "div",
-                      { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                      h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Amostras"),
-                      h("span", { className: "of-mono of-num", style: { fontSize: "14px", fontWeight: 600 } }, `${ver.total_comparados} comparados / ${ver.total_avaliados} avaliados`)
-                    ),
-                    ver.motivo ? h("span", { className: "of-muted", style: { fontSize: "11px" } }, ver.motivo) : null
+                      { style: { display: "flex", flexDirection: "column", gap: "4px", borderTop: "1px solid var(--border)", paddingTop: "6px" } },
+                      pareceres.slice(0, 8).map((p, idx) => {
+                        const veredito = String(p.veredito || p.decisao || "—");
+                        const tone = veredito.toLowerCase() === "aceito" ? "done" : veredito.toLowerCase() === "recusado" ? "failed" : "waiting";
+                        const quandoTxt = formatarDataPainel(p.quando ?? p.em ?? p.criado_em ?? p.ts);
+                        return h(
+                          "div",
+                          {
+                            key: `${p.pr_id || idx}-${idx}`,
+                            "data-verificador-parecer-row": String(p.pr_id || idx),
+                            style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", fontSize: "11px" }
+                          },
+                          h("span", { className: "of-mono", style: { fontWeight: 600 } }, `#${String(p.pr_id || "—").slice(0, 8)}`),
+                          h("span", { className: "of-pill", "data-tone": tone, style: { fontSize: "10px", padding: "0 6px" } }, veredito),
+                          h("span", { className: "of-mono of-muted" }, String(p.familia || "—")),
+                          h("span", { className: "of-mono" }, String(p.modelo_real || "—")),
+                          h("span", { className: "of-mono of-muted", style: { marginLeft: "auto" } }, quandoTxt)
+                        );
+                      })
+                    )
                   )
                 );
               })()
             ),
+            // 2c. Cartão Retros da semana (T84) + datas legíveis do painel (America/Sao_Paulo)
+            (() => {
+              var _a3, _b3;
+              const retros = Array.isArray(painel == null ? void 0 : painel.retros) ? painel.retros : [];
+              return h(
+                "div",
+                { className: "of-surface", "data-painel-retros-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
+                h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                  h("strong", null, "Retros da semana"),
+                  h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${retros.length} agente(s)`)
+                ),
+                retros.length === 0 ? h("div", { className: "of-muted", "data-painel-retros-empty": "true", style: { fontSize: "11.5px" } }, "Nenhuma retro semanal registrada ainda.") : h(
+                  "div",
+                  { style: { display: "flex", flexDirection: "column", gap: "5px" } },
+                  retros.map((r, idx) => {
+                    const respondida = Boolean(r.respondida_em);
+                    const dataResp = respondida ? formatarDataPainel(r.respondida_em) : null;
+                    return h(
+                      "div",
+                      {
+                        key: `${r.agente}-${r.semana}-${idx}`,
+                        "data-painel-retro-item": r.agente,
+                        style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "11.5px", padding: "5px 8px", borderRadius: "7px", border: "1px solid var(--border)" }
+                      },
+                      h("strong", null, r.agente),
+                      h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, r.semana),
+                      h(
+                        "span",
+                        { className: "of-pill", "data-tone": respondida ? "done" : "waiting", style: { fontSize: "10px", padding: "0 6px" } },
+                        respondida ? `Respondida · ${dataResp}` : "Pendente"
+                      ),
+                      h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px", marginLeft: "auto", overflow: "hidden", textOverflow: "ellipsis" } }, r.arquivo)
+                    );
+                  })
+                ),
+                painel ? h(
+                  "div",
+                  { "data-painel-meta-datas": "true", className: "of-mono of-muted", style: { fontSize: "10.5px", display: "flex", flexWrap: "wrap", gap: "10px", borderTop: "1px solid var(--border)", paddingTop: "6px" } },
+                  h("span", null, `Painel: ${formatarDataPainel(painel.gerado_em ?? painel.gerado_em_ts)}`),
+                  ((_a3 = painel.runner) == null ? void 0 : _a3.promovido_em) != null ? h("span", null, `Runner promovido: ${formatarDataPainel(painel.runner.promovido_em)}`) : null,
+                  ((_b3 = painel.estado) == null ? void 0 : _b3.ultimo_snapshot_em) != null ? h("span", null, `Snapshot: ${formatarDataPainel(painel.estado.ultimo_snapshot_em)}`) : null
+                ) : null
+              );
+            })(),
             // 3. Acordeão Scorecard (1:1 CodeDen ScorecardCard)
             h(
               "details",
@@ -76774,6 +76889,7 @@ export {
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
   formatarAlcadaCard,
+  formatarDataPainel,
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,
@@ -76808,6 +76924,7 @@ export {
   reconcileAgentPresenceAndLocks,
   reconcileAgentsViaBuzzApi,
   registerBuzzNativeIntegrations,
+  renderFactoryOverviewPanel,
   requestModelFailover,
   resetPresenceStateForTests,
   resetTelemetryForTests,

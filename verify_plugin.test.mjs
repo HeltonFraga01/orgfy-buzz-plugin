@@ -3585,4 +3585,201 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T78: ${marker}`);
     }
   });
+
+  test("T84: formatarDataPainel (epoch/ISO em America/Sao_Paulo), cartão Retros da semana e pareceres do Verificador (com dados e vazio)", async () => {
+    const orgfyMod = await import("./plugin.js");
+    assert.equal(typeof orgfyMod.formatarDataPainel, "function", "formatarDataPainel deve ser exportado");
+    assert.equal(typeof orgfyMod.renderFactoryOverviewPanel, "function", "renderFactoryOverviewPanel deve ser exportado");
+
+    // 1. Helper único de datas: epoch (s), epoch string, epoch (ms), ISO UTC e inválidos
+    // 2026-12-08T19:00:00Z = 1796756400s -> 08/12/2026 16:00 -03 (America/Sao_Paulo)
+    const epochS = Date.UTC(2026, 11, 8, 19, 0, 0) / 1000;
+    assert.equal(orgfyMod.formatarDataPainel(epochS), "08/12/2026 16:00 -03");
+    assert.equal(orgfyMod.formatarDataPainel(String(epochS)), "08/12/2026 16:00 -03");
+    assert.equal(orgfyMod.formatarDataPainel(epochS * 1000), "08/12/2026 16:00 -03");
+    assert.equal(orgfyMod.formatarDataPainel("2026-12-08T19:00:00Z"), "08/12/2026 16:00 -03");
+    assert.equal(orgfyMod.formatarDataPainel(null), "—");
+    assert.equal(orgfyMod.formatarDataPainel(undefined), "—");
+    assert.equal(orgfyMod.formatarDataPainel("data-invalida"), "—");
+
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const findByAttr = (node, attr) => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findByAttr(item, attr);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (node.props && attr in node.props) return node;
+      if (Array.isArray(node.children)) return findByAttr(node.children, attr);
+      return null;
+    };
+
+    const baseProps = (painel) => ({
+      h: miniH,
+      tenant: "orgfy",
+      status: { ...orgfyMod.buildEmptyFactoryStatus("orgfy"), painel, painelAusenteMotivo: painel ? null : orgfyMod.PAINEL_AUSENTE_MOTIVO },
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+
+    // 2. Estado COM DADOS: Retros, Verificador com pareceres, Andon e runner.promovido_em em epoch (s)
+    const painelComDados = {
+      schema_version: 1,
+      empresa: "orgfy",
+      gerado_em: "2026-12-08T19:00:00Z",
+      scorecard: { janelas: { "7": { dias: 7, agentes: [] } }, motivo: null },
+      fluxo: {
+        despacho_pr: { amostras: 1, mediana_s: 300, mediana_min: 5, p90_s: 300, p90_min: 5, motivo: null },
+        pr_ci: { amostras: 1, mediana_s: 240, mediana_min: 4, p90_s: 240, p90_min: 4, motivo: null },
+        ci_verde_gate: { amostras: 1, mediana_s: 180, mediana_min: 3, p90_s: 180, p90_min: 3, motivo: null },
+        gate_merge: { amostras: 1, mediana_s: 120, mediana_min: 2, p90_s: 120, p90_min: 2, motivo: null },
+        meta_ci_verde_gate_min: 10,
+        ci_verde_gate_dentro_meta: true,
+        motivo: null,
+      },
+      andons: {
+        ativo: true,
+        total_ativos: 1,
+        ativos: [{ componente: "merge", motivo: "falha ci", desde: "2026-12-08T19:00:00Z" }],
+        motivo: null,
+      },
+      verificador: {
+        dias: 30,
+        total_avaliados: 4,
+        total_comparados: 4,
+        concordancias: 3,
+        divergencias: 1,
+        concordancia_pct: 75,
+        ultimos_pareceres: [
+          {
+            pr_id: "pr-abcdef1234",
+            veredito: "aceito",
+            familia: "anthropic",
+            modelo_real: "claude-sonnet-4-6",
+            quando: epochS,
+          },
+          {
+            pr_id: "pr-9876543210",
+            veredito: "recusado",
+            familia: "google",
+            modelo_real: "gemini-2.5-flash",
+            em: "2026-12-08T18:30:00Z",
+          },
+        ],
+        motivo: null,
+      },
+      runner: {
+        sha: "abc1234",
+        caminho: ".worktrees/_runner_esteira",
+        promovido_em: epochS,
+        motivo: null,
+      },
+      retros: [
+        {
+          agente: "OrgFy Otto",
+          semana: "2026-W50",
+          arquivo: ".esteira/estado/retros/2026-W50/orgfy-otto.md",
+          respondida_em: "2026-12-08T19:00:00Z",
+        },
+        {
+          agente: "OrgFy Teo",
+          semana: "2026-W50",
+          arquivo: ".esteira/estado/retros/2026-W50/orgfy-teo.md",
+          respondida_em: null,
+        },
+      ],
+    };
+
+    const treeComDados = orgfyMod.renderFactoryOverviewPanel(baseProps(painelComDados));
+    const retrosCard = findByAttr(treeComDados, "data-painel-retros-card");
+    assert.ok(retrosCard, "Cartão Retros da semana deve ser renderizado");
+    const retrosTxt = collectText(retrosCard);
+    assert.ok(retrosTxt.includes("Retros da semana"));
+    assert.ok(retrosTxt.includes("OrgFy Otto"));
+    assert.ok(retrosTxt.includes("2026-W50"));
+    assert.ok(retrosTxt.includes("Respondida"));
+    assert.ok(retrosTxt.includes("08/12/2026 16:00 -03"));
+    assert.ok(retrosTxt.includes(".esteira/estado/retros/2026-W50/orgfy-otto.md"));
+    assert.ok(retrosTxt.includes("OrgFy Teo"));
+    assert.ok(retrosTxt.includes("Pendente"));
+
+    const verCard = findByAttr(treeComDados, "data-painel-verificador-card");
+    assert.ok(verCard, "Cartão Verificador deve ser renderizado");
+    const verTxt = collectText(verCard);
+    assert.ok(verTxt.includes("75.0%"));
+    assert.ok(verTxt.includes("pr-abcde"));
+    assert.ok(verTxt.includes("aceito"));
+    assert.ok(verTxt.includes("anthropic"));
+    assert.ok(verTxt.includes("claude-sonnet-4-6"));
+    assert.ok(verTxt.includes("08/12/2026 16:00 -03"));
+    assert.ok(verTxt.includes("gemini-2.5-flash"));
+    assert.ok(verTxt.includes("08/12/2026 15:30 -03"));
+
+    const andonBanner = findByAttr(treeComDados, "data-andon-banner");
+    assert.ok(collectText(andonBanner).includes("08/12/2026 16:00 -03"), "Data do Andon deve ser formatada em America/Sao_Paulo");
+
+    const metaDatas = findByAttr(treeComDados, "data-painel-meta-datas");
+    assert.ok(metaDatas, "Metadados de data do painel (incluindo runner.promovido_em) devem ser renderizados");
+    assert.ok(collectText(metaDatas).includes("08/12/2026 16:00 -03"), "runner.promovido_em epoch deve virar data/hora -03");
+
+    // 3. Estado VAZIO: sem retros e verificador com 0 amostras
+    const painelVazio = {
+      schema_version: 1,
+      empresa: "orgfy",
+      gerado_em: "2026-12-08T19:00:00Z",
+      scorecard: { janelas: {}, motivo: "sem_dados" },
+      fluxo: painelComDados.fluxo,
+      andons: { ativo: false, total_ativos: 0, ativos: [], motivo: "nenhum_andon_ativo" },
+      verificador: {
+        dias: 30,
+        total_avaliados: 0,
+        total_comparados: 0,
+        concordancias: 0,
+        divergencias: 0,
+        concordancia_pct: null,
+        ultimos_pareceres: [],
+        motivo: "sem_pareceres_verificador",
+      },
+    };
+    const treeVazio = orgfyMod.renderFactoryOverviewPanel(baseProps(painelVazio));
+    const retrosVazio = findByAttr(treeVazio, "data-painel-retros-empty");
+    assert.ok(retrosVazio, "Quando retros não existir, deve exibir estado vazio explícito");
+    const verVazio = findByAttr(treeVazio, "data-verificador-empty");
+    assert.ok(verVazio, "Quando verificador tiver 0 amostras, deve exibir estado vazio explícito");
+    assert.ok(collectText(verVazio).includes("0 amostras ainda"), "Estado vazio do verificador deve exibir '0 amostras ainda'");
+
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    for (const marker of [
+      "data-painel-retros-card",
+      "Retros da semana",
+      "0 amostras ainda",
+      "America/Sao_Paulo",
+    ]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T84: ${marker}`);
+    }
+  });
 }

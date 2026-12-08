@@ -319,7 +319,8 @@ export { readBuzzLiveTelemetry } from "./factory/buzz-live-telemetry";
 export { createTabErrorBoundary } from "./components/TabErrorBoundary";
 export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddressesFromMetadata, filterBuzzDocsForTenant, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
 export { evaluateHoldingSystemHealth } from "./services/system-health";
-export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO } from "./factory/factory-adapter";
+export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel } from "./factory/factory-adapter";
+export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
 export const INITIAL_PIPELINE_CARDS: PipelineCard[] = [];

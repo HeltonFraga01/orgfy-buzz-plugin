@@ -234,11 +234,33 @@ export interface PainelFluxoFase {
 export interface PainelAndonItem {
   componente: string;
   motivo: string;
-  desde: string | null;
+  desde: string | number | null;
   escopo?: string;
   card_id?: string | null;
   por?: string | null;
   incidente_id?: string | null;
+}
+
+export interface PainelVerificadorParecer {
+  pr_id: string;
+  issue_id?: string | null;
+  veredito?: string | null;
+  decisao?: string | null;
+  familia?: string | null;
+  modelo_real?: string | null;
+  gate_humano?: string | null;
+  resumo?: string | null;
+  ts?: number | null;
+  em?: string | number | null;
+  quando?: string | number | null;
+  criado_em?: string | number | null;
+}
+
+export interface PainelRetroItem {
+  agente: string;
+  semana: string;
+  arquivo: string;
+  respondida_em?: string | number | null;
 }
 
 export interface PainelScorecardAgente {
@@ -272,7 +294,7 @@ export interface PainelScorecardAgente {
 export interface PainelOrgfyPayload {
   schema_version: number;
   empresa: string;
-  gerado_em: string;
+  gerado_em: string | number;
   gerado_em_ts?: number;
   scorecard: {
     janelas: Record<string, { dias: number; agentes: PainelScorecardAgente[] }>;
@@ -306,11 +328,54 @@ export interface PainelOrgfyPayload {
     escalados?: number;
     concordancia_pct: number | null;
     matriz?: Record<string, number> | null;
-    ultimos_pareceres?: Array<{ pr_id: string; issue_id?: string | null; veredito?: string | null; gate_humano?: string | null; resumo?: string | null; em?: string | null }>;
+    ultimos_pareceres?: PainelVerificadorParecer[];
     motivo: string | null;
   };
-  runner?: { sha: string | null; caminho: string | null; promovido_em?: string | null; motivo: string | null };
-  estado?: { caminho: string; ultimo_snapshot: string | null; ultimo_snapshot_em?: string | null; motivo: string | null };
+  runner?: { sha: string | null; caminho: string | null; promovido_em?: string | number | null; motivo: string | null };
+  estado?: { caminho: string; ultimo_snapshot: string | null; ultimo_snapshot_em?: string | number | null; motivo: string | null };
+  retros?: PainelRetroItem[] | null;
+}
+
+const PAINEL_DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** T84: formata epoch (s ou ms) ou ISO em America/Sao_Paulo (-03). */
+export function formatarDataPainel(valor: number | string | Date | null | undefined): string {
+  if (valor === null || valor === undefined || valor === "") return "—";
+  let ms: number;
+  if (valor instanceof Date) {
+    ms = valor.getTime();
+  } else if (typeof valor === "number") {
+    if (!Number.isFinite(valor) || valor <= 0) return "—";
+    ms = valor < 1e12 ? valor * 1000 : valor;
+  } else {
+    const txt = String(valor).trim();
+    if (!txt) return "—";
+    if (/^\d+(\.\d+)?$/.test(txt)) {
+      const num = Number(txt);
+      if (!Number.isFinite(num) || num <= 0) return "—";
+      ms = num < 1e12 ? num * 1000 : num;
+    } else {
+      ms = Date.parse(txt);
+    }
+  }
+  if (!Number.isFinite(ms)) return "—";
+  const parts = PAINEL_DATE_FORMATTER.formatToParts(new Date(ms));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  const day = get("day");
+  const month = get("month");
+  const year = get("year");
+  const hour = get("hour");
+  const minute = get("minute");
+  if (!day || !month || !year || !hour || !minute) return "—";
+  return `${day}/${month}/${year} ${hour}:${minute} -03`;
 }
 
 export async function readPainelOrgfy(
