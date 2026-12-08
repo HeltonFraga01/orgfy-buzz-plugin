@@ -9470,6 +9470,11 @@ function formatarDataPainel(valor) {
   if (!day || !month || !year || !hour || !minute) return "—";
   return `${day}/${month}/${year} ${hour}:${minute} -03`;
 }
+function formatarDuracaoMinutos(valorMin, valorSeg) {
+  const min = typeof valorMin === "number" && Number.isFinite(valorMin) ? valorMin : typeof valorSeg === "number" && Number.isFinite(valorSeg) ? valorSeg / 60 : null;
+  if (min === null || min < 0) return "—";
+  return `${min.toFixed(1)}m`;
+}
 async function readPainelOrgfy(ctx, slug) {
   const raw = await readOrgfyJson(ctx, `.esteira/estado/painel-${slug}.json`, null).catch(() => null);
   if (!raw || typeof raw !== "object" || typeof raw.schema_version !== "number") {
@@ -21275,23 +21280,51 @@ function renderFactoryOverviewPanel(props) {
             h(
               "div",
               { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
-              // Card Fluxo
+              // Card Fluxo (T78 + T87: inclui espera pr_fila_ci e fila_ci_inicio mantendo pr_ci total)
               (() => {
-                var _a3, _b3, _c3, _d2, _e2;
+                var _a3;
                 const pf = (painel == null ? void 0 : painel.fluxo) || null;
                 const kf = ((_a3 = status.kpis) == null ? void 0 : _a3.fluxo) || null;
                 const metaMin = (pf == null ? void 0 : pf.meta_ci_verde_gate_min) ?? 10;
-                const ciGateMin = ((_b3 = pf == null ? void 0 : pf.ci_verde_gate) == null ? void 0 : _b3.mediana_min) ?? null;
-                const ciGateOk = pf == null ? void 0 : pf.ci_verde_gate_dentro_meta;
+                const ciGateOk = (pf == null ? void 0 : pf.ci_verde_gate_dentro_meta) ?? null;
+                const resumoFase = (fase) => {
+                  const n = typeof (fase == null ? void 0 : fase.amostras) === "number" && Number.isFinite(fase.amostras) ? fase.amostras : 0;
+                  const med = formatarDuracaoMinutos(fase == null ? void 0 : fase.mediana_min, fase == null ? void 0 : fase.mediana_s);
+                  const p90 = formatarDuracaoMinutos(fase == null ? void 0 : fase.p90_min, fase == null ? void 0 : fase.p90_s);
+                  return {
+                    med,
+                    sub: n > 0 ? `n=${n} · p90 ${p90}` : "0 amostras"
+                  };
+                };
                 const etapas = pf ? [
-                  { label: "Despacho→PR", val: fmtMin((_c3 = pf.despacho_pr) == null ? void 0 : _c3.mediana_s), ok: null },
-                  { label: "PR→CI", val: fmtMin((_d2 = pf.pr_ci) == null ? void 0 : _d2.mediana_s), ok: null },
-                  { label: `CI verde→GATE (<${metaMin}m)`, val: ciGateMin !== null ? `${ciGateMin.toFixed(1)}m` : "—", ok: ciGateOk },
-                  { label: "GATE→Merge", val: fmtMin((_e2 = pf.gate_merge) == null ? void 0 : _e2.mediana_s), ok: null }
+                  (() => {
+                    const r = resumoFase(pf.despacho_pr);
+                    return { key: "despacho_pr", label: "Despacho→PR", val: r.med, sub: r.sub, ok: null };
+                  })(),
+                  (() => {
+                    const r = resumoFase(pf.pr_ci);
+                    return { key: "pr_ci", label: "PR→CI (total)", val: r.med, sub: r.sub, ok: null };
+                  })(),
+                  (() => {
+                    const r = resumoFase(pf.pr_fila_ci);
+                    return { key: "pr_fila_ci", label: "PR→Fila CI", val: r.med, sub: r.sub, ok: null };
+                  })(),
+                  (() => {
+                    const r = resumoFase(pf.fila_ci_inicio);
+                    return { key: "fila_ci_inicio", label: "Fila→CI início", val: r.med, sub: r.sub, ok: null };
+                  })(),
+                  (() => {
+                    const r = resumoFase(pf.ci_verde_gate);
+                    return { key: "ci_verde_gate", label: `CI verde→GATE (<${metaMin}m)`, val: r.med, sub: r.sub, ok: ciGateOk };
+                  })(),
+                  (() => {
+                    const r = resumoFase(pf.gate_merge);
+                    return { key: "gate_merge", label: "GATE→Merge", val: r.med, sub: r.sub, ok: null };
+                  })()
                 ] : kf ? [
-                  { label: "Lead time mediano", val: kf.lead_time_mediano_h != null ? `${Number(kf.lead_time_mediano_h).toFixed(1)}h` : "—", ok: null },
-                  { label: "PRs abertos", val: String(kf.prs_abertos ?? status.wip.openPrs), ok: null },
-                  { label: "Merges 7d", val: String(kf.merges_7d ?? status.stats.merged7d), ok: null }
+                  { key: "lead_time", label: "Lead time mediano", val: kf.lead_time_mediano_h != null ? `${Number(kf.lead_time_mediano_h).toFixed(1)}h` : "—", ok: null },
+                  { key: "prs_abertos", label: "PRs abertos", val: String(kf.prs_abertos ?? status.wip.openPrs), ok: null },
+                  { key: "merges_7d", label: "Merges 7d", val: String(kf.merges_7d ?? status.stats.merged7d), ok: null }
                 ] : [];
                 return h(
                   "div",
@@ -21302,13 +21335,17 @@ function renderFactoryOverviewPanel(props) {
                     h("strong", null, "Fluxo da esteira"),
                     h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, pf ? `meta CI→GATE < ${metaMin} min` : kf ? "fallback kpis.fluxo" : "sem painel")
                   ),
-                  etapas.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
+                  etapas.length === 0 ? h("div", { className: "of-muted", "data-fluxo-empty": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
                     "div",
                     { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
                     etapas.map(
                       (et) => h(
                         "div",
-                        { key: et.label, style: { padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "2px" } },
+                        {
+                          key: et.key,
+                          "data-fluxo-fase": et.key,
+                          style: { padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "2px" }
+                        },
                         h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, et.label),
                         h(
                           "span",
@@ -21321,7 +21358,8 @@ function renderFactoryOverviewPanel(props) {
                             }
                           },
                           et.val
-                        )
+                        ),
+                        et.sub ? h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, et.sub) : null
                       )
                     )
                   )
@@ -21386,6 +21424,147 @@ function renderFactoryOverviewPanel(props) {
                 );
               })()
             ),
+            // 2b2. Cartão Adesão ao GATE (T87): 7d e 30d com classes e destaque para merge_sem_gate > 0
+            (() => {
+              var _a3, _b3, _c3, _d2, _e2, _f3;
+              const ag = (painel == null ? void 0 : painel.adesao_gate) || null;
+              const j7 = ((_a3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _a3["7"]) || null;
+              const j30 = ((_b3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _b3["30"]) || null;
+              const temDados = Boolean(ag && (((j7 == null ? void 0 : j7.total_prs) ?? 0) > 0 || ((j30 == null ? void 0 : j30.total_prs) ?? 0) > 0));
+              const classesMeta = [
+                { key: "gate_l01", label: "GATE L-01" },
+                { key: "merge_host_manutencao", label: "Merge host (manutenção)" },
+                { key: "merge_sem_gate", label: "Merge sem GATE" },
+                { key: "aberto", label: "Aberto" }
+              ];
+              const violacoesMap = /* @__PURE__ */ new Map();
+              for (const j of [j7, j30]) {
+                if (j && Array.isArray(j.violacoes)) {
+                  for (const v2 of j.violacoes) {
+                    if ((v2 == null ? void 0 : v2.pr_id) && !violacoesMap.has(v2.pr_id)) violacoesMap.set(v2.pr_id, v2);
+                  }
+                }
+              }
+              const violacoes = Array.from(violacoesMap.values());
+              const totalViolacoes = (((_c3 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _c3.merge_sem_gate) ?? 0) + (((_d2 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _d2.merge_sem_gate) ?? 0);
+              return h(
+                "div",
+                {
+                  className: "of-surface",
+                  "data-painel-adesao-gate-card": "true",
+                  style: {
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                    ...totalViolacoes > 0 ? { borderColor: "rgba(239,68,68,0.45)" } : {}
+                  }
+                },
+                h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                  h("strong", null, "Adesão ao GATE"),
+                  totalViolacoes > 0 ? h(
+                    "span",
+                    { className: "of-pill", "data-tone": "failed", "data-adesao-gate-alerta": "true", style: { fontSize: "10.5px", fontWeight: 700 } },
+                    `⚠ ${((_e2 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _e2.merge_sem_gate) ?? 0} sem GATE (7d) · ${((_f3 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _f3.merge_sem_gate) ?? 0} (30d)`
+                  ) : h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, "L-01 · 7d e 30d")
+                ),
+                !temDados ? h(
+                  "div",
+                  { className: "of-muted", "data-adesao-gate-empty": "true", style: { fontSize: "11.5px" } },
+                  ag ? "Sem PRs registrados para adesão ao GATE (7d e 30d)." : "Seção adesao_gate ainda não publicada no painel."
+                ) : h(
+                  "div",
+                  { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                  h(
+                    "div",
+                    { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "8px" } },
+                    [
+                      { dias: "7", dados: j7 },
+                      { dias: "30", dados: j30 }
+                    ].map(({ dias, dados }) => {
+                      var _a4;
+                      const semGateCount = ((_a4 = dados == null ? void 0 : dados.contagens) == null ? void 0 : _a4.merge_sem_gate) ?? 0;
+                      return h(
+                        "div",
+                        {
+                          key: dias,
+                          "data-adesao-gate-janela": dias,
+                          style: { padding: "8px 10px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "6px" }
+                        },
+                        h(
+                          "div",
+                          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11.5px" } },
+                          h("strong", null, `${dias} dias`),
+                          h(
+                            "span",
+                            { className: "of-mono of-num", style: { fontWeight: 700 } },
+                            `${fmtPct(dados == null ? void 0 : dados.adesao_l01_pct)} L-01 · ${(dados == null ? void 0 : dados.total_prs) ?? 0} PRs`
+                          )
+                        ),
+                        !dados || dados.total_prs === 0 ? h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Sem PRs na janela") : h(
+                          "div",
+                          { style: { display: "flex", flexDirection: "column", gap: "3px" } },
+                          classesMeta.map((cm) => {
+                            var _a5, _b4;
+                            const cnt = ((_a5 = dados.contagens) == null ? void 0 : _a5[cm.key]) ?? 0;
+                            const pct = (_b4 = dados.percentuais) == null ? void 0 : _b4[cm.key];
+                            const isViol = cm.key === "merge_sem_gate" && cnt > 0;
+                            return h(
+                              "div",
+                              {
+                                key: cm.key,
+                                "data-adesao-classe": cm.key,
+                                style: {
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  fontSize: "11px",
+                                  color: isViol ? "var(--status-failed)" : "var(--foreground)",
+                                  fontWeight: isViol ? 700 : 400
+                                }
+                              },
+                              h("span", null, cm.label),
+                              h("span", { className: "of-mono of-num" }, `${fmtPct(pct)} (${cnt})`)
+                            );
+                          })
+                        ),
+                        semGateCount > 0 ? h("div", { style: { fontSize: "10.5px", color: "var(--status-failed)", fontWeight: 600 } }, `${semGateCount} violação(ões) merge_sem_gate`) : null
+                      );
+                    })
+                  ),
+                  violacoes.length > 0 ? h(
+                    "div",
+                    {
+                      "data-adesao-gate-violacoes": "true",
+                      style: {
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px",
+                        borderTop: "1px solid rgba(239,68,68,0.35)",
+                        paddingTop: "6px"
+                      }
+                    },
+                    h("div", { style: { fontSize: "11px", fontWeight: 700, color: "var(--status-failed)" } }, `PRs com merge sem GATE (${violacoes.length})`),
+                    violacoes.slice(0, 10).map(
+                      (v2) => h(
+                        "div",
+                        {
+                          key: v2.pr_id,
+                          "data-adesao-violacao-row": v2.pr_id,
+                          style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "11px" }
+                        },
+                        h("span", { className: "of-mono", style: { fontWeight: 600, color: "var(--status-failed)" } }, v2.pr_id),
+                        h("span", { className: "of-mono of-muted" }, v2.card_id || "—"),
+                        h("span", null, v2.executor || "—"),
+                        h("span", { className: "of-mono of-muted", style: { marginLeft: "auto" } }, v2.sha ? v2.sha.slice(0, 8) : "—")
+                      )
+                    )
+                  ) : null
+                )
+              );
+            })(),
             // 2c. Cartão Retros da semana (T84) + datas legíveis do painel (America/Sao_Paulo)
             (() => {
               var _a3, _b3;
@@ -76890,6 +77069,7 @@ export {
   formatTextWithNostrMentions,
   formatarAlcadaCard,
   formatarDataPainel,
+  formatarDuracaoMinutos,
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,

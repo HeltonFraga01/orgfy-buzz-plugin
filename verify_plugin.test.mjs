@@ -3782,4 +3782,199 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T84: ${marker}`);
     }
   });
+
+  test("T87: formatarDuracaoMinutos, cartão Adesão ao GATE (7d/30d, 4 classes, alerta e violações) e Fluxo com pr_fila_ci/fila_ci_inicio (com e sem dados)", async () => {
+    const orgfyMod = await import("./plugin.js");
+    assert.equal(typeof orgfyMod.formatarDuracaoMinutos, "function", "formatarDuracaoMinutos deve ser exportado");
+
+    // 1. Helper de duração em minutos (reutilizado no cartão Fluxo)
+    assert.equal(orgfyMod.formatarDuracaoMinutos(12.5), "12.5m");
+    assert.equal(orgfyMod.formatarDuracaoMinutos(null, 90), "1.5m");
+    assert.equal(orgfyMod.formatarDuracaoMinutos(0), "0.0m");
+    assert.equal(orgfyMod.formatarDuracaoMinutos(null, null), "—");
+    assert.equal(orgfyMod.formatarDuracaoMinutos(-5), "—");
+
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const findByAttr = (node, attr, expectedVal) => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findByAttr(item, attr, expectedVal);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (node.props && attr in node.props && (expectedVal === undefined || String(node.props[attr]) === String(expectedVal))) {
+        return node;
+      }
+      if (Array.isArray(node.children)) return findByAttr(node.children, attr, expectedVal);
+      return null;
+    };
+    const findAllByAttr = (node, attr, acc = []) => {
+      if (!node || typeof node !== "object") return acc;
+      if (Array.isArray(node)) {
+        for (const item of node) findAllByAttr(item, attr, acc);
+        return acc;
+      }
+      if (node.props && attr in node.props) acc.push(node);
+      if (Array.isArray(node.children)) findAllByAttr(node.children, attr, acc);
+      return acc;
+    };
+
+    const baseProps = (painel) => ({
+      h: miniH,
+      tenant: "orgfy",
+      status: { ...orgfyMod.buildEmptyFactoryStatus("orgfy"), painel, painelAusenteMotivo: painel ? null : orgfyMod.PAINEL_AUSENTE_MOTIVO },
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+
+    // 2. Estado COM DADOS: Adesão ao GATE (7d e 30d com merge_sem_gate > 0) + Fluxo com pr_fila_ci e fila_ci_inicio
+    const painelComDados = {
+      schema_version: 1,
+      empresa: "orgfy",
+      gerado_em: "2026-12-08T19:00:00Z",
+      scorecard: { janelas: { "7": { dias: 7, agentes: [] } }, motivo: null },
+      fluxo: {
+        despacho_pr: { amostras: 4, mediana_s: 360, mediana_min: 6, p90_s: 600, p90_min: 10, motivo: null },
+        pr_ci: { amostras: 4, mediana_s: 540, mediana_min: 9, p90_s: 900, p90_min: 15, motivo: null },
+        pr_fila_ci: { amostras: 3, mediana_s: 210, mediana_min: 3.5, p90_s: 360, p90_min: 6, motivo: null },
+        fila_ci_inicio: { amostras: 3, mediana_s: 150, mediana_min: 2.5, p90_s: 270, p90_min: 4.5, motivo: null },
+        ci_verde_gate: { amostras: 4, mediana_s: 240, mediana_min: 4, p90_s: 420, p90_min: 7, motivo: null },
+        gate_merge: { amostras: 4, mediana_s: 120, mediana_min: 2, p90_s: 180, p90_min: 3, motivo: null },
+        meta_ci_verde_gate_min: 10,
+        ci_verde_gate_dentro_meta: true,
+        motivo: null,
+      },
+      adesao_gate: {
+        janelas: {
+          "7": {
+            dias: 7,
+            total_prs: 5,
+            total_mergeados: 4,
+            contagens: { gate_l01: 2, merge_host_manutencao: 1, merge_sem_gate: 1, aberto: 1 },
+            percentuais: { gate_l01: 40, merge_host_manutencao: 20, merge_sem_gate: 20, aberto: 20 },
+            adesao_l01_pct: 50,
+            violacoes: [
+              {
+                pr_id: "pr-violacao-1111",
+                card_id: "card-8888",
+                executor: "OrgFy Otto",
+                sha: "deadbeef1234567890abcdef",
+              },
+            ],
+            motivo: null,
+          },
+          "30": {
+            dias: 30,
+            total_prs: 10,
+            total_mergeados: 8,
+            contagens: { gate_l01: 5, merge_host_manutencao: 1, merge_sem_gate: 2, aberto: 2 },
+            percentuais: { gate_l01: 50, merge_host_manutencao: 10, merge_sem_gate: 20, aberto: 20 },
+            adesao_l01_pct: 62.5,
+            violacoes: [
+              {
+                pr_id: "pr-violacao-1111",
+                card_id: "card-8888",
+                executor: "OrgFy Otto",
+                sha: "deadbeef1234567890abcdef",
+              },
+              {
+                pr_id: "pr-violacao-2222",
+                card_id: "card-9999",
+                executor: "OrgFy Val",
+                sha: "cafebabe0987654321fedcba",
+              },
+            ],
+            motivo: null,
+          },
+        },
+        motivo: null,
+      },
+      andons: { ativo: false, total_ativos: 0, ativos: [], motivo: "nenhum_andon_ativo" },
+      verificador: { dias: 30, total_avaliados: 0, total_comparados: 0, concordancias: 0, divergencias: 0, concordancia_pct: null, ultimos_pareceres: [], motivo: null },
+    };
+
+    const treeOk = orgfyMod.renderFactoryOverviewPanel(baseProps(painelComDados));
+
+    // Cartão Adesão ao GATE
+    const adesaoCard = findByAttr(treeOk, "data-painel-adesao-gate-card");
+    assert.ok(adesaoCard, "Cartão Adesão ao GATE deve ser renderizado");
+    const adesaoTxt = collectText(adesaoCard);
+    assert.ok(adesaoTxt.includes("Adesão ao GATE"));
+    assert.ok(findByAttr(adesaoCard, "data-adesao-gate-janela", "7"), "Deve renderizar janela 7d");
+    assert.ok(findByAttr(adesaoCard, "data-adesao-gate-janela", "30"), "Deve renderizar janela 30d");
+    for (const classe of ["gate_l01", "merge_host_manutencao", "merge_sem_gate", "aberto"]) {
+      assert.ok(findByAttr(adesaoCard, "data-adesao-classe", classe), `Deve renderizar classe ${classe}`);
+    }
+    assert.ok(adesaoTxt.includes("40.0% (2)") && adesaoTxt.includes("50.0% (5)"), "Deve exibir % e contagem de gate_l01");
+    assert.ok(adesaoTxt.includes("20.0% (1)") && adesaoTxt.includes("20.0% (2)"), "Deve exibir % e contagem de merge_sem_gate");
+    assert.ok(findByAttr(adesaoCard, "data-adesao-gate-alerta", "true"), "merge_sem_gate > 0 deve ativar destaque de alerta");
+    const violacoesEl = findByAttr(adesaoCard, "data-adesao-gate-violacoes");
+    assert.ok(violacoesEl, "Deve listar PRs com merge_sem_gate");
+    const violacaoRows = findAllByAttr(violacoesEl, "data-adesao-violacao-row");
+    assert.equal(violacaoRows.length, 2, "Lista de violações deve deduplicar PR presente em 7d e 30d");
+    const violTxt = collectText(violacoesEl);
+    assert.ok(violTxt.includes("pr-violacao-1111") && violTxt.includes("card-8888") && violTxt.includes("OrgFy Otto") && violTxt.includes("deadbeef"));
+    assert.ok(violTxt.includes("pr-violacao-2222") && violTxt.includes("card-9999") && violTxt.includes("OrgFy Val") && violTxt.includes("cafebabe"));
+
+    // Cartão Fluxo: pr_ci total + pr_fila_ci + fila_ci_inicio
+    const fluxoCard = findByAttr(treeOk, "data-painel-fluxo-card");
+    assert.ok(fluxoCard, "Cartão Fluxo deve ser renderizado");
+    const fasePrCi = findByAttr(fluxoCard, "data-fluxo-fase", "pr_ci");
+    const fasePrFila = findByAttr(fluxoCard, "data-fluxo-fase", "pr_fila_ci");
+    const faseFilaInicio = findByAttr(fluxoCard, "data-fluxo-fase", "fila_ci_inicio");
+    assert.ok(fasePrCi, "Fase pr_ci (total) deve continuar presente");
+    assert.ok(fasePrFila, "Fase pr_fila_ci deve ser renderizada");
+    assert.ok(faseFilaInicio, "Fase fila_ci_inicio deve ser renderizada");
+    const prCiTxt = collectText(fasePrCi);
+    assert.ok(prCiTxt.includes("PR→CI (total)") && prCiTxt.includes("9.0m") && prCiTxt.includes("15.0m") && prCiTxt.includes("n=4"));
+    const prFilaTxt = collectText(fasePrFila);
+    assert.ok(prFilaTxt.includes("PR→Fila CI") && prFilaTxt.includes("3.5m") && prFilaTxt.includes("6.0m") && prFilaTxt.includes("n=3"));
+    const filaInicioTxt = collectText(faseFilaInicio);
+    assert.ok(filaInicioTxt.includes("Fila→CI início") && filaInicioTxt.includes("2.5m") && filaInicioTxt.includes("4.5m") && filaInicioTxt.includes("n=3"));
+
+    // 3. Estado SEM DADOS: painel sem adesao_gate e painel ausente
+    const painelSemAdesao = { ...painelComDados, adesao_gate: undefined };
+    const treeSemAdesao = orgfyMod.renderFactoryOverviewPanel(baseProps(painelSemAdesao));
+    assert.ok(findByAttr(treeSemAdesao, "data-adesao-gate-empty", "true"), "Quando adesao_gate não existir, deve exibir estado vazio explícito");
+    assert.equal(findByAttr(treeSemAdesao, "data-adesao-gate-alerta", "true"), null, "Sem dados não deve exibir alerta");
+
+    const treeSemPainel = orgfyMod.renderFactoryOverviewPanel(baseProps(null));
+    assert.ok(findByAttr(treeSemPainel, "data-adesao-gate-empty", "true"), "Sem painel, Adesão ao GATE deve exibir estado vazio explícito");
+    assert.ok(findByAttr(treeSemPainel, "data-fluxo-empty", "true"), "Sem painel, Fluxo deve exibir estado vazio explícito");
+
+    // 4. Marcadores no bundle plugin.js
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    for (const marker of [
+      "data-painel-adesao-gate-card",
+      "Adesão ao GATE",
+      "PR→Fila CI",
+      "Fila→CI início",
+      "PR→CI (total)",
+    ]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T87: ${marker}`);
+    }
+  });
 }

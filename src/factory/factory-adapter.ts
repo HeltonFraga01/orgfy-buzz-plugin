@@ -263,6 +263,39 @@ export interface PainelRetroItem {
   respondida_em?: string | number | null;
 }
 
+export interface PainelAdesaoGateViolacao {
+  pr_id: string;
+  card_id?: string | null;
+  executor?: string | null;
+  sha?: string | null;
+}
+
+export interface PainelAdesaoGateJanela {
+  dias: number;
+  total_prs: number;
+  total_mergeados: number;
+  contagens: {
+    gate_l01: number;
+    merge_host_manutencao: number;
+    merge_sem_gate: number;
+    aberto: number;
+  };
+  percentuais: {
+    gate_l01: number | null;
+    merge_host_manutencao: number | null;
+    merge_sem_gate: number | null;
+    aberto: number | null;
+  };
+  adesao_l01_pct: number | null;
+  violacoes: PainelAdesaoGateViolacao[];
+  motivo: string | null;
+}
+
+export interface PainelAdesaoGate {
+  janelas: Record<string, PainelAdesaoGateJanela>;
+  motivo: string | null;
+}
+
 export interface PainelScorecardAgente {
   nome: string;
   pubkey?: string | null;
@@ -304,6 +337,8 @@ export interface PainelOrgfyPayload {
     janela_dias?: number;
     despacho_pr: PainelFluxoFase;
     pr_ci: PainelFluxoFase;
+    pr_fila_ci?: PainelFluxoFase;
+    fila_ci_inicio?: PainelFluxoFase;
     ci_verde_gate: PainelFluxoFase;
     gate_merge: PainelFluxoFase;
     meta_ci_verde_gate_min: number;
@@ -334,6 +369,7 @@ export interface PainelOrgfyPayload {
   runner?: { sha: string | null; caminho: string | null; promovido_em?: string | number | null; motivo: string | null };
   estado?: { caminho: string; ultimo_snapshot: string | null; ultimo_snapshot_em?: string | number | null; motivo: string | null };
   retros?: PainelRetroItem[] | null;
+  adesao_gate?: PainelAdesaoGate | null;
 }
 
 const PAINEL_DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
@@ -376,6 +412,18 @@ export function formatarDataPainel(valor: number | string | Date | null | undefi
   const minute = get("minute");
   if (!day || !month || !year || !hour || !minute) return "—";
   return `${day}/${month}/${year} ${hour}:${minute} -03`;
+}
+
+/** T84/T87: formata duração em minutos (aceita valor em min ou fallback em s). */
+export function formatarDuracaoMinutos(valorMin: number | null | undefined, valorSeg?: number | null | undefined): string {
+  const min =
+    typeof valorMin === "number" && Number.isFinite(valorMin)
+      ? valorMin
+      : typeof valorSeg === "number" && Number.isFinite(valorSeg)
+      ? valorSeg / 60
+      : null;
+  if (min === null || min < 0) return "—";
+  return `${min.toFixed(1)}m`;
 }
 
 export async function readPainelOrgfy(
