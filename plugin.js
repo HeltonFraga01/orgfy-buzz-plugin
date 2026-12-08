@@ -9427,6 +9427,14 @@ function normalizarListaRevisores(val) {
   }
   return [];
 }
+const PAINEL_AUSENTE_MOTIVO = "esteira ainda não publicou o painel";
+async function readPainelOrgfy(ctx, slug) {
+  const raw = await readOrgfyJson(ctx, `.esteira/estado/painel-${slug}.json`, null).catch(() => null);
+  if (!raw || typeof raw !== "object" || typeof raw.schema_version !== "number") {
+    return { painel: null, painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO };
+  }
+  return { painel: raw, painelAusenteMotivo: null };
+}
 const VALID_MODES = /* @__PURE__ */ new Set(["manual", "assisted", "software_factory", "dark_factory"]);
 const VALID_LOOP_STATES = /* @__PURE__ */ new Set(["idle", "discovering", "building", "verifying", "paused", "stopped", "draining"]);
 function parseFactoryStatus(raw) {
@@ -9490,6 +9498,8 @@ function buildEmptyFactoryStatus(tenant, reason) {
     lessons: [],
     lastDigest: null,
     lastTickAt: null,
+    painel: null,
+    painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO,
     tenant,
     coordenador: "parado",
     modelos: [],
@@ -9587,7 +9597,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   const base = buildEmptyFactoryStatus(slug);
   const host = ctx == null ? void 0 : ctx.host;
   const stateRelPath = slug === "orgfy" ? ".esteira/estado/esteira-minima-state.json" : `.esteira/estado/esteira-minima-${slug}-state.json`;
-  const [kpiRes, cards, empresaJson, boardJson, evalMd, projectMd, agentsMd, regrasJson, esteiraState, alcadasJson, spotChecksJson, lessonsJson, digestJson] = await Promise.all([
+  const [kpiRes, cards, empresaJson, boardJson, evalMd, projectMd, agentsMd, regrasJson, esteiraState, alcadasJson, spotChecksJson, lessonsJson, digestJson, painelRes] = await Promise.all([
     fetchKpisEsteira(ctx).catch(() => ({ kpis: null, history: [], error: null })),
     fetchLiveKanbanCards(ctx, { empresa: slug, skipWorktreeScan: true }).catch(() => []),
     readOrgfyJson(ctx, `empresas/${slug}.json`, null).catch(() => null),
@@ -9600,7 +9610,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     readOrgfyJson(ctx, "contratos/alcadas_politica.json", null).catch(() => null),
     readOrgfyJson(ctx, `.esteira/estado/spot-checks-${slug}.json`, null).catch(() => null),
     readOrgfyJson(ctx, `.esteira/estado/licoes-dinamicas-${slug}.json`, null).catch(() => null),
-    readOrgfyJson(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null)
+    readOrgfyJson(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null),
+    readPainelOrgfy(ctx, slug)
   ]);
   let modelControlPlane = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
@@ -10166,6 +10177,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     } : { disponivel: false },
     lessons: Array.isArray(lessonsJson == null ? void 0 : lessonsJson.lessons) ? lessonsJson.lessons.filter((l) => !(l == null ? void 0 : l.forgotten)) : [],
     lastDigest: digestJson || null,
+    painel: painelRes.painel,
+    painelAusenteMotivo: painelRes.painelAusenteMotivo,
     ...spotChecksJson ? { spotChecks: spotChecksJson } : {},
     modelos,
     modelControlPlane,
@@ -20273,7 +20286,7 @@ function Meter(h, props) {
   );
 }
 function renderFactoryOverviewPanel(props) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
   const {
     h,
     tenant,
@@ -20388,9 +20401,61 @@ function renderFactoryOverviewPanel(props) {
       count === 0 ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "14px 6px", fontSize: "11px" } }, "Nada ainda") : body
     )
   );
+  const painel = status.painel || null;
+  const painelAusenteMsg = status.painelAusenteMotivo || "esteira ainda não publicou o painel";
+  const andonsAtivos = ((_h = painel == null ? void 0 : painel.andons) == null ? void 0 : _h.ativo) && Array.isArray(painel.andons.ativos) ? painel.andons.ativos : [];
+  const fmtMin = (s) => {
+    if (typeof s !== "number" || !Number.isFinite(s)) return "—";
+    return `${(s / 60).toFixed(1)}m`;
+  };
+  const fmtPct = (v2) => {
+    if (typeof v2 !== "number" || !Number.isFinite(v2)) return "—";
+    return `${v2.toFixed(1)}%`;
+  };
   return h(
     "div",
     { className: "of-overview-stack", "data-overview-modular": "true" },
+    // ── FAIXA ANDON (T78): exibida no topo do Control Room quando houver Andon ativo ──
+    andonsAtivos.length > 0 ? h(
+      "section",
+      {
+        "data-andon-banner": "true",
+        role: "alert",
+        style: {
+          display: "flex",
+          flexDirection: "column",
+          gap: "6px",
+          padding: "10px 14px",
+          borderRadius: "10px",
+          border: "1px solid rgba(239,68,68,0.45)",
+          background: "rgba(239,68,68,0.10)",
+          color: "var(--foreground)"
+        }
+      },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-failed)" } },
+        h("span", null, `⚠ ANDON ATIVO (${andonsAtivos.length})`),
+        h("span", { className: "of-muted", style: { fontWeight: 400, fontSize: "11px" } }, "Esteira sinalizou interrupção em componente(s)")
+      ),
+      h(
+        "div",
+        { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+        andonsAtivos.map(
+          (a, idx) => h(
+            "div",
+            {
+              key: `${a.componente}-${a.card_id || idx}`,
+              "data-andon-item": a.componente,
+              style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "12px" }
+            },
+            h("span", { className: "of-pill", "data-tone": "failed", style: { fontSize: "10.5px", fontWeight: 600 } }, a.componente),
+            h("span", { style: { fontWeight: 500 } }, a.motivo),
+            a.desde ? h("span", { className: "of-mono of-muted", style: { fontSize: "11px", marginLeft: "auto" } }, `desde ${a.desde}`) : null
+          )
+        )
+      )
+    ) : null,
     // ── BLOCO 1: AGORA (esquerda) + PRÓXIMOS (direita) — 1:1 CodeDen NowNext ──
     h(
       "section",
@@ -20744,14 +20809,14 @@ function renderFactoryOverviewPanel(props) {
         "div",
         { className: "of-panel-body" },
         // Alerta de Kill Switch / Pausa / Esteira Parada / Estagnação
-        (status.globalKillSwitch || status.pausedReason || ((_h = status.wip) == null ? void 0 : _h.holding) && ((_i = status.wip) == null ? void 0 : _i.note) || !stopped && workingNow === 0 && stalledInProgress.length > 0) && h(
+        (status.globalKillSwitch || status.pausedReason || ((_i = status.wip) == null ? void 0 : _i.holding) && ((_j = status.wip) == null ? void 0 : _j.note) || !stopped && workingNow === 0 && stalledInProgress.length > 0) && h(
           "div",
           { className: "of-alert-banner" },
           h("span", { style: { color: "var(--status-waiting)", fontWeight: 700 } }, "⚠"),
           h(
             "span",
             { style: { flex: 1 } },
-            status.globalKillSwitch ? "Kill switch global ativado: nenhuma fábrica da Holding está rodando." : status.pausedReason ? `Pausado: ${status.pausedReason}` : ((_j = status.wip) == null ? void 0 : _j.holding) && ((_k = status.wip) == null ? void 0 : _k.note) ? status.wip.note : `${stalledInProgress.length} issue${stalledInProgress.length > 1 ? "s" : ""} parada${stalledInProgress.length > 1 ? "s" : ""} sem agente ativo e sem PR há mais de 20m — clique no #id para inspecionar, reatribuir ou fechar.`
+            status.globalKillSwitch ? "Kill switch global ativado: nenhuma fábrica da Holding está rodando." : status.pausedReason ? `Pausado: ${status.pausedReason}` : ((_k = status.wip) == null ? void 0 : _k.holding) && ((_l = status.wip) == null ? void 0 : _l.note) ? status.wip.note : `${stalledInProgress.length} issue${stalledInProgress.length > 1 ? "s" : ""} parada${stalledInProgress.length > 1 ? "s" : ""} sem agente ativo e sem PR há mais de 20m — clique no #id para inspecionar, reatribuir ou fechar.`
           )
         ),
         // Pipelines ao vivo
@@ -21164,6 +21229,94 @@ function renderFactoryOverviewPanel(props) {
                 )
               )
             ),
+            // 2b. Cartões Fluxo (T78, fallback kpis.fluxo) + Verificador (sombra)
+            h(
+              "div",
+              { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
+              // Card Fluxo
+              (() => {
+                var _a3, _b3, _c3, _d2, _e2;
+                const pf = (painel == null ? void 0 : painel.fluxo) || null;
+                const kf = ((_a3 = status.kpis) == null ? void 0 : _a3.fluxo) || null;
+                const metaMin = (pf == null ? void 0 : pf.meta_ci_verde_gate_min) ?? 10;
+                const ciGateMin = ((_b3 = pf == null ? void 0 : pf.ci_verde_gate) == null ? void 0 : _b3.mediana_min) ?? null;
+                const ciGateOk = pf == null ? void 0 : pf.ci_verde_gate_dentro_meta;
+                const etapas = pf ? [
+                  { label: "Despacho→PR", val: fmtMin((_c3 = pf.despacho_pr) == null ? void 0 : _c3.mediana_s), ok: null },
+                  { label: "PR→CI", val: fmtMin((_d2 = pf.pr_ci) == null ? void 0 : _d2.mediana_s), ok: null },
+                  { label: `CI verde→GATE (<${metaMin}m)`, val: ciGateMin !== null ? `${ciGateMin.toFixed(1)}m` : "—", ok: ciGateOk },
+                  { label: "GATE→Merge", val: fmtMin((_e2 = pf.gate_merge) == null ? void 0 : _e2.mediana_s), ok: null }
+                ] : kf ? [
+                  { label: "Lead time mediano", val: kf.lead_time_mediano_h != null ? `${Number(kf.lead_time_mediano_h).toFixed(1)}h` : "—", ok: null },
+                  { label: "PRs abertos", val: String(kf.prs_abertos ?? status.wip.openPrs), ok: null },
+                  { label: "Merges 7d", val: String(kf.merges_7d ?? status.stats.merged7d), ok: null }
+                ] : [];
+                return h(
+                  "div",
+                  { className: "of-surface", "data-painel-fluxo-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                    h("strong", null, "Fluxo da esteira"),
+                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, pf ? `meta CI→GATE < ${metaMin} min` : kf ? "fallback kpis.fluxo" : "sem painel")
+                  ),
+                  etapas.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
+                    "div",
+                    { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
+                    etapas.map(
+                      (et) => h(
+                        "div",
+                        { key: et.label, style: { padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "2px" } },
+                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, et.label),
+                        h(
+                          "span",
+                          {
+                            className: "of-mono of-num",
+                            style: {
+                              fontSize: "13px",
+                              fontWeight: 700,
+                              color: et.ok === true ? "var(--status-done)" : et.ok === false ? "var(--status-failed)" : "var(--foreground)"
+                            }
+                          },
+                          et.val
+                        )
+                      )
+                    )
+                  )
+                );
+              })(),
+              // Card Verificador (sombra)
+              (() => {
+                const ver = (painel == null ? void 0 : painel.verificador) || null;
+                return h(
+                  "div",
+                  { className: "of-surface", "data-painel-verificador-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                    h("strong", null, "Verificador (sombra)"),
+                    ver ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${ver.dias ?? 30}d`) : null
+                  ),
+                  !ver ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
+                    "div",
+                    { style: { display: "flex", alignItems: "baseline", gap: "16px", flexWrap: "wrap" } },
+                    h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                      h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Concordância"),
+                      h("span", { className: "of-mono of-num", style: { fontSize: "18px", fontWeight: 700 } }, fmtPct(ver.concordancia_pct))
+                    ),
+                    h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                      h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Amostras"),
+                      h("span", { className: "of-mono of-num", style: { fontSize: "14px", fontWeight: 600 } }, `${ver.total_comparados} comparados / ${ver.total_avaliados} avaliados`)
+                    ),
+                    ver.motivo ? h("span", { className: "of-muted", style: { fontSize: "11px" } }, ver.motivo) : null
+                  )
+                );
+              })()
+            ),
             // 3. Acordeão Scorecard (1:1 CodeDen ScorecardCard)
             h(
               "details",
@@ -21228,6 +21381,7 @@ function renderFactoryOverviewPanel(props) {
                   )
                 ),
                 (() => {
+                  var _a3, _b3, _c3;
                   const crewList = props.liveCrew || [];
                   const modelEvalByName = new Map(modelos.map((m) => [m.agente.toLowerCase(), m]));
                   const costByModel = /* @__PURE__ */ new Map();
@@ -21239,6 +21393,16 @@ function renderFactoryOverviewPanel(props) {
                     const shortK = mk.includes("/") ? mk.split("/").pop() : mk;
                     if (!costByModel.has(shortK)) costByModel.set(shortK, val);
                   }
+                  const janelaPainel = ((_b3 = (_a3 = painel == null ? void 0 : painel.scorecard) == null ? void 0 : _a3.janelas) == null ? void 0 : _b3[String(scorecardDays)]) || null;
+                  const painelAgentes = Array.isArray(janelaPainel == null ? void 0 : janelaPainel.agentes) ? janelaPainel.agentes : [];
+                  const normNome = (s) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
+                  const findPainelAgente = (name, pubkey) => {
+                    const pk = (pubkey || "").toLowerCase();
+                    const nn = normNome(name);
+                    return painelAgentes.find(
+                      (pa) => pk && pa.pubkey && pa.pubkey.toLowerCase() === pk || normNome(String(pa.nome || "")) === nn
+                    ) || null;
+                  };
                   const filteredAgents = tenantAgents.filter((ag) => {
                     if (scorecardView === "reviewers") return ag.categoria === "revisao";
                     if (scorecardView === "builders") return ag.categoria === "execucao" || ag.categoria === "lideranca";
@@ -21247,160 +21411,201 @@ function renderFactoryOverviewPanel(props) {
                   if (filteredAgents.length === 0) {
                     return h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum agente nesta categoria.");
                   }
+                  const metaCiGateS = (((_c3 = painel == null ? void 0 : painel.fluxo) == null ? void 0 : _c3.meta_ci_verde_gate_min) ?? 10) * 60;
                   return h(
-                    "table",
-                    { className: "of-table", "data-scorecard-rich": "true" },
+                    "div",
+                    { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                    !painel ? h("div", { className: "of-muted", "data-scorecard-empty-painel": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg) : null,
                     h(
-                      "thead",
-                      null,
+                      "table",
+                      { className: "of-table", "data-scorecard-rich": "true" },
                       h(
-                        "tr",
+                        "thead",
                         null,
-                        h("th", null, scorecardView === "reviewers" ? "Revisor L-01" : "Agente"),
-                        h("th", null, "Função & Papel"),
-                        h("th", null, "Modelo & Uso"),
-                        h("th", null, "Ao vivo (Buzz)"),
-                        h("th", null, "Ações")
-                      )
-                    ),
-                    h(
-                      "tbody",
-                      null,
-                      filteredAgents.map((ag) => {
-                        const pkLower = (ag.pubkey || "").toLowerCase();
-                        const liveMatch = crewList.find((c) => {
-                          var _a3;
-                          return c.key === ag.agentKey || pkLower && ((_a3 = c.pubkey) == null ? void 0 : _a3.toLowerCase()) === pkLower;
-                        });
-                        const liveTurn = pkLower && (telemetry == null ? void 0 : telemetry.byPubkey) ? telemetry.byPubkey[pkLower] : null;
-                        const presence = pkLower && (telemetry == null ? void 0 : telemetry.presenceByPubkey) ? telemetry.presenceByPubkey[pkLower] : void 0;
-                        const evRow = modelEvalByName.get(ag.name.toLowerCase());
-                        const modelName = (liveMatch == null ? void 0 : liveMatch.model) || ag.model || PT_BR.labels.unavailable;
-                        const modelShort = modelName.includes("/") ? modelName.split("/").pop().toLowerCase() : modelName.toLowerCase();
-                        const usage = costByModel.get(modelName.toLowerCase()) || costByModel.get(modelShort);
-                        return h(
+                        h(
                           "tr",
-                          { key: ag.agentKey || ag.name },
-                          h(
-                            "td",
-                            { style: { fontWeight: 600 } },
+                          null,
+                          h("th", null, scorecardView === "reviewers" ? "Revisor L-01" : "Agente"),
+                          h("th", null, "Função & Papel"),
+                          ...scorecardView === "builders" ? [
+                            h("th", { key: "sc-cards" }, "Cards"),
+                            h("th", { key: "sc-fpy" }, "FPY"),
+                            h("th", { key: "sc-dpr" }, "Despacho→PR"),
+                            h("th", { key: "sc-ret" }, "Retrabalho")
+                          ] : scorecardView === "reviewers" ? [
+                            h("th", { key: "sc-gates" }, "GATEs"),
+                            h("th", { key: "sc-cig" }, "CI→GATE"),
+                            h("th", { key: "sc-fp" }, "FP"),
+                            h("th", { key: "sc-fn" }, "FN")
+                          ] : [],
+                          h("th", null, "Modelo & Uso"),
+                          h("th", null, "Ao vivo (Buzz)"),
+                          h("th", null, "Ações")
+                        )
+                      ),
+                      h(
+                        "tbody",
+                        null,
+                        filteredAgents.map((ag) => {
+                          const pkLower = (ag.pubkey || "").toLowerCase();
+                          const liveMatch = crewList.find((c) => {
+                            var _a4;
+                            return c.key === ag.agentKey || pkLower && ((_a4 = c.pubkey) == null ? void 0 : _a4.toLowerCase()) === pkLower;
+                          });
+                          const liveTurn = pkLower && (telemetry == null ? void 0 : telemetry.byPubkey) ? telemetry.byPubkey[pkLower] : null;
+                          const presence = pkLower && (telemetry == null ? void 0 : telemetry.presenceByPubkey) ? telemetry.presenceByPubkey[pkLower] : void 0;
+                          const evRow = modelEvalByName.get(ag.name.toLowerCase());
+                          const modelName = (liveMatch == null ? void 0 : liveMatch.model) || ag.model || PT_BR.labels.unavailable;
+                          const modelShort = modelName.includes("/") ? modelName.split("/").pop().toLowerCase() : modelName.toLowerCase();
+                          const usage = costByModel.get(modelName.toLowerCase()) || costByModel.get(modelShort);
+                          return h(
+                            "tr",
+                            { key: ag.agentKey || ag.name },
                             h(
-                              "button",
-                              {
-                                type: "button",
-                                "data-agent-profile-trigger": ag.name,
-                                title: `Abrir perfil de ${ag.name} na coluna lateral`,
-                                style: {
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "8px",
-                                  border: "none",
-                                  background: "transparent",
-                                  color: "inherit",
-                                  font: "inherit",
-                                  padding: 0,
-                                  cursor: props.onOpenAgentProfile ? "pointer" : "default",
-                                  textAlign: "left"
-                                },
-                                onClick: () => {
-                                  var _a3;
-                                  return (_a3 = props.onOpenAgentProfile) == null ? void 0 : _a3.call(props, { key: ag.agentKey, pubkey: ag.pubkey, name: ag.name });
-                                }
-                              },
-                              (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", {
-                                src: liveMatch.picture,
-                                alt: ag.name,
-                                style: {
-                                  width: "24px",
-                                  height: "24px",
-                                  borderRadius: "6px",
-                                  objectFit: "cover",
-                                  border: liveTurn ? "1.5px solid var(--status-running)" : "1px solid var(--border)",
-                                  flexShrink: 0
-                                }
-                              }) : h("span", { className: "of-dot", "data-tone": liveTurn ? liveTurn.state === "error" ? "failed" : "running" : ag.inBuzz ? "done" : "idle" }),
-                              h("span", null, ag.name)
-                            )
-                          ),
-                          h(
-                            "td",
-                            null,
-                            h("div", { style: { fontSize: "11.5px" } }, ag.funcao),
-                            h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `${ag.papel} · ${ag.parallelism}x`)
-                          ),
-                          h(
-                            "td",
-                            null,
-                            h("div", { className: "of-mono", style: { fontSize: "11.5px" } }, modelName),
-                            h(
-                              "div",
-                              { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
-                              h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, (liveMatch == null ? void 0 : liveMatch.provider) || ag.provider || "buzz"),
-                              (evRow == null ? void 0 : evRow.toolcall_eval) && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
-                              usage && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
-                            )
-                          ),
-                          h(
-                            "td",
-                            null,
-                            liveTurn ? h(
-                              "div",
-                              { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                              h("span", { className: "of-pill", "data-tone": liveTurn.state === "error" ? "failed" : "running", style: { width: "fit-content", fontSize: "10px" } }, "⚡ Respondendo"),
-                              h("span", { className: "of-mono of-muted", style: { fontSize: "10px", maxWidth: "170px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: liveTurn.stepLabel }, liveTurn.stepLabel)
-                            ) : h(
-                              "span",
-                              { className: "of-pill", "data-tone": presence === "online" || ag.inBuzz ? "done" : "waiting", style: { fontSize: "10px" } },
-                              presence === "online" ? "Online" : ag.inBuzz ? "Disponível" : "A provisionar"
-                            )
-                          ),
-                          h(
-                            "td",
-                            null,
-                            h(
-                              "div",
-                              { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-                              props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+                              "td",
+                              { style: { fontWeight: 600 } },
+                              h(
                                 "button",
                                 {
                                   type: "button",
-                                  className: "of-btn",
-                                  "data-variant": "ghost",
-                                  title: `Ver atividade / Transcript de ${ag.name}`,
-                                  style: { padding: "2px 6px", fontSize: "10.5px" },
+                                  "data-agent-profile-trigger": ag.name,
+                                  title: `Abrir perfil de ${ag.name} na coluna lateral`,
+                                  style: {
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "8px",
+                                    border: "none",
+                                    background: "transparent",
+                                    color: "inherit",
+                                    font: "inherit",
+                                    padding: 0,
+                                    cursor: props.onOpenAgentProfile ? "pointer" : "default",
+                                    textAlign: "left"
+                                  },
                                   onClick: () => {
-                                    var _a3;
-                                    return props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: ((_a3 = status.tenantManifest) == null ? void 0 : _a3.canal) || void 0 });
+                                    var _a4;
+                                    return (_a4 = props.onOpenAgentProfile) == null ? void 0 : _a4.call(props, { key: ag.agentKey, pubkey: ag.pubkey, name: ag.name });
                                   }
                                 },
-                                "Atividade"
-                              ),
-                              props.onOpenAgentProfile && ag.pubkey && h(
-                                "button",
-                                {
-                                  type: "button",
-                                  className: "of-btn",
-                                  "data-variant": "ghost",
-                                  style: { padding: "2px 6px", fontSize: "10.5px" },
-                                  onClick: () => props.onOpenAgentProfile({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
-                                },
-                                "Perfil"
-                              ),
-                              onOpenAgentDm && ag.pubkey && h(
-                                "button",
-                                {
-                                  type: "button",
-                                  className: "of-btn",
-                                  "data-variant": "ghost",
-                                  style: { padding: "2px 6px", fontSize: "10.5px", color: "var(--primary)" },
-                                  onClick: () => onOpenAgentDm({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
-                                },
-                                "DM ↗"
+                                (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", {
+                                  src: liveMatch.picture,
+                                  alt: ag.name,
+                                  style: {
+                                    width: "24px",
+                                    height: "24px",
+                                    borderRadius: "6px",
+                                    objectFit: "cover",
+                                    border: liveTurn ? "1.5px solid var(--status-running)" : "1px solid var(--border)",
+                                    flexShrink: 0
+                                  }
+                                }) : h("span", { className: "of-dot", "data-tone": liveTurn ? liveTurn.state === "error" ? "failed" : "running" : ag.inBuzz ? "done" : "idle" }),
+                                h("span", null, ag.name)
+                              )
+                            ),
+                            h(
+                              "td",
+                              null,
+                              h("div", { style: { fontSize: "11.5px" } }, ag.funcao),
+                              h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `${ag.papel} · ${ag.parallelism}x`)
+                            ),
+                            ...(() => {
+                              const pa = findPainelAgente(ag.name, ag.pubkey);
+                              if (scorecardView === "builders") {
+                                const ex = pa == null ? void 0 : pa.executor;
+                                return [
+                                  h("td", { key: "c", className: "of-mono of-num" }, (ex == null ? void 0 : ex.cards_entregues) != null ? String(ex.cards_entregues) : "—"),
+                                  h("td", { key: "f", className: "of-mono of-num" }, fmtPct(ex == null ? void 0 : ex.fpy_pct)),
+                                  h("td", { key: "d", className: "of-mono of-num" }, fmtMin(ex == null ? void 0 : ex.lead_time_despacho_pr_s)),
+                                  h("td", { key: "r", className: "of-mono of-num" }, (ex == null ? void 0 : ex.retrabalho_rodadas) != null ? String(ex.retrabalho_rodadas) : "—")
+                                ];
+                              }
+                              if (scorecardView === "reviewers") {
+                                const rv = pa == null ? void 0 : pa.revisor;
+                                const ciGateS = rv == null ? void 0 : rv.tempo_ci_verde_gate_s;
+                                const ciColor = typeof ciGateS === "number" ? ciGateS < metaCiGateS ? "var(--status-done)" : "var(--status-failed)" : void 0;
+                                return [
+                                  h("td", { key: "g", className: "of-mono of-num" }, (rv == null ? void 0 : rv.gates_emitidos) != null ? String(rv.gates_emitidos) : "—"),
+                                  h("td", { key: "t", className: "of-mono of-num", style: ciColor ? { color: ciColor, fontWeight: 600 } : void 0 }, fmtMin(ciGateS)),
+                                  h("td", { key: "fp", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_positivo) != null ? String(rv.falso_positivo) : "—"),
+                                  h("td", { key: "fn", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_negativo) != null ? String(rv.falso_negativo) : "—")
+                                ];
+                              }
+                              return [];
+                            })(),
+                            h(
+                              "td",
+                              null,
+                              h("div", { className: "of-mono", style: { fontSize: "11.5px" } }, modelName),
+                              h(
+                                "div",
+                                { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
+                                h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, (liveMatch == null ? void 0 : liveMatch.provider) || ag.provider || "buzz"),
+                                (evRow == null ? void 0 : evRow.toolcall_eval) && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
+                                usage && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
+                              )
+                            ),
+                            h(
+                              "td",
+                              null,
+                              liveTurn ? h(
+                                "div",
+                                { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                                h("span", { className: "of-pill", "data-tone": liveTurn.state === "error" ? "failed" : "running", style: { width: "fit-content", fontSize: "10px" } }, "⚡ Respondendo"),
+                                h("span", { className: "of-mono of-muted", style: { fontSize: "10px", maxWidth: "170px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: liveTurn.stepLabel }, liveTurn.stepLabel)
+                              ) : h(
+                                "span",
+                                { className: "of-pill", "data-tone": presence === "online" || ag.inBuzz ? "done" : "waiting", style: { fontSize: "10px" } },
+                                presence === "online" ? "Online" : ag.inBuzz ? "Disponível" : "A provisionar"
+                              )
+                            ),
+                            h(
+                              "td",
+                              null,
+                              h(
+                                "div",
+                                { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                                props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+                                  "button",
+                                  {
+                                    type: "button",
+                                    className: "of-btn",
+                                    "data-variant": "ghost",
+                                    title: `Ver atividade / Transcript de ${ag.name}`,
+                                    style: { padding: "2px 6px", fontSize: "10.5px" },
+                                    onClick: () => {
+                                      var _a4;
+                                      return props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
+                                    }
+                                  },
+                                  "Atividade"
+                                ),
+                                props.onOpenAgentProfile && ag.pubkey && h(
+                                  "button",
+                                  {
+                                    type: "button",
+                                    className: "of-btn",
+                                    "data-variant": "ghost",
+                                    style: { padding: "2px 6px", fontSize: "10.5px" },
+                                    onClick: () => props.onOpenAgentProfile({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
+                                  },
+                                  "Perfil"
+                                ),
+                                onOpenAgentDm && ag.pubkey && h(
+                                  "button",
+                                  {
+                                    type: "button",
+                                    className: "of-btn",
+                                    "data-variant": "ghost",
+                                    style: { padding: "2px 6px", fontSize: "10.5px", color: "var(--primary)" },
+                                    onClick: () => onOpenAgentDm({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
+                                  },
+                                  "DM ↗"
+                                )
                               )
                             )
-                          )
-                        );
-                      })
+                          );
+                        })
+                      )
                     )
                   );
                 })()
@@ -21658,10 +21863,10 @@ function renderFactoryOverviewPanel(props) {
           },
           {
             id: "ci-probes",
-            name: `CI Runner & Probes (${((_l = status.tenantManifest) == null ? void 0 : _l.ciModo) || "local"})`,
-            desc: ((_m2 = status.tenantManifest) == null ? void 0 : _m2.ciCmd) || "ferramentas/ci.sh com isolamento de segredos e GATE humano",
+            name: `CI Runner & Probes (${((_m2 = status.tenantManifest) == null ? void 0 : _m2.ciModo) || "local"})`,
+            desc: ((_n = status.tenantManifest) == null ? void 0 : _n.ciCmd) || "ferramentas/ci.sh com isolamento de segredos e GATE humano",
             tone: "done",
-            badge: ((_n = status.tenantManifest) == null ? void 0 : _n.probesObrigatorios) ? `${status.tenantManifest.probesCount} probes` : "Habilitado"
+            badge: ((_o = status.tenantManifest) == null ? void 0 : _o.probesObrigatorios) ? `${status.tenantManifest.probesCount} probes` : "Habilitado"
           }
         ].map(
           (auto) => h(
@@ -76519,6 +76724,7 @@ export {
   ORGFY_QUICK_NAV_STORAGE_KEY,
   ORGFY_QUICK_VIEW_ID,
   OrgfyCrdtStore,
+  PAINEL_AUSENTE_MOTIVO,
   PINNED_HOST_COMMANDS,
   PT_BR,
   SNAPSHOT_ETAPAS_VALIDAS,
@@ -76598,6 +76804,7 @@ export {
   persistMcpDiscovery,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
+  readPainelOrgfy,
   reconcileAgentPresenceAndLocks,
   reconcileAgentsViaBuzzApi,
   registerBuzzNativeIntegrations,

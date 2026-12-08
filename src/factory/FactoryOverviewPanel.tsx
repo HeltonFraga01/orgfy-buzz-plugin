@@ -219,9 +219,65 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
       )
     );
 
+  const painel = status.painel || null;
+  const painelAusenteMsg = status.painelAusenteMotivo || "esteira ainda não publicou o painel";
+  const andonsAtivos = painel?.andons?.ativo && Array.isArray(painel.andons.ativos) ? painel.andons.ativos : [];
+  const fmtMin = (s: number | null | undefined): string => {
+    if (typeof s !== "number" || !Number.isFinite(s)) return "—";
+    return `${(s / 60).toFixed(1)}m`;
+  };
+  const fmtPct = (v: number | null | undefined): string => {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    return `${v.toFixed(1)}%`;
+  };
+
   return h(
     "div",
     { className: "of-overview-stack", "data-overview-modular": "true" },
+
+    // ── FAIXA ANDON (T78): exibida no topo do Control Room quando houver Andon ativo ──
+    andonsAtivos.length > 0
+      ? h(
+          "section",
+          {
+            "data-andon-banner": "true",
+            role: "alert",
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              padding: "10px 14px",
+              borderRadius: "10px",
+              border: "1px solid rgba(239,68,68,0.45)",
+              background: "rgba(239,68,68,0.10)",
+              color: "var(--foreground)",
+            },
+          },
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-failed)" } },
+            h("span", null, `⚠ ANDON ATIVO (${andonsAtivos.length})`),
+            h("span", { className: "of-muted", style: { fontWeight: 400, fontSize: "11px" } }, "Esteira sinalizou interrupção em componente(s)")
+          ),
+          h(
+            "div",
+            { style: { display: "flex", flexDirection: "column", gap: "4px" } },
+            andonsAtivos.map((a, idx) =>
+              h(
+                "div",
+                {
+                  key: `${a.componente}-${a.card_id || idx}`,
+                  "data-andon-item": a.componente,
+                  style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "12px" },
+                },
+                h("span", { className: "of-pill", "data-tone": "failed", style: { fontSize: "10.5px", fontWeight: 600 } }, a.componente),
+                h("span", { style: { fontWeight: 500 } }, a.motivo),
+                a.desde ? h("span", { className: "of-mono of-muted", style: { fontSize: "11px", marginLeft: "auto" } }, `desde ${a.desde}`) : null
+              )
+            )
+          )
+        )
+      : null,
 
     // ── BLOCO 1: AGORA (esquerda) + PRÓXIMOS (direita) — 1:1 CodeDen NowNext ──
     h(
@@ -1084,6 +1140,102 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               )
             ),
 
+            // 2b. Cartões Fluxo (T78, fallback kpis.fluxo) + Verificador (sombra)
+            h(
+              "div",
+              { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
+              // Card Fluxo
+              (() => {
+                const pf = painel?.fluxo || null;
+                const kf = (status.kpis?.fluxo as Record<string, any> | null) || null;
+                const metaMin = pf?.meta_ci_verde_gate_min ?? 10;
+                const ciGateMin = pf?.ci_verde_gate?.mediana_min ?? null;
+                const ciGateOk = pf?.ci_verde_gate_dentro_meta;
+                const etapas = pf
+                  ? [
+                      { label: "Despacho→PR", val: fmtMin(pf.despacho_pr?.mediana_s), ok: null as boolean | null },
+                      { label: "PR→CI", val: fmtMin(pf.pr_ci?.mediana_s), ok: null as boolean | null },
+                      { label: `CI verde→GATE (<${metaMin}m)`, val: ciGateMin !== null ? `${ciGateMin.toFixed(1)}m` : "—", ok: ciGateOk },
+                      { label: "GATE→Merge", val: fmtMin(pf.gate_merge?.mediana_s), ok: null as boolean | null },
+                    ]
+                  : kf
+                  ? [
+                      { label: "Lead time mediano", val: kf.lead_time_mediano_h != null ? `${Number(kf.lead_time_mediano_h).toFixed(1)}h` : "—", ok: null as boolean | null },
+                      { label: "PRs abertos", val: String(kf.prs_abertos ?? status.wip.openPrs), ok: null as boolean | null },
+                      { label: "Merges 7d", val: String(kf.merges_7d ?? status.stats.merged7d), ok: null as boolean | null },
+                    ]
+                  : [];
+                return h(
+                  "div",
+                  { className: "of-surface", "data-painel-fluxo-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                    h("strong", null, "Fluxo da esteira"),
+                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, pf ? `meta CI→GATE < ${metaMin} min` : kf ? "fallback kpis.fluxo" : "sem painel")
+                  ),
+                  etapas.length === 0
+                    ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg)
+                    : h(
+                        "div",
+                        { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
+                        etapas.map((et) =>
+                          h(
+                            "div",
+                            { key: et.label, style: { padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "2px" } },
+                            h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, et.label),
+                            h(
+                              "span",
+                              {
+                                className: "of-mono of-num",
+                                style: {
+                                  fontSize: "13px",
+                                  fontWeight: 700,
+                                  color: et.ok === true ? "var(--status-done)" : et.ok === false ? "var(--status-failed)" : "var(--foreground)",
+                                },
+                              },
+                              et.val
+                            )
+                          )
+                        )
+                      )
+                );
+              })(),
+              // Card Verificador (sombra)
+              (() => {
+                const ver = painel?.verificador || null;
+                return h(
+                  "div",
+                  { className: "of-surface", "data-painel-verificador-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                    h("strong", null, "Verificador (sombra)"),
+                    ver ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${ver.dias ?? 30}d`) : null
+                  ),
+                  !ver
+                    ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, painelAusenteMsg)
+                    : h(
+                        "div",
+                        { style: { display: "flex", alignItems: "baseline", gap: "16px", flexWrap: "wrap" } },
+                        h(
+                          "div",
+                          { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                          h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Concordância"),
+                          h("span", { className: "of-mono of-num", style: { fontSize: "18px", fontWeight: 700 } }, fmtPct(ver.concordancia_pct))
+                        ),
+                        h(
+                          "div",
+                          { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                          h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Amostras"),
+                          h("span", { className: "of-mono of-num", style: { fontSize: "14px", fontWeight: 600 } }, `${ver.total_comparados} comparados / ${ver.total_avaliados} avaliados`)
+                        ),
+                        ver.motivo ? h("span", { className: "of-muted", style: { fontSize: "11px" } }, ver.motivo) : null
+                      )
+                );
+              })()
+            ),
+
             // 3. Acordeão Scorecard (1:1 CodeDen ScorecardCard)
             h(
               "details",
@@ -1159,6 +1311,16 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 const shortK = mk.includes("/") ? mk.split("/").pop()! : mk;
                 if (!costByModel.has(shortK)) costByModel.set(shortK, val);
               }
+              const janelaPainel = painel?.scorecard?.janelas?.[String(scorecardDays)] || null;
+              const painelAgentes = Array.isArray(janelaPainel?.agentes) ? janelaPainel.agentes : [];
+              const normNome = (s: string) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
+              const findPainelAgente = (name: string, pubkey?: string | null) => {
+                const pk = (pubkey || "").toLowerCase();
+                const nn = normNome(name);
+                return painelAgentes.find(
+                  (pa) => (pk && pa.pubkey && pa.pubkey.toLowerCase() === pk) || normNome(String(pa.nome || "")) === nn
+                ) || null;
+              };
               const filteredAgents = tenantAgents.filter((ag) => {
                 if (scorecardView === "reviewers") return ag.categoria === "revisao";
                 if (scorecardView === "builders") return ag.categoria === "execucao" || ag.categoria === "lideranca";
@@ -1167,7 +1329,14 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               if (filteredAgents.length === 0) {
                 return h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum agente nesta categoria.");
               }
+              const metaCiGateS = (painel?.fluxo?.meta_ci_verde_gate_min ?? 10) * 60;
               return h(
+                "div",
+                { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                !painel
+                  ? h("div", { className: "of-muted", "data-scorecard-empty-painel": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg)
+                  : null,
+                h(
                 "table",
                 { className: "of-table", "data-scorecard-rich": "true" },
                 h(
@@ -1178,6 +1347,21 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                     null,
                     h("th", null, scorecardView === "reviewers" ? "Revisor L-01" : "Agente"),
                     h("th", null, "Função & Papel"),
+                    ...(scorecardView === "builders"
+                      ? [
+                          h("th", { key: "sc-cards" }, "Cards"),
+                          h("th", { key: "sc-fpy" }, "FPY"),
+                          h("th", { key: "sc-dpr" }, "Despacho→PR"),
+                          h("th", { key: "sc-ret" }, "Retrabalho"),
+                        ]
+                      : scorecardView === "reviewers"
+                      ? [
+                          h("th", { key: "sc-gates" }, "GATEs"),
+                          h("th", { key: "sc-cig" }, "CI→GATE"),
+                          h("th", { key: "sc-fp" }, "FP"),
+                          h("th", { key: "sc-fn" }, "FN"),
+                        ]
+                      : []),
                     h("th", null, "Modelo & Uso"),
                     h("th", null, "Ao vivo (Buzz)"),
                     h("th", null, "Ações")
@@ -1244,6 +1428,30 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                         h("div", { style: { fontSize: "11.5px" } }, ag.funcao),
                         h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `${ag.papel} · ${ag.parallelism}x`)
                       ),
+                      ...(() => {
+                        const pa = findPainelAgente(ag.name, ag.pubkey);
+                        if (scorecardView === "builders") {
+                          const ex = pa?.executor;
+                          return [
+                            h("td", { key: "c", className: "of-mono of-num" }, ex?.cards_entregues != null ? String(ex.cards_entregues) : "—"),
+                            h("td", { key: "f", className: "of-mono of-num" }, fmtPct(ex?.fpy_pct)),
+                            h("td", { key: "d", className: "of-mono of-num" }, fmtMin(ex?.lead_time_despacho_pr_s)),
+                            h("td", { key: "r", className: "of-mono of-num" }, ex?.retrabalho_rodadas != null ? String(ex.retrabalho_rodadas) : "—"),
+                          ];
+                        }
+                        if (scorecardView === "reviewers") {
+                          const rv = pa?.revisor;
+                          const ciGateS = rv?.tempo_ci_verde_gate_s;
+                          const ciColor = typeof ciGateS === "number" ? (ciGateS < metaCiGateS ? "var(--status-done)" : "var(--status-failed)") : undefined;
+                          return [
+                            h("td", { key: "g", className: "of-mono of-num" }, rv?.gates_emitidos != null ? String(rv.gates_emitidos) : "—"),
+                            h("td", { key: "t", className: "of-mono of-num", style: ciColor ? { color: ciColor, fontWeight: 600 } : undefined }, fmtMin(ciGateS)),
+                            h("td", { key: "fp", className: "of-mono of-num" }, rv?.falso_positivo != null ? String(rv.falso_positivo) : "—"),
+                            h("td", { key: "fn", className: "of-mono of-num" }, rv?.falso_negativo != null ? String(rv.falso_negativo) : "—"),
+                          ];
+                        }
+                        return [];
+                      })(),
                       h(
                         "td",
                         null,
@@ -1322,6 +1530,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                     );
                   })
                 )
+              )
               );
             })()
           )

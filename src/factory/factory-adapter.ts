@@ -220,6 +220,110 @@ export interface TenantManifestInfo {
   agentes: TenantAgentSpec[];
 }
 
+export const PAINEL_AUSENTE_MOTIVO = "esteira ainda não publicou o painel";
+
+export interface PainelFluxoFase {
+  amostras: number;
+  mediana_s: number | null;
+  mediana_min: number | null;
+  p90_s: number | null;
+  p90_min: number | null;
+  motivo: string | null;
+}
+
+export interface PainelAndonItem {
+  componente: string;
+  motivo: string;
+  desde: string | null;
+  escopo?: string;
+  card_id?: string | null;
+  por?: string | null;
+  incidente_id?: string | null;
+}
+
+export interface PainelScorecardAgente {
+  nome: string;
+  pubkey?: string | null;
+  papel?: string | null;
+  modelo?: string | null;
+  executor?: {
+    cards_entregues?: number | null;
+    fpy_pct?: number | null;
+    recusas_por_card?: number | null;
+    lead_time_despacho_pr_s?: number | null;
+    lead_time_pr_gate_s?: number | null;
+    retrabalho_rodadas?: number | null;
+    motivos?: Record<string, string>;
+  };
+  revisor?: {
+    gates_emitidos?: number | null;
+    tempo_ci_verde_gate_s?: number | null;
+    falso_negativo?: number | null;
+    falso_positivo?: number | null;
+    motivos?: Record<string, string>;
+  };
+  custos?: {
+    tokens?: number | null;
+    custo_usd?: number | null;
+    motivos?: Record<string, string>;
+  };
+}
+
+export interface PainelOrgfyPayload {
+  schema_version: number;
+  empresa: string;
+  gerado_em: string;
+  gerado_em_ts?: number;
+  scorecard: {
+    janelas: Record<string, { dias: number; agentes: PainelScorecardAgente[] }>;
+    motivo: string | null;
+  };
+  fluxo: {
+    janela_dias?: number;
+    despacho_pr: PainelFluxoFase;
+    pr_ci: PainelFluxoFase;
+    ci_verde_gate: PainelFluxoFase;
+    gate_merge: PainelFluxoFase;
+    meta_ci_verde_gate_min: number;
+    meta_ci_verde_gate_s?: number;
+    ci_verde_gate_dentro_meta: boolean | null;
+    gargalo_atual?: string | null;
+    wip?: { total: number; por_fase: Record<string, number> };
+    motivo: string | null;
+  };
+  andons: {
+    ativo: boolean;
+    total_ativos: number;
+    ativos: PainelAndonItem[];
+    motivo: string | null;
+  };
+  verificador: {
+    dias?: number;
+    total_avaliados: number;
+    total_comparados: number;
+    concordancias: number;
+    divergencias: number;
+    escalados?: number;
+    concordancia_pct: number | null;
+    matriz?: Record<string, number> | null;
+    ultimos_pareceres?: Array<{ pr_id: string; issue_id?: string | null; veredito?: string | null; gate_humano?: string | null; resumo?: string | null; em?: string | null }>;
+    motivo: string | null;
+  };
+  runner?: { sha: string | null; caminho: string | null; promovido_em?: string | null; motivo: string | null };
+  estado?: { caminho: string; ultimo_snapshot: string | null; ultimo_snapshot_em?: string | null; motivo: string | null };
+}
+
+export async function readPainelOrgfy(
+  ctx: Context,
+  slug: string
+): Promise<{ painel: PainelOrgfyPayload | null; painelAusenteMotivo: string | null }> {
+  const raw = await readOrgfyJson<PainelOrgfyPayload | null>(ctx, `.esteira/estado/painel-${slug}.json`, null).catch(() => null);
+  if (!raw || typeof raw !== "object" || typeof raw.schema_version !== "number") {
+    return { painel: null, painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO };
+  }
+  return { painel: raw, painelAusenteMotivo: null };
+}
+
 export interface FactoryStatusPayload {
   projectId: string;
   mode: AutonomyMode;
@@ -311,6 +415,8 @@ export interface FactoryStatusPayload {
     economia?: Record<string, any> | null;
     higiene?: Record<string, any> | null;
   };
+  painel?: PainelOrgfyPayload | null;
+  painelAusenteMotivo?: string | null;
   modelos?: AgentModelEvalRow[];
   evalWinners?: Array<{ provider: string; model: string; score: string; scoreNum: number; latencyMs: number | null; costUsd: string | null }>;
   modelControlPlane?: {
@@ -472,6 +578,8 @@ export function buildEmptyFactoryStatus(tenant: string, reason?: string): Factor
     lessons: [],
     lastDigest: null,
     lastTickAt: null,
+    painel: null,
+    painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO,
     tenant,
     coordenador: "parado",
     modelos: [],
@@ -592,7 +700,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
   const host = (ctx as any)?.host;
 
   const stateRelPath = slug === "orgfy" ? ".esteira/estado/esteira-minima-state.json" : `.esteira/estado/esteira-minima-${slug}-state.json`;
-  const [kpiRes, cards, empresaJson, boardJson, evalMd, projectMd, agentsMd, regrasJson, esteiraState, alcadasJson, spotChecksJson, lessonsJson, digestJson] = await Promise.all([
+  const [kpiRes, cards, empresaJson, boardJson, evalMd, projectMd, agentsMd, regrasJson, esteiraState, alcadasJson, spotChecksJson, lessonsJson, digestJson, painelRes] = await Promise.all([
     fetchKpisEsteira(ctx).catch(() => ({ kpis: null, history: [], error: null })),
     fetchLiveKanbanCards(ctx, { empresa: slug, skipWorktreeScan: true }).catch(() => []),
     readOrgfyJson<any>(ctx, `empresas/${slug}.json`, null).catch(() => null),
@@ -606,6 +714,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     readOrgfyJson<any>(ctx, `.esteira/estado/spot-checks-${slug}.json`, null).catch(() => null),
     readOrgfyJson<any>(ctx, `.esteira/estado/licoes-dinamicas-${slug}.json`, null).catch(() => null),
     readOrgfyJson<any>(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null),
+    readPainelOrgfy(ctx, slug),
   ]);
 
   let modelControlPlane: FactoryStatusPayload["modelControlPlane"] = null;
@@ -1341,6 +1450,8 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       : { disponivel: false },
     lessons: Array.isArray(lessonsJson?.lessons) ? lessonsJson.lessons.filter((l: any) => !l?.forgotten) : [],
     lastDigest: digestJson || null,
+    painel: painelRes.painel,
+    painelAusenteMotivo: painelRes.painelAusenteMotivo,
     ...(spotChecksJson ? { spotChecks: spotChecksJson } : {}),
     modelos,
     modelControlPlane,

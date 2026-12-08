@@ -3500,4 +3500,89 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  test("T78: readPainelOrgfy lê painel-<slug>.json e trata estado vazio sem inventar dados", async () => {
+    const orgfyMod = await import("./plugin.js");
+    assert.equal(typeof orgfyMod.readPainelOrgfy, "function");
+    assert.equal(orgfyMod.PAINEL_AUSENTE_MOTIVO, "esteira ainda não publicou o painel");
+
+    const samplePainel = {
+      schema_version: 1,
+      empresa: "orgfy",
+      gerado_em: "2026-12-08T19:00:00Z",
+      scorecard: {
+        janelas: {
+          "7": { dias: 7, agentes: [{ nome: "bolt", executor: { cards_entregues: 3, fpy_pct: 100, lead_time_despacho_pr_s: 360, retrabalho_rodadas: 0 } }] },
+          "30": { dias: 30, agentes: [] },
+          "90": { dias: 90, agentes: [] },
+        },
+        motivo: null,
+      },
+      fluxo: {
+        despacho_pr: { amostras: 2, mediana_s: 600, mediana_min: 10, p90_s: 600, p90_min: 10, motivo: null },
+        pr_ci: { amostras: 2, mediana_s: 400, mediana_min: 6.67, p90_s: 400, p90_min: 6.67, motivo: null },
+        ci_verde_gate: { amostras: 2, mediana_s: 300, mediana_min: 5, p90_s: 300, p90_min: 5, motivo: null },
+        gate_merge: { amostras: 2, mediana_s: 200, mediana_min: 3.33, p90_s: 200, p90_min: 3.33, motivo: null },
+        meta_ci_verde_gate_min: 10,
+        ci_verde_gate_dentro_meta: true,
+        motivo: null,
+      },
+      andons: {
+        ativo: true,
+        total_ativos: 1,
+        ativos: [{ componente: "merge", motivo: "falha ci", desde: "2026-12-08T18:55:00Z" }],
+        motivo: null,
+      },
+      verificador: {
+        dias: 30,
+        total_avaliados: 4,
+        total_comparados: 4,
+        concordancias: 3,
+        divergencias: 1,
+        concordancia_pct: 75,
+        matriz: { aceito_aceito: 3, aceito_recusado: 0, recusado_aceito: 1, recusado_recusado: 0 },
+        ultimos_pareceres: [],
+        motivo: null,
+      },
+    };
+
+    const ctxComPainel = {
+      host: {
+        readFile: async (p) => {
+          if (String(p).endsWith(".esteira/estado/painel-orgfy.json")) {
+            return JSON.stringify(samplePainel);
+          }
+          throw new Error("ENOENT");
+        },
+      },
+    };
+    const resOk = await orgfyMod.readPainelOrgfy(ctxComPainel, "orgfy");
+    assert.equal(resOk.painelAusenteMotivo, null);
+    assert.ok(resOk.painel);
+    assert.equal(resOk.painel.schema_version, 1);
+    assert.equal(resOk.painel.andons.ativos[0].componente, "merge");
+    assert.equal(resOk.painel.verificador.concordancia_pct, 75);
+
+    const ctxSemPainel = {
+      host: {
+        readFile: async () => {
+          throw new Error("ENOENT");
+        },
+      },
+    };
+    const resVazio = await orgfyMod.readPainelOrgfy(ctxSemPainel, "orgfy");
+    assert.equal(resVazio.painel, null);
+    assert.equal(resVazio.painelAusenteMotivo, "esteira ainda não publicou o painel");
+
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    for (const marker of [
+      "data-andon-banner",
+      "data-painel-fluxo-card",
+      "data-painel-verificador-card",
+      "Verificador (sombra)",
+      "esteira ainda não publicou o painel",
+    ]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T78: ${marker}`);
+    }
+  });
 }
