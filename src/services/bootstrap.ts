@@ -63,18 +63,18 @@ export async function executeBootstrapFlow(
     update("prerequisites", "error", `Falha ao verificar binários: ${err?.message || err}`);
   }
 
-  // 2. Verificação do Repositório OrgFy
-  update("repo", "running", "Executando git worktree prune em REPOS/orgfy...");
+  // 2. Verificação do Repositório OrgFy (somente leitura; nunca rodar git worktree prune)
+  update("repo", "running", "Verificando worktrees de REPOS/orgfy (somente leitura)...");
   try {
     if (ctx?.host?.spawn) {
       const proc = await ctx.host.spawn("git", {
-        args: ["-C", ORGFY_ABS_PATH, "worktree", "prune"],
+        args: ["-C", ORGFY_ABS_PATH, "worktree", "list", "--porcelain"],
       });
       await proc.exited;
     }
     update("repo", "success", "Estrutura REPOS/orgfy e worktrees verificadas.");
   } catch (err: any) {
-    update("repo", "error", `Falha no git worktree prune: ${err?.message || err}`);
+    update("repo", "error", `Falha ao listar worktrees: ${err?.message || err}`);
   }
 
   // 3. Verificação do Canal Nostr #esteira-orgfy
