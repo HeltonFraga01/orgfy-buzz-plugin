@@ -260,7 +260,7 @@ export async function reconcileAgentPresenceAndLocks(
       const reason = isPreBootStale
         ? "ORPHANED_AFTER_RESTART: lock anterior ao boot sem sessão ativa no Buzz Desktop"
         : `ORPHANED_IDLE_${Math.round(idleMs / 60000)}M: agente sem sessão ativa/heartbeat no Buzz Desktop`;
-      await releaseCheckoutLock(ctx, lock.issueId, undefined, true);
+      await releaseCheckoutLock(ctx, lock.issueId, undefined, true, { reason: "vencido", nowMs });
       const releasedItem: OrphanedLockRelease = {
         issueId: lock.issueId,
         agentKey: lock.agentKey,

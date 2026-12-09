@@ -95,6 +95,8 @@ import {
   acquireCheckoutLock,
   releaseCheckoutLock,
   listActiveLocks,
+  findBroadWriteSetPaths,
+  resetGovernanceMemoryStateForTests,
   evaluateBudgetGate,
   evaluateGovernanceAndReact,
   lintCardForDispatch,
@@ -146,6 +148,11 @@ import {
 } from "./components/OrgfyComposerPicker";
 
 export {
+  acquireCheckoutLock,
+  releaseCheckoutLock,
+  listActiveLocks,
+  findBroadWriteSetPaths,
+  resetGovernanceMemoryStateForTests,
   startOrgfyMcpServer,
   persistMcpDiscovery,
   clearMcpDiscovery,

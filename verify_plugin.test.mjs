@@ -3977,4 +3977,196 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T87: ${marker}`);
     }
   });
+
+  test("T152: fila de espera em conflito, wake idempotente no vencimento/liberação (sem assinar como Fundador) e WRITE_SET_TOO_BROAD", async () => {
+    const orgfyMod = await import("./plugin.js");
+    assert.equal(typeof orgfyMod.acquireCheckoutLock, "function");
+    assert.equal(typeof orgfyMod.releaseCheckoutLock, "function");
+    assert.equal(typeof orgfyMod.listActiveLocks, "function");
+    assert.equal(typeof orgfyMod.findBroadWriteSetPaths, "function");
+    assert.equal(typeof orgfyMod.resetGovernanceMemoryStateForTests, "function");
+
+    const makeLockCtx = () => {
+      const files = new Map();
+      const wakes = [];
+      const founderMessages = [];
+      const ctx = {
+        relay: {
+          snapshot: () => ({
+            status: "ready",
+            session: {
+              messages: {
+                send: (...args) => {
+                  founderMessages.push({ kind: "send", args });
+                  return "unexpected";
+                },
+                reply: (...args) => {
+                  founderMessages.push({ kind: "reply", args });
+                  return "unexpected";
+                },
+              },
+            },
+          }),
+        },
+        agents: {
+          snapshot: () => ({
+            agents: [
+              { key: "local:orgfy-otto", name: "OrgFy Otto", pubkey: "1".repeat(64) },
+              { key: "local:orgfy-val", name: "OrgFy Val", pubkey: "2".repeat(64) },
+              { key: "local:orgfy-atlas", name: "OrgFy Atlas", pubkey: "3".repeat(64) },
+            ],
+            running: [],
+          }),
+          sessionState: () => "idle",
+          wake: async (agentKey, payload) => {
+            wakes.push({ agentKey, payload });
+          },
+        },
+        host: {
+          readFile: async (p) => {
+            if (files.has(p)) return new TextEncoder().encode(files.get(p));
+            throw new Error("ENOENT");
+          },
+          writeFile: async (p, content) => {
+            files.set(p, String(content));
+          },
+        },
+      };
+      return { ctx, files, wakes, founderMessages };
+    };
+
+    const chanId = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
+    const issueA = "a152000000000000000000000000000000000000000000000000000000000001";
+    const issueB = "a152000000000000000000000000000000000000000000000000000000000002";
+    const issueC = "a152000000000000000000000000000000000000000000000000000000000003";
+    // 2026-12-08T19:00:00Z = 16:00 em America/Sao_Paulo (-03)
+    const t0 = Date.UTC(2026, 11, 8, 19, 0, 0);
+
+    // 1. Recusa de exclusive_paths amplos (WRITE_SET_TOO_BROAD) e aceitação de subpastas/arquivos específicos
+    orgfyMod.resetGovernanceMemoryStateForTests();
+    const hBroad = makeLockCtx();
+    for (const broad of ["testes", "testes/", "testes/**", "ferramentas", "docs", "specs", "cards", "src", ".", "*", "**", "./**"]) {
+      const r = await orgfyMod.acquireCheckoutLock(hBroad.ctx, issueA, "OrgFy Otto", 30, t0, {
+        exclusivePaths: [broad],
+      });
+      assert.equal(r.ok, false, `path amplo '${broad}' deve ser recusado`);
+      assert.equal(r.code, "WRITE_SET_TOO_BROAD", `código para '${broad}' deve ser WRITE_SET_TOO_BROAD`);
+      assert.match(r.message, /arquivos específicos ou subpasta/i);
+    }
+    for (const okPath of ["testes/esteira-0002/test_x.py", "ferramentas/esteira/", "src/services/governance-engine.ts", "README.md", "package.json", "Makefile"]) {
+      assert.deepEqual(orgfyMod.findBroadWriteSetPaths([okPath]), [], `path válido '${okPath}' deve ser aceito`);
+    }
+
+    // 2. Espera registrada em WRITE_SET_CONFLICT e LOCK_CONFLICT + vencimento por TTL notifica uma única vez (idempotente)
+    orgfyMod.resetGovernanceMemoryStateForTests();
+    const hTtl = makeLockCtx();
+    const acqA = await orgfyMod.acquireCheckoutLock(hTtl.ctx, issueA, "OrgFy Otto", 30, t0, {
+      exclusivePaths: ["src/services/governance-engine.ts"],
+    });
+    assert.equal(acqA.ok, true);
+
+    const confWs = await orgfyMod.acquireCheckoutLock(hTtl.ctx, issueB, "OrgFy Val", 30, t0 + 1000, {
+      exclusivePaths: ["src/services/governance-engine.ts"],
+      channelId: chanId,
+      threadRoot: issueB,
+    });
+    assert.equal(confWs.ok, false);
+    assert.equal(confWs.code, "WRITE_SET_CONFLICT");
+    assert.equal(confWs.waitRegistered, true);
+
+    const confLock = await orgfyMod.acquireCheckoutLock(hTtl.ctx, issueA, "OrgFy Atlas", 30, t0 + 2000, {
+      channelId: chanId,
+      threadRoot: issueC,
+    });
+    assert.equal(confLock.ok, false);
+    assert.equal(confLock.code, "LOCK_CONFLICT");
+    assert.equal(confLock.waitRegistered, true);
+
+    // Verifica persistência da fila waiters em disco
+    const persistedRaw = Array.from(hTtl.files.values())[0];
+    assert.ok(persistedRaw, "orgfy-locks.json deve ser persistido em disco");
+    const persistedObj = JSON.parse(persistedRaw);
+    assert.equal(persistedObj[issueA].waiters.length, 2, "2 esperas devem estar persistidas no lock");
+    assert.equal(persistedObj[issueA].waiters[0].agentKey, "OrgFy Val");
+    assert.deepEqual(persistedObj[issueA].waiters[0].paths, ["src/services/governance-engine.ts"]);
+    assert.equal(persistedObj[issueA].waiters[0].desde, t0 + 1000);
+
+    // Renovar lock preserva waiters
+    const renewA = await orgfyMod.acquireCheckoutLock(hTtl.ctx, issueA, "OrgFy Otto", 30, t0 + 5000, {
+      exclusivePaths: ["src/services/governance-engine.ts"],
+    });
+    assert.equal(renewA.ok, true);
+    assert.equal(renewA.code, "RENEWED");
+    assert.equal(renewA.lock.waiters.length, 2, "renovação deve preservar a fila de espera");
+
+    // Vencimento por TTL (t0 + 35min = 16:35 -03) acorda os 2 waiters uma única vez
+    const tExpired = t0 + 35 * 60 * 1000;
+    const activeAfterExp = await orgfyMod.listActiveLocks(hTtl.ctx, tExpired);
+    assert.equal(activeAfterExp.length, 0);
+    assert.equal(hTtl.wakes.length, 2, "vencimento deve acordar exatamente os 2 agentes em espera");
+    assert.equal(hTtl.founderMessages.length, 0, "NUNCA deve chamar session.messages.send/reply (evita assinar como Fundador)");
+
+    const wakeVal = hTtl.wakes.find((w) => w.agentKey === "local:orgfy-val");
+    assert.ok(wakeVal, "OrgFy Val deve ser acordado via ctx.agents.wake");
+    assert.equal(wakeVal.payload.channel, chanId);
+    assert.equal(wakeVal.payload.root, issueB);
+    assert.equal(
+      wakeVal.payload.text,
+      "@OrgFy Val lock de `src/services/governance-engine.ts` liberado (vencido às 16:35); pode adquirir e seguir"
+    );
+
+    // Idempotência: chamar listActiveLocks de novo (e até recarregar o mesmo snapshot expirado do disco) NÃO notifica novamente
+    const lockFileKey = Array.from(hTtl.files.keys())[0];
+    hTtl.files.set(lockFileKey, persistedRaw);
+    await orgfyMod.listActiveLocks(hTtl.ctx, tExpired + 60_000);
+    assert.equal(hTtl.wakes.length, 2, "notificação deve ser idempotente por (lock, espera)");
+
+    // 3. Liberação explícita acorda quem espera com "(solto às HH:MM)"
+    orgfyMod.resetGovernanceMemoryStateForTests();
+    const hRel = makeLockCtx();
+    await orgfyMod.acquireCheckoutLock(hRel.ctx, issueA, "OrgFy Otto", 30, t0, {
+      exclusivePaths: ["ferramentas/esteira/lock_helper.py"],
+    });
+    await orgfyMod.acquireCheckoutLock(hRel.ctx, issueB, "OrgFy Val", 30, t0 + 1000, {
+      exclusivePaths: ["ferramentas/esteira/lock_helper.py"],
+      channelId: chanId,
+      threadRoot: issueB,
+    });
+    const relRes = await orgfyMod.releaseCheckoutLock(hRel.ctx, issueA, "OrgFy Otto", false, {
+      reason: "solto",
+      nowMs: t0 + 10 * 60 * 1000,
+    });
+    assert.equal(relRes.ok, true);
+    assert.equal(relRes.code, "RELEASED");
+    assert.equal(relRes.notifiedWaiters.length, 1);
+    assert.equal(hRel.wakes.length, 1);
+    assert.equal(hRel.founderMessages.length, 0);
+    assert.equal(
+      hRel.wakes[0].payload.text,
+      "@OrgFy Val lock de `ferramentas/esteira/lock_helper.py` liberado (solto às 16:10); pode adquirir e seguir"
+    );
+
+    // 4. Vencimento por heartbeat parado / órfão (reconcileAgentPresenceAndLocks) acorda quem espera com "(vencido às HH:MM)"
+    orgfyMod.resetGovernanceMemoryStateForTests();
+    const hOrphan = makeLockCtx();
+    await orgfyMod.acquireCheckoutLock(hOrphan.ctx, issueA, "OrgFy Otto", 30, t0, {
+      exclusivePaths: ["src/services/presence-dispatcher.ts"],
+    });
+    await orgfyMod.acquireCheckoutLock(hOrphan.ctx, issueB, "OrgFy Val", 30, t0 + 1000, {
+      exclusivePaths: ["src/services/presence-dispatcher.ts"],
+      channelId: chanId,
+      threadRoot: issueB,
+    });
+    const recon = await orgfyMod.reconcileAgentPresenceAndLocks(hOrphan.ctx, {
+      nowMs: t0 + 5 * 60 * 1000,
+      orphanGraceMs: 3 * 60 * 1000,
+    });
+    assert.equal(recon.orphanedReleased.length, 1);
+    assert.equal(hOrphan.wakes.length, 1);
+    assert.equal(hOrphan.founderMessages.length, 0);
+    assert.equal(
+      hOrphan.wakes[0].payload.text,
+      "@OrgFy Val lock de `src/services/presence-dispatcher.ts` liberado (vencido às 16:05); pode adquirir e seguir"
+    );
+  });
 }

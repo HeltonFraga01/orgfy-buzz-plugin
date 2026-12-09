@@ -1328,6 +1328,9 @@ async function fetchGooseLoopRadar(ctx) {
 }
 const STOPPED_RADAR_TTL_MS = 15 * 60 * 1e3;
 const stoppedRadarRecords = [];
+function resetStoppedSessionsForRadarForTests() {
+  stoppedRadarRecords.length = 0;
+}
 function recordStoppedSessionForRadar(input) {
   const nowMs = input.nowMs ?? Date.now();
   for (let i = stoppedRadarRecords.length - 1; i >= 0; i--) {
@@ -5532,7 +5535,7 @@ async function reconcileAgentPresenceAndLocks(ctx, options = {}) {
       }
     } else if (isPreBootStale || idleMs >= orphanGraceMs) {
       const reason = isPreBootStale ? "ORPHANED_AFTER_RESTART: lock anterior ao boot sem sessão ativa no Buzz Desktop" : `ORPHANED_IDLE_${Math.round(idleMs / 6e4)}M: agente sem sessão ativa/heartbeat no Buzz Desktop`;
-      await releaseCheckoutLock(ctx, lock.issueId, void 0, true);
+      await releaseCheckoutLock(ctx, lock.issueId, void 0, true, { reason: "vencido", nowMs });
       const releasedItem = {
         issueId: lock.issueId,
         agentKey: lock.agentKey,
@@ -6008,52 +6011,203 @@ const SESSION_LIMITS_FILE_PATH = `${SCRATCH_ROOT}/orgfy-session-limits.json`;
 const DEFAULT_LOCK_TTL_MS = 30 * 60 * 1e3;
 const DEFAULT_COOLDOWN_MS = 15 * 60 * 1e3;
 const memoryLocks = /* @__PURE__ */ new Map();
+const notifiedLockWaiters = /* @__PURE__ */ new Set();
 const alertCooldowns = /* @__PURE__ */ new Map();
 const lastHealedProviderErrorTs = /* @__PURE__ */ new Map();
+function resetGovernanceMemoryStateForTests() {
+  memoryLocks.clear();
+  notifiedLockWaiters.clear();
+  alertCooldowns.clear();
+  lastHealedProviderErrorTs.clear();
+  resetStoppedSessionsForRadarForTests();
+}
+function parseWaitersFromRaw(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const issueId = String(item.issueId || "").trim();
+    const agentKey = String(item.agentKey || "").trim();
+    if (!issueId || !agentKey) continue;
+    const paths = Array.isArray(item.paths) ? item.paths.filter((p) => typeof p === "string" && p.trim()).map((p) => p.trim()) : [];
+    out.push({
+      issueId,
+      agentKey,
+      paths,
+      desde: typeof item.desde === "number" && Number.isFinite(item.desde) ? item.desde : Date.now(),
+      channelId: typeof item.channelId === "string" && item.channelId.trim() ? item.channelId.trim() : void 0,
+      threadRoot: typeof item.threadRoot === "string" && item.threadRoot.trim() ? item.threadRoot.trim() : void 0
+    });
+  }
+  return out.length > 0 ? out : void 0;
+}
+function parseLockRecordFromRaw(k, v2, nowMs) {
+  if (!v2 || typeof v2.agentKey !== "string" || typeof v2.expiresAt !== "number") return null;
+  return {
+    issueId: k,
+    agentKey: v2.agentKey,
+    acquiredAt: Number(v2.acquiredAt || nowMs),
+    expiresAt: v2.expiresAt,
+    lastHeartbeatAt: typeof v2.lastHeartbeatAt === "number" ? v2.lastHeartbeatAt : Number(v2.acquiredAt || nowMs),
+    title: typeof v2.title === "string" ? v2.title : void 0,
+    owner: typeof v2.owner === "string" ? v2.owner : void 0,
+    revisor: typeof v2.revisor === "string" ? v2.revisor : void 0,
+    acceptanceCommand: typeof v2.acceptanceCommand === "string" ? v2.acceptanceCommand : void 0,
+    branch: typeof v2.branch === "string" ? v2.branch : void 0,
+    exclusivePaths: Array.isArray(v2.exclusivePaths) ? v2.exclusivePaths.filter((p) => typeof p === "string" && p.trim()) : void 0,
+    waiters: parseWaitersFromRaw(v2.waiters)
+  };
+}
+function formatLockEventTimeHHMM(nowMs) {
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(new Date(nowMs));
+  } catch {
+    const d = new Date(nowMs);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+}
+function resolveAgentDisplayNameFromSnapshot(agentsApi, query) {
+  const clean = String(query || "").trim();
+  if (!clean || !(agentsApi == null ? void 0 : agentsApi.snapshot)) return clean;
+  try {
+    const snap = agentsApi.snapshot() || {};
+    const pool = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const list of [snap.running, snap.agents]) {
+      if (!Array.isArray(list)) continue;
+      for (const a of list) {
+        if (!a) continue;
+        const id = String(a.key || a.pubkey || a.name || "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        pool.push(a);
+      }
+    }
+    const lower = clean.toLowerCase();
+    const matched = pool.find((a) => String(a.key || "").toLowerCase() === lower) || pool.find((a) => String(a.pubkey || "").toLowerCase() === lower) || pool.find((a) => String(a.name || "").toLowerCase() === lower) || pool.find((a) => String(a.name || "").toLowerCase().includes(lower));
+    return String((matched == null ? void 0 : matched.name) || clean).trim();
+  } catch {
+    return clean;
+  }
+}
+function registerLockWaiter(lock, waiter) {
+  const list = Array.isArray(lock.waiters) ? [...lock.waiters] : [];
+  const idx = list.findIndex(
+    (w) => w.issueId.toLowerCase() === waiter.issueId.toLowerCase() && w.agentKey.toLowerCase() === waiter.agentKey.toLowerCase()
+  );
+  const mergedPaths = Array.from(new Set(waiter.paths.filter(Boolean)));
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] = {
+      ...prev,
+      paths: Array.from(/* @__PURE__ */ new Set([...prev.paths || [], ...mergedPaths])),
+      channelId: waiter.channelId || prev.channelId,
+      threadRoot: waiter.threadRoot || prev.threadRoot
+    };
+  } else {
+    list.push({
+      issueId: waiter.issueId,
+      agentKey: waiter.agentKey,
+      paths: mergedPaths,
+      desde: waiter.desde,
+      channelId: waiter.channelId,
+      threadRoot: waiter.threadRoot
+    });
+  }
+  lock.waiters = list;
+  return true;
+}
+async function notifyLockWaiters(ctx, lock, reason, nowMs) {
+  const waiters = Array.isArray(lock.waiters) ? lock.waiters : [];
+  if (waiters.length === 0) return [];
+  const agentsApi = ctx == null ? void 0 : ctx.agents;
+  const hhmm = formatLockEventTimeHHMM(nowMs);
+  const notified = [];
+  for (const w of waiters) {
+    const idempotencyKey = `${lock.issueId}::${lock.acquiredAt}::${w.issueId}::${w.agentKey.toLowerCase()}::${w.desde}`;
+    if (notifiedLockWaiters.has(idempotencyKey)) {
+      continue;
+    }
+    notifiedLockWaiters.add(idempotencyKey);
+    const paths = w.paths && w.paths.length > 0 ? w.paths : lock.exclusivePaths || [lock.issueId];
+    const pathsLabel = paths.join(", ");
+    const targetAgentKey = resolveAgentKeyFromSnapshot(agentsApi, w.agentKey);
+    const mentionName = resolveAgentDisplayNameFromSnapshot(agentsApi, w.agentKey);
+    const channel = w.channelId || DEFAULT_ORGFY_CHANNEL;
+    const threadRoot = w.threadRoot || (/^[0-9a-f]{64}$/i.test(w.issueId) ? w.issueId.toLowerCase() : void 0);
+    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm}); pode adquirir e seguir`;
+    if (agentsApi == null ? void 0 : agentsApi.wake) {
+      try {
+        await agentsApi.wake(targetAgentKey, {
+          channel,
+          ...threadRoot ? { root: threadRoot } : {},
+          text
+        });
+        notified.push({ issueId: w.issueId, agentKey: w.agentKey, paths });
+      } catch (err) {
+        console.warn("[ORGFY] Falha ao acordar agente em espera de lock via ctx.agents.wake:", {
+          waiter: w.agentKey,
+          issueId: w.issueId,
+          err
+        });
+      }
+    }
+  }
+  return notified;
+}
 function purgeExpiredLocks(now) {
-  let removed = 0;
+  const removed = [];
   for (const [key, rec] of memoryLocks.entries()) {
     if (rec.expiresAt <= now) {
       memoryLocks.delete(key);
-      removed++;
+      removed.push(rec);
     }
   }
   return removed;
 }
+async function purgeAndNotifyExpiredLocks(ctx, nowMs, extraExpired = []) {
+  const removedInMem = purgeExpiredLocks(nowMs);
+  const allExpired = [...removedInMem, ...extraExpired];
+  if (allExpired.length > 0) {
+    await persistLocksToDisk(ctx);
+    for (const rec of allExpired) {
+      await notifyLockWaiters(ctx, rec, "vencido", nowMs);
+    }
+  }
+  return allExpired;
+}
 async function syncLocksFromDisk(ctx, nowMs = Date.now()) {
   const host = ctx.host;
-  if (!(host == null ? void 0 : host.readFile)) return 0;
+  if (!(host == null ? void 0 : host.readFile)) return { expiredOnDisk: 0, expiredRecords: [] };
   let expiredOnDisk = 0;
+  const expiredRecords = [];
   try {
     const raw = await host.readFile(LOCKS_FILE_PATH);
     const text = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder("utf-8").decode(raw) : raw instanceof ArrayBuffer ? new TextDecoder("utf-8").decode(new Uint8Array(raw)) : ArrayBuffer.isView(raw) ? new TextDecoder("utf-8").decode(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)) : String(raw ?? "");
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       for (const [k, v2] of Object.entries(parsed)) {
-        if (v2 && typeof v2.agentKey === "string" && typeof v2.expiresAt === "number" && v2.expiresAt > nowMs) {
+        const rec = parseLockRecordFromRaw(k, v2, nowMs);
+        if (rec && rec.expiresAt > nowMs) {
           if (!memoryLocks.has(k)) {
-            memoryLocks.set(k, {
-              issueId: k,
-              agentKey: v2.agentKey,
-              acquiredAt: Number(v2.acquiredAt || nowMs),
-              expiresAt: v2.expiresAt,
-              lastHeartbeatAt: typeof v2.lastHeartbeatAt === "number" ? v2.lastHeartbeatAt : Number(v2.acquiredAt || nowMs),
-              title: typeof v2.title === "string" ? v2.title : void 0,
-              owner: typeof v2.owner === "string" ? v2.owner : void 0,
-              revisor: typeof v2.revisor === "string" ? v2.revisor : void 0,
-              acceptanceCommand: typeof v2.acceptanceCommand === "string" ? v2.acceptanceCommand : void 0,
-              branch: typeof v2.branch === "string" ? v2.branch : void 0,
-              exclusivePaths: Array.isArray(v2.exclusivePaths) ? v2.exclusivePaths.filter((p) => typeof p === "string" && p.trim()) : void 0
-            });
+            memoryLocks.set(k, rec);
           }
         } else {
           expiredOnDisk++;
+          if (rec && !memoryLocks.has(k)) {
+            expiredRecords.push(rec);
+          }
         }
       }
     }
   } catch {
   }
-  return expiredOnDisk;
+  return { expiredOnDisk, expiredRecords };
 }
 async function persistLocksToDisk(ctx) {
   const host = ctx.host;
@@ -6081,6 +6235,20 @@ async function persistLocksToDisk(ctx) {
     }
   }
 }
+const KNOWN_ROOT_FILENAMES = /* @__PURE__ */ new Set([
+  "makefile",
+  "dockerfile",
+  "license",
+  "readme",
+  "changelog",
+  "procfile",
+  "justfile",
+  "gemfile",
+  "rakefile",
+  "brewfile",
+  "jenkinsfile",
+  "vagrantfile"
+]);
 function normalizeExclusivePath(raw) {
   return String(raw || "").trim().replace(/^\.\//, "").replace(/\/+/g, "/").replace(/\/$/, "");
 }
@@ -6088,6 +6256,37 @@ function normalizeExclusivePaths(paths) {
   if (!Array.isArray(paths)) return void 0;
   const cleaned = Array.from(new Set(paths.map(normalizeExclusivePath).filter(Boolean)));
   return cleaned.length > 0 ? cleaned : void 0;
+}
+function findBroadWriteSetPaths(paths) {
+  if (!Array.isArray(paths)) return [];
+  const broad = [];
+  for (const rawInput of paths) {
+    const raw = String(rawInput || "").trim();
+    if (!raw) continue;
+    const hadTrailingSlashOrGlob = /\/(\*+\/?)*$/.test(raw);
+    const cleaned = raw.replace(/^\.\//, "").replace(/^\/+/, "").replace(/\/+/g, "/").replace(/(\/\*\*|\/*\*|\/)+$/g, "").trim();
+    if (!cleaned || cleaned === "." || cleaned === "*" || cleaned === "**") {
+      broad.push(raw);
+      continue;
+    }
+    const segments = cleaned.split("/").filter(Boolean);
+    if (segments.length === 0 || segments.every((s) => s === "*" || s === "**" || s === ".")) {
+      broad.push(raw);
+      continue;
+    }
+    if (segments.length === 1) {
+      const seg = segments[0];
+      if (hadTrailingSlashOrGlob || /[*?\[]/.test(seg)) {
+        broad.push(raw);
+        continue;
+      }
+      const isRootFile = /^[^/]+\.[a-z0-9_-]{1,12}$/i.test(seg) || /^\.[a-z0-9._-]+$/i.test(seg) || KNOWN_ROOT_FILENAMES.has(seg.toLowerCase());
+      if (!isRootFile) {
+        broad.push(raw);
+      }
+    }
+  }
+  return Array.from(new Set(broad));
 }
 function pathsOverlap(a, b) {
   const na = normalizeExclusivePath(a);
@@ -6118,7 +6317,7 @@ function findWriteSetOverlap(requestedPaths, activeLocks, ignoreIssueId, nowMs) 
   return null;
 }
 async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_TTL_MS, nowMs = Date.now(), meta) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s;
   const rawIssue = String(issueId || "").trim();
   const cleanIssue = await resolveFullNostrIssueId(ctx, rawIssue);
   const cleanAgent = String(agentKey || "").trim();
@@ -6137,8 +6336,17 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
       message: `INVALID_SYNTHETIC_ID: issueId '${cleanIssue}' parece um prefixo repetido artificialmente. Informe o ID Nostr real (64 hex) ou apenas o prefixo de 8 chars para resolução automática.`
     };
   }
-  await syncLocksFromDisk(ctx);
-  purgeExpiredLocks(nowMs);
+  const broadPaths = findBroadWriteSetPaths(meta == null ? void 0 : meta.exclusivePaths);
+  if (broadPaths.length > 0) {
+    return {
+      ok: false,
+      code: "WRITE_SET_TOO_BROAD",
+      conflictingPaths: broadPaths,
+      message: `WRITE_SET_TOO_BROAD: exclusive_paths amplo demais (${broadPaths.join(", ")}). Informe arquivos específicos ou subpasta (ex.: src/servico/arquivo.ts ou testes/subpasta/) em vez de diretórios raiz inteiros.`
+    };
+  }
+  const { expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
   const shortKey = cleanIssue.slice(0, 8);
   const existing = memoryLocks.get(cleanIssue) || (cleanIssue.length === 64 ? memoryLocks.get(shortKey) : void 0);
   const requestedExclusivePaths = normalizeExclusivePaths(meta == null ? void 0 : meta.exclusivePaths);
@@ -6149,14 +6357,24 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
     nowMs
   );
   if (writeSetConflict) {
+    registerLockWaiter(writeSetConflict.lock, {
+      issueId: cleanIssue,
+      agentKey: cleanAgent,
+      paths: writeSetConflict.overlappingPaths,
+      desde: nowMs,
+      channelId: ((_a = meta == null ? void 0 : meta.channelId) == null ? void 0 : _a.trim()) || void 0,
+      threadRoot: ((_b = meta == null ? void 0 : meta.threadRoot) == null ? void 0 : _b.trim()) || void 0
+    });
+    await persistLocksToDisk(ctx);
     return {
       ok: false,
       code: "WRITE_SET_CONFLICT",
       conflictOwner: writeSetConflict.lock.agentKey,
       conflictIssueId: writeSetConflict.lock.issueId,
       conflictingPaths: writeSetConflict.overlappingPaths,
+      waitRegistered: true,
       lock: writeSetConflict.lock,
-      message: `WRITE_SET_CONFLICT: Escrita exclusiva em conflito (${writeSetConflict.overlappingPaths.join(", ")}) com card ${writeSetConflict.lock.issueId} reservado por ${writeSetConflict.lock.agentKey}. Aguarde o merge ou segregue os arquivos antes de iniciar em paralelo.`
+      message: `WRITE_SET_CONFLICT: Escrita exclusiva em conflito (${writeSetConflict.overlappingPaths.join(", ")}) com card ${writeSetConflict.lock.issueId} reservado por ${writeSetConflict.lock.agentKey}. Espera registrada — você será acordado na thread assim que o lock for liberado ou vencer.`
     };
   }
   if (existing && existing.expiresAt > nowMs) {
@@ -6170,12 +6388,13 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
         acquiredAt: existing.acquiredAt,
         expiresAt: nowMs + normalizedTtlMs,
         lastHeartbeatAt: nowMs,
-        title: ((_a = meta == null ? void 0 : meta.title) == null ? void 0 : _a.trim()) || existing.title,
-        owner: ((_b = meta == null ? void 0 : meta.owner) == null ? void 0 : _b.trim()) || existing.owner,
-        revisor: ((_c = meta == null ? void 0 : meta.revisor) == null ? void 0 : _c.trim()) || existing.revisor,
-        acceptanceCommand: ((_d = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _d.trim()) || existing.acceptanceCommand,
-        branch: ((_e = meta == null ? void 0 : meta.branch) == null ? void 0 : _e.trim()) || existing.branch,
-        exclusivePaths: requestedExclusivePaths || existing.exclusivePaths
+        title: ((_c = meta == null ? void 0 : meta.title) == null ? void 0 : _c.trim()) || existing.title,
+        owner: ((_d = meta == null ? void 0 : meta.owner) == null ? void 0 : _d.trim()) || existing.owner,
+        revisor: ((_e = meta == null ? void 0 : meta.revisor) == null ? void 0 : _e.trim()) || existing.revisor,
+        acceptanceCommand: ((_f = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _f.trim()) || existing.acceptanceCommand,
+        branch: ((_g = meta == null ? void 0 : meta.branch) == null ? void 0 : _g.trim()) || existing.branch,
+        exclusivePaths: requestedExclusivePaths || existing.exclusivePaths,
+        waiters: existing.waiters
       };
       memoryLocks.set(cleanIssue, renewed);
       await persistLocksToDisk(ctx);
@@ -6192,7 +6411,7 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
       const candidates = [cleanAgent];
       if (meta == null ? void 0 : meta.owner) candidates.push(String(meta.owner));
       try {
-        const snap = (_g = (_f = ctx.agents) == null ? void 0 : _f.snapshot) == null ? void 0 : _g.call(_f);
+        const snap = (_i = (_h = ctx.agents) == null ? void 0 : _h.snapshot) == null ? void 0 : _i.call(_h);
         const pool = [...Array.isArray(snap == null ? void 0 : snap.running) ? snap.running : [], ...Array.isArray(snap == null ? void 0 : snap.agents) ? snap.agents : []];
         const matched = pool.find(
           (a) => String((a == null ? void 0 : a.key) || "").toLowerCase() === cleanAgent.toLowerCase() || String((a == null ? void 0 : a.pubkey) || "").toLowerCase() === cleanAgent.toLowerCase()
@@ -6208,12 +6427,14 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
         agentKey: cleanAgent,
         acquiredAt: nowMs,
         expiresAt: nowMs + normalizedTtlMs,
-        title: ((_h = meta == null ? void 0 : meta.title) == null ? void 0 : _h.trim()) || existing.title,
+        lastHeartbeatAt: nowMs,
+        title: ((_j = meta == null ? void 0 : meta.title) == null ? void 0 : _j.trim()) || existing.title,
         owner: existing.owner,
         revisor: existing.revisor,
-        acceptanceCommand: ((_i = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _i.trim()) || existing.acceptanceCommand,
-        branch: ((_j = meta == null ? void 0 : meta.branch) == null ? void 0 : _j.trim()) || existing.branch,
-        exclusivePaths: requestedExclusivePaths || existing.exclusivePaths
+        acceptanceCommand: ((_k = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _k.trim()) || existing.acceptanceCommand,
+        branch: ((_l = meta == null ? void 0 : meta.branch) == null ? void 0 : _l.trim()) || existing.branch,
+        exclusivePaths: requestedExclusivePaths || existing.exclusivePaths,
+        waiters: existing.waiters
       };
       memoryLocks.set(cleanIssue, handedOff);
       await persistLocksToDisk(ctx);
@@ -6224,12 +6445,23 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
         message: `Handoff automático de lock para o revisor designado (${designatedRevisor}) no card ${cleanIssue}.`
       };
     }
+    const waitPaths = requestedExclusivePaths || existing.exclusivePaths || [cleanIssue];
+    registerLockWaiter(existing, {
+      issueId: cleanIssue,
+      agentKey: cleanAgent,
+      paths: waitPaths,
+      desde: nowMs,
+      channelId: ((_m2 = meta == null ? void 0 : meta.channelId) == null ? void 0 : _m2.trim()) || void 0,
+      threadRoot: ((_n = meta == null ? void 0 : meta.threadRoot) == null ? void 0 : _n.trim()) || void 0
+    });
+    await persistLocksToDisk(ctx);
     return {
       ok: false,
       code: "LOCK_CONFLICT",
       conflictOwner: existing.agentKey,
+      waitRegistered: true,
       lock: existing,
-      message: `LOCK_CONFLICT: Card ${cleanIssue} já está reservado por ${existing.agentKey} até ${new Date(existing.expiresAt).toISOString()}.`
+      message: `LOCK_CONFLICT: Card ${cleanIssue} já está reservado por ${existing.agentKey} até ${new Date(existing.expiresAt).toISOString()}. Espera registrada — você será acordado na thread assim que o lock for liberado ou vencer.`
     };
   }
   const created = {
@@ -6238,11 +6470,11 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
     acquiredAt: nowMs,
     expiresAt: nowMs + normalizedTtlMs,
     lastHeartbeatAt: nowMs,
-    title: ((_k = meta == null ? void 0 : meta.title) == null ? void 0 : _k.trim()) || void 0,
-    owner: ((_l = meta == null ? void 0 : meta.owner) == null ? void 0 : _l.trim()) || void 0,
-    revisor: ((_m2 = meta == null ? void 0 : meta.revisor) == null ? void 0 : _m2.trim()) || void 0,
-    acceptanceCommand: ((_n = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _n.trim()) || void 0,
-    branch: ((_o = meta == null ? void 0 : meta.branch) == null ? void 0 : _o.trim()) || void 0,
+    title: ((_o = meta == null ? void 0 : meta.title) == null ? void 0 : _o.trim()) || void 0,
+    owner: ((_p = meta == null ? void 0 : meta.owner) == null ? void 0 : _p.trim()) || void 0,
+    revisor: ((_q = meta == null ? void 0 : meta.revisor) == null ? void 0 : _q.trim()) || void 0,
+    acceptanceCommand: ((_r = meta == null ? void 0 : meta.acceptanceCommand) == null ? void 0 : _r.trim()) || void 0,
+    branch: ((_s = meta == null ? void 0 : meta.branch) == null ? void 0 : _s.trim()) || void 0,
     exclusivePaths: requestedExclusivePaths
   };
   memoryLocks.set(cleanIssue, created);
@@ -6254,11 +6486,13 @@ async function acquireCheckoutLock(ctx, issueId, agentKey, ttlMs = DEFAULT_LOCK_
     message: `Lock atômico adquirido para ${cleanIssue} por ${cleanAgent}.`
   };
 }
-async function releaseCheckoutLock(ctx, issueId, agentKey, force = false) {
+async function releaseCheckoutLock(ctx, issueId, agentKey, force = false, options) {
+  const nowMs = (options == null ? void 0 : options.nowMs) ?? Date.now();
+  const reason = (options == null ? void 0 : options.reason) === "vencido" ? "vencido" : "solto";
   const rawIssue = String(issueId || "").trim();
   const cleanIssue = await resolveFullNostrIssueId(ctx, rawIssue);
-  await syncLocksFromDisk(ctx);
-  purgeExpiredLocks(Date.now());
+  const { expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
   const shortKey = cleanIssue.slice(0, 8);
   const existing = memoryLocks.get(cleanIssue) || memoryLocks.get(rawIssue) || memoryLocks.get(shortKey);
   if (!existing) {
@@ -6278,16 +6512,18 @@ async function releaseCheckoutLock(ctx, issueId, agentKey, force = false) {
   }
   memoryLocks.delete(existing.issueId);
   await persistLocksToDisk(ctx);
+  const notifiedWaiters = await notifyLockWaiters(ctx, existing, reason, nowMs);
   return {
     ok: true,
     code: "RELEASED",
+    notifiedWaiters,
     message: `Lock de ${existing.issueId} liberado com sucesso.`
   };
 }
 async function listActiveLocks(ctx, nowMs = Date.now()) {
-  const expiredOnDisk = await syncLocksFromDisk(ctx, nowMs);
-  const removedInMem = purgeExpiredLocks(nowMs);
-  if (expiredOnDisk > 0 || removedInMem > 0) {
+  const { expiredOnDisk, expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  const removed = await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
+  if (expiredOnDisk > 0 && removed.length === 0) {
     await persistLocksToDisk(ctx);
   }
   return Array.from(memoryLocks.values());
@@ -10882,11 +11118,14 @@ function buildUnifiedOrgfyTools(ctx) {
           revisor: { type: "string" },
           acceptance_command: { type: "string" },
           branch: { type: "string" },
-          exclusive_paths: { type: "array", items: { type: "string" }, description: "Paths de Escrita exclusiva para detectar colisão paralela (WRITE_SET_CONFLICT)" }
+          exclusive_paths: { type: "array", items: { type: "string" }, description: "Paths de Escrita exclusiva para detectar colisão paralela (WRITE_SET_CONFLICT)" },
+          channel_id: { type: "string", description: "Canal da thread do card para acordar caso fique em espera" },
+          thread_root: { type: "string", description: "Thread root do card para acordar caso fique em espera" }
         },
         required: ["action"]
       },
-      execute: async (args) => {
+      execute: async (args, meta) => {
+        var _a, _b;
         const action = args == null ? void 0 : args.action;
         if (action === "list") {
           const locks = await listActiveLocks(ctx);
@@ -10902,7 +11141,9 @@ function buildUnifiedOrgfyTools(ctx) {
             revisor: args == null ? void 0 : args.revisor,
             acceptanceCommand: args == null ? void 0 : args.acceptance_command,
             branch: args == null ? void 0 : args.branch,
-            exclusivePaths: Array.isArray(args == null ? void 0 : args.exclusive_paths) ? args.exclusive_paths : void 0
+            exclusivePaths: Array.isArray(args == null ? void 0 : args.exclusive_paths) ? args.exclusive_paths : void 0,
+            channelId: (args == null ? void 0 : args.channel_id) || (args == null ? void 0 : args.channelId) || ((_a = meta == null ? void 0 : meta.context) == null ? void 0 : _a.channel),
+            threadRoot: (args == null ? void 0 : args.thread_root) || (args == null ? void 0 : args.threadRoot) || ((_b = meta == null ? void 0 : meta.context) == null ? void 0 : _b.root)
           });
           return { text: JSON.stringify(res, null, 2), isError: !res.ok };
         }
@@ -77027,6 +77268,7 @@ export {
   TENANTS,
   THEME,
   VERIFIED_TOOLCALL_FAILOVER_CHAIN,
+  acquireCheckoutLock,
   apply,
   applyStepUpdateToMarkdown,
   attachFactoryShadowStyles,
@@ -77065,6 +77307,7 @@ export {
   fetchFactoryStatus,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
+  findBroadWriteSetPaths,
   formatOrgfyAttentionText,
   formatTextWithNostrMentions,
   formatarAlcadaCard,
@@ -77081,6 +77324,7 @@ export {
   inject,
   insertOrgfyPickerEntry,
   isUnsupportedAgentModel,
+  listActiveLocks,
   listBuzzDocs,
   normalizarListaRevisores,
   normalizeMcpHeaders,
@@ -77104,8 +77348,10 @@ export {
   reconcileAgentPresenceAndLocks,
   reconcileAgentsViaBuzzApi,
   registerBuzzNativeIntegrations,
+  releaseCheckoutLock,
   renderFactoryOverviewPanel,
   requestModelFailover,
+  resetGovernanceMemoryStateForTests,
   resetPresenceStateForTests,
   resetTelemetryForTests,
   resetThreadWakeGuardForTests,

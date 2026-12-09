@@ -11,6 +11,15 @@ import {
 import { requestModelFailover } from "./model-failover";
 import { reconcileAgentPresenceAndLocks } from "./presence-dispatcher";
 
+export interface LockWaiterRecord {
+  issueId: string;
+  agentKey: string;
+  paths: string[];
+  desde: number;
+  channelId?: string;
+  threadRoot?: string;
+}
+
 export interface CheckoutLockRecord {
   issueId: string;
   agentKey: string;
@@ -23,6 +32,7 @@ export interface CheckoutLockRecord {
   acceptanceCommand?: string;
   branch?: string;
   exclusivePaths?: string[];
+  waiters?: LockWaiterRecord[];
 }
 
 export interface LockMetadataInput {
@@ -32,6 +42,8 @@ export interface LockMetadataInput {
   acceptanceCommand?: string;
   branch?: string;
   exclusivePaths?: string[];
+  channelId?: string;
+  threadRoot?: string;
 }
 
 async function resolveFullNostrIssueId(ctx: Context, rawId: string): Promise<string> {
@@ -73,11 +85,21 @@ async function resolveFullNostrIssueId(ctx: Context, rawId: string): Promise<str
 
 export interface LockActionResult {
   ok: boolean;
-  code: "ACQUIRED" | "RENEWED" | "LOCK_CONFLICT" | "WRITE_SET_CONFLICT" | "RELEASED" | "NOT_FOUND" | "OWNER_MISMATCH";
+  code:
+    | "ACQUIRED"
+    | "RENEWED"
+    | "LOCK_CONFLICT"
+    | "WRITE_SET_CONFLICT"
+    | "WRITE_SET_TOO_BROAD"
+    | "RELEASED"
+    | "NOT_FOUND"
+    | "OWNER_MISMATCH";
   lock?: CheckoutLockRecord;
   conflictOwner?: string;
   conflictIssueId?: string;
   conflictingPaths?: string[];
+  waitRegistered?: boolean;
+  notifiedWaiters?: Array<{ issueId: string; agentKey: string; paths: string[] }>;
   message: string;
 }
 
@@ -129,31 +151,227 @@ const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000; // 15 min
 
 // Estado em memória (determinístico para runtime + testes unitários)
 const memoryLocks = new Map<string, CheckoutLockRecord>();
+const notifiedLockWaiters = new Set<string>();
 const alertCooldowns = new Map<string, number>();
 const lastHealedProviderErrorTs = new Map<string, number>();
 
 export function resetGovernanceMemoryStateForTests(): void {
   memoryLocks.clear();
+  notifiedLockWaiters.clear();
   alertCooldowns.clear();
   lastHealedProviderErrorTs.clear();
   resetStoppedSessionsForRadarForTests();
 }
 
-function purgeExpiredLocks(now: number): number {
-  let removed = 0;
+function parseWaitersFromRaw(raw: any): LockWaiterRecord[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: LockWaiterRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const issueId = String(item.issueId || "").trim();
+    const agentKey = String(item.agentKey || "").trim();
+    if (!issueId || !agentKey) continue;
+    const paths = Array.isArray(item.paths)
+      ? item.paths.filter((p: any) => typeof p === "string" && p.trim()).map((p: string) => p.trim())
+      : [];
+    out.push({
+      issueId,
+      agentKey,
+      paths,
+      desde: typeof item.desde === "number" && Number.isFinite(item.desde) ? item.desde : Date.now(),
+      channelId: typeof item.channelId === "string" && item.channelId.trim() ? item.channelId.trim() : undefined,
+      threadRoot: typeof item.threadRoot === "string" && item.threadRoot.trim() ? item.threadRoot.trim() : undefined,
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function parseLockRecordFromRaw(k: string, v: any, nowMs: number): CheckoutLockRecord | null {
+  if (!v || typeof v.agentKey !== "string" || typeof v.expiresAt !== "number") return null;
+  return {
+    issueId: k,
+    agentKey: v.agentKey,
+    acquiredAt: Number(v.acquiredAt || nowMs),
+    expiresAt: v.expiresAt,
+    lastHeartbeatAt: typeof v.lastHeartbeatAt === "number" ? v.lastHeartbeatAt : Number(v.acquiredAt || nowMs),
+    title: typeof v.title === "string" ? v.title : undefined,
+    owner: typeof v.owner === "string" ? v.owner : undefined,
+    revisor: typeof v.revisor === "string" ? v.revisor : undefined,
+    acceptanceCommand: typeof v.acceptanceCommand === "string" ? v.acceptanceCommand : undefined,
+    branch: typeof v.branch === "string" ? v.branch : undefined,
+    exclusivePaths: Array.isArray(v.exclusivePaths)
+      ? v.exclusivePaths.filter((p: any) => typeof p === "string" && p.trim())
+      : undefined,
+    waiters: parseWaitersFromRaw(v.waiters),
+  };
+}
+
+function formatLockEventTimeHHMM(nowMs: number): string {
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(nowMs));
+  } catch {
+    const d = new Date(nowMs);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+}
+
+function resolveAgentDisplayNameFromSnapshot(agentsApi: any, query: string): string {
+  const clean = String(query || "").trim();
+  if (!clean || !agentsApi?.snapshot) return clean;
+  try {
+    const snap = agentsApi.snapshot() || {};
+    const pool: any[] = [];
+    const seen = new Set<string>();
+    for (const list of [snap.running, snap.agents]) {
+      if (!Array.isArray(list)) continue;
+      for (const a of list) {
+        if (!a) continue;
+        const id = String(a.key || a.pubkey || a.name || "");
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        pool.push(a);
+      }
+    }
+    const lower = clean.toLowerCase();
+    const matched =
+      pool.find((a) => String(a.key || "").toLowerCase() === lower) ||
+      pool.find((a) => String(a.pubkey || "").toLowerCase() === lower) ||
+      pool.find((a) => String(a.name || "").toLowerCase() === lower) ||
+      pool.find((a) => String(a.name || "").toLowerCase().includes(lower));
+    return String(matched?.name || clean).trim();
+  } catch {
+    return clean;
+  }
+}
+
+function registerLockWaiter(
+  lock: CheckoutLockRecord,
+  waiter: {
+    issueId: string;
+    agentKey: string;
+    paths: string[];
+    desde: number;
+    channelId?: string;
+    threadRoot?: string;
+  }
+): boolean {
+  const list = Array.isArray(lock.waiters) ? [...lock.waiters] : [];
+  const idx = list.findIndex(
+    (w) =>
+      w.issueId.toLowerCase() === waiter.issueId.toLowerCase() &&
+      w.agentKey.toLowerCase() === waiter.agentKey.toLowerCase()
+  );
+  const mergedPaths = Array.from(new Set(waiter.paths.filter(Boolean)));
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] = {
+      ...prev,
+      paths: Array.from(new Set([...(prev.paths || []), ...mergedPaths])),
+      channelId: waiter.channelId || prev.channelId,
+      threadRoot: waiter.threadRoot || prev.threadRoot,
+    };
+  } else {
+    list.push({
+      issueId: waiter.issueId,
+      agentKey: waiter.agentKey,
+      paths: mergedPaths,
+      desde: waiter.desde,
+      channelId: waiter.channelId,
+      threadRoot: waiter.threadRoot,
+    });
+  }
+  lock.waiters = list;
+  return true;
+}
+
+async function notifyLockWaiters(
+  ctx: Context,
+  lock: CheckoutLockRecord,
+  reason: "vencido" | "solto",
+  nowMs: number
+): Promise<Array<{ issueId: string; agentKey: string; paths: string[] }>> {
+  const waiters = Array.isArray(lock.waiters) ? lock.waiters : [];
+  if (waiters.length === 0) return [];
+  const agentsApi = (ctx as any)?.agents;
+  const hhmm = formatLockEventTimeHHMM(nowMs);
+  const notified: Array<{ issueId: string; agentKey: string; paths: string[] }> = [];
+
+  for (const w of waiters) {
+    const idempotencyKey = `${lock.issueId}::${lock.acquiredAt}::${w.issueId}::${w.agentKey.toLowerCase()}::${w.desde}`;
+    if (notifiedLockWaiters.has(idempotencyKey)) {
+      continue;
+    }
+    notifiedLockWaiters.add(idempotencyKey);
+
+    const paths = w.paths && w.paths.length > 0 ? w.paths : lock.exclusivePaths || [lock.issueId];
+    const pathsLabel = paths.join(", ");
+    const targetAgentKey = resolveAgentKeyFromSnapshot(agentsApi, w.agentKey);
+    const mentionName = resolveAgentDisplayNameFromSnapshot(agentsApi, w.agentKey);
+    const channel = w.channelId || DEFAULT_ORGFY_CHANNEL;
+    const threadRoot =
+      w.threadRoot || (/^[0-9a-f]{64}$/i.test(w.issueId) ? w.issueId.toLowerCase() : undefined);
+    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm}); pode adquirir e seguir`;
+
+    if (agentsApi?.wake) {
+      try {
+        await agentsApi.wake(targetAgentKey, {
+          channel,
+          ...(threadRoot ? { root: threadRoot } : {}),
+          text,
+        });
+        notified.push({ issueId: w.issueId, agentKey: w.agentKey, paths });
+      } catch (err) {
+        console.warn("[ORGFY] Falha ao acordar agente em espera de lock via ctx.agents.wake:", {
+          waiter: w.agentKey,
+          issueId: w.issueId,
+          err,
+        });
+      }
+    }
+  }
+  return notified;
+}
+
+function purgeExpiredLocks(now: number): CheckoutLockRecord[] {
+  const removed: CheckoutLockRecord[] = [];
   for (const [key, rec] of memoryLocks.entries()) {
     if (rec.expiresAt <= now) {
       memoryLocks.delete(key);
-      removed++;
+      removed.push(rec);
     }
   }
   return removed;
 }
 
-async function syncLocksFromDisk(ctx: Context, nowMs: number = Date.now()): Promise<number> {
+async function purgeAndNotifyExpiredLocks(
+  ctx: Context,
+  nowMs: number,
+  extraExpired: CheckoutLockRecord[] = []
+): Promise<CheckoutLockRecord[]> {
+  const removedInMem = purgeExpiredLocks(nowMs);
+  const allExpired = [...removedInMem, ...extraExpired];
+  if (allExpired.length > 0) {
+    await persistLocksToDisk(ctx);
+    for (const rec of allExpired) {
+      await notifyLockWaiters(ctx, rec, "vencido", nowMs);
+    }
+  }
+  return allExpired;
+}
+
+async function syncLocksFromDisk(
+  ctx: Context,
+  nowMs: number = Date.now()
+): Promise<{ expiredOnDisk: number; expiredRecords: CheckoutLockRecord[] }> {
   const host = (ctx as any).host;
-  if (!host?.readFile) return 0;
+  if (!host?.readFile) return { expiredOnDisk: 0, expiredRecords: [] };
   let expiredOnDisk = 0;
+  const expiredRecords: CheckoutLockRecord[] = [];
   try {
     const raw = await host.readFile(LOCKS_FILE_PATH);
     const text =
@@ -169,33 +387,23 @@ async function syncLocksFromDisk(ctx: Context, nowMs: number = Date.now()): Prom
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       for (const [k, v] of Object.entries(parsed as Record<string, any>)) {
-        if (v && typeof v.agentKey === "string" && typeof v.expiresAt === "number" && v.expiresAt > nowMs) {
+        const rec = parseLockRecordFromRaw(k, v, nowMs);
+        if (rec && rec.expiresAt > nowMs) {
           if (!memoryLocks.has(k)) {
-            memoryLocks.set(k, {
-              issueId: k,
-              agentKey: v.agentKey,
-              acquiredAt: Number(v.acquiredAt || nowMs),
-              expiresAt: v.expiresAt,
-              lastHeartbeatAt: typeof v.lastHeartbeatAt === "number" ? v.lastHeartbeatAt : Number(v.acquiredAt || nowMs),
-              title: typeof v.title === "string" ? v.title : undefined,
-              owner: typeof v.owner === "string" ? v.owner : undefined,
-              revisor: typeof v.revisor === "string" ? v.revisor : undefined,
-              acceptanceCommand: typeof v.acceptanceCommand === "string" ? v.acceptanceCommand : undefined,
-              branch: typeof v.branch === "string" ? v.branch : undefined,
-              exclusivePaths: Array.isArray(v.exclusivePaths)
-                ? v.exclusivePaths.filter((p: any) => typeof p === "string" && p.trim())
-                : undefined,
-            });
+            memoryLocks.set(k, rec);
           }
         } else {
           expiredOnDisk++;
+          if (rec && !memoryLocks.has(k)) {
+            expiredRecords.push(rec);
+          }
         }
       }
     }
   } catch {
     // Arquivo pode ainda não existir
   }
-  return expiredOnDisk;
+  return { expiredOnDisk, expiredRecords };
 }
 
 async function persistLocksToDisk(ctx: Context): Promise<void> {
@@ -230,6 +438,21 @@ async function persistLocksToDisk(ctx: Context): Promise<void> {
   }
 }
 
+const KNOWN_ROOT_FILENAMES = new Set([
+  "makefile",
+  "dockerfile",
+  "license",
+  "readme",
+  "changelog",
+  "procfile",
+  "justfile",
+  "gemfile",
+  "rakefile",
+  "brewfile",
+  "jenkinsfile",
+  "vagrantfile",
+]);
+
 function normalizeExclusivePath(raw: string): string {
   return String(raw || "")
     .trim()
@@ -242,6 +465,49 @@ function normalizeExclusivePaths(paths?: string[]): string[] | undefined {
   if (!Array.isArray(paths)) return undefined;
   const cleaned = Array.from(new Set(paths.map(normalizeExclusivePath).filter(Boolean)));
   return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function findBroadWriteSetPaths(paths?: string[]): string[] {
+  if (!Array.isArray(paths)) return [];
+  const broad: string[] = [];
+  for (const rawInput of paths) {
+    const raw = String(rawInput || "").trim();
+    if (!raw) continue;
+    const hadTrailingSlashOrGlob = /\/(\*+\/?)*$/.test(raw);
+    const cleaned = raw
+      .replace(/^\.\//, "")
+      .replace(/^\/+/, "")
+      .replace(/\/+/g, "/")
+      .replace(/(\/\*\*|\/*\*|\/)+$/g, "")
+      .trim();
+
+    if (!cleaned || cleaned === "." || cleaned === "*" || cleaned === "**") {
+      broad.push(raw);
+      continue;
+    }
+
+    const segments = cleaned.split("/").filter(Boolean);
+    if (segments.length === 0 || segments.every((s) => s === "*" || s === "**" || s === ".")) {
+      broad.push(raw);
+      continue;
+    }
+
+    if (segments.length === 1) {
+      const seg = segments[0];
+      if (hadTrailingSlashOrGlob || /[*?\[]/.test(seg)) {
+        broad.push(raw);
+        continue;
+      }
+      const isRootFile =
+        /^[^/]+\.[a-z0-9_-]{1,12}$/i.test(seg) ||
+        /^\.[a-z0-9._-]+$/i.test(seg) ||
+        KNOWN_ROOT_FILENAMES.has(seg.toLowerCase());
+      if (!isRootFile) {
+        broad.push(raw);
+      }
+    }
+  }
+  return Array.from(new Set(broad));
 }
 
 function pathsOverlap(a: string, b: string): boolean {
@@ -312,8 +578,18 @@ export async function acquireCheckoutLock(
     };
   }
 
-  await syncLocksFromDisk(ctx);
-  purgeExpiredLocks(nowMs);
+  const broadPaths = findBroadWriteSetPaths(meta?.exclusivePaths);
+  if (broadPaths.length > 0) {
+    return {
+      ok: false,
+      code: "WRITE_SET_TOO_BROAD",
+      conflictingPaths: broadPaths,
+      message: `WRITE_SET_TOO_BROAD: exclusive_paths amplo demais (${broadPaths.join(", ")}). Informe arquivos específicos ou subpasta (ex.: src/servico/arquivo.ts ou testes/subpasta/) em vez de diretórios raiz inteiros.`,
+    };
+  }
+
+  const { expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
 
   const shortKey = cleanIssue.slice(0, 8);
   const existing =
@@ -328,14 +604,24 @@ export async function acquireCheckoutLock(
     nowMs
   );
   if (writeSetConflict) {
+    registerLockWaiter(writeSetConflict.lock, {
+      issueId: cleanIssue,
+      agentKey: cleanAgent,
+      paths: writeSetConflict.overlappingPaths,
+      desde: nowMs,
+      channelId: meta?.channelId?.trim() || undefined,
+      threadRoot: meta?.threadRoot?.trim() || undefined,
+    });
+    await persistLocksToDisk(ctx);
     return {
       ok: false,
       code: "WRITE_SET_CONFLICT",
       conflictOwner: writeSetConflict.lock.agentKey,
       conflictIssueId: writeSetConflict.lock.issueId,
       conflictingPaths: writeSetConflict.overlappingPaths,
+      waitRegistered: true,
       lock: writeSetConflict.lock,
-      message: `WRITE_SET_CONFLICT: Escrita exclusiva em conflito (${writeSetConflict.overlappingPaths.join(", ")}) com card ${writeSetConflict.lock.issueId} reservado por ${writeSetConflict.lock.agentKey}. Aguarde o merge ou segregue os arquivos antes de iniciar em paralelo.`,
+      message: `WRITE_SET_CONFLICT: Escrita exclusiva em conflito (${writeSetConflict.overlappingPaths.join(", ")}) com card ${writeSetConflict.lock.issueId} reservado por ${writeSetConflict.lock.agentKey}. Espera registrada — você será acordado na thread assim que o lock for liberado ou vencer.`,
     };
   }
 
@@ -356,6 +642,7 @@ export async function acquireCheckoutLock(
         acceptanceCommand: meta?.acceptanceCommand?.trim() || existing.acceptanceCommand,
         branch: meta?.branch?.trim() || existing.branch,
         exclusivePaths: requestedExclusivePaths || existing.exclusivePaths,
+        waiters: existing.waiters,
       };
       memoryLocks.set(cleanIssue, renewed);
       await persistLocksToDisk(ctx);
@@ -392,12 +679,14 @@ export async function acquireCheckoutLock(
         agentKey: cleanAgent,
         acquiredAt: nowMs,
         expiresAt: nowMs + normalizedTtlMs,
+        lastHeartbeatAt: nowMs,
         title: meta?.title?.trim() || existing.title,
         owner: existing.owner,
         revisor: existing.revisor,
         acceptanceCommand: meta?.acceptanceCommand?.trim() || existing.acceptanceCommand,
         branch: meta?.branch?.trim() || existing.branch,
         exclusivePaths: requestedExclusivePaths || existing.exclusivePaths,
+        waiters: existing.waiters,
       };
       memoryLocks.set(cleanIssue, handedOff);
       await persistLocksToDisk(ctx);
@@ -408,12 +697,23 @@ export async function acquireCheckoutLock(
         message: `Handoff automático de lock para o revisor designado (${designatedRevisor}) no card ${cleanIssue}.`,
       };
     }
+    const waitPaths = requestedExclusivePaths || existing.exclusivePaths || [cleanIssue];
+    registerLockWaiter(existing, {
+      issueId: cleanIssue,
+      agentKey: cleanAgent,
+      paths: waitPaths,
+      desde: nowMs,
+      channelId: meta?.channelId?.trim() || undefined,
+      threadRoot: meta?.threadRoot?.trim() || undefined,
+    });
+    await persistLocksToDisk(ctx);
     return {
       ok: false,
       code: "LOCK_CONFLICT",
       conflictOwner: existing.agentKey,
+      waitRegistered: true,
       lock: existing,
-      message: `LOCK_CONFLICT: Card ${cleanIssue} já está reservado por ${existing.agentKey} até ${new Date(existing.expiresAt).toISOString()}.`,
+      message: `LOCK_CONFLICT: Card ${cleanIssue} já está reservado por ${existing.agentKey} até ${new Date(existing.expiresAt).toISOString()}. Espera registrada — você será acordado na thread assim que o lock for liberado ou vencer.`,
     };
   }
 
@@ -444,12 +744,15 @@ export async function releaseCheckoutLock(
   ctx: Context,
   issueId: string,
   agentKey?: string,
-  force: boolean = false
+  force: boolean = false,
+  options?: { reason?: "vencido" | "solto"; nowMs?: number }
 ): Promise<LockActionResult> {
+  const nowMs = options?.nowMs ?? Date.now();
+  const reason: "vencido" | "solto" = options?.reason === "vencido" ? "vencido" : "solto";
   const rawIssue = String(issueId || "").trim();
   const cleanIssue = await resolveFullNostrIssueId(ctx, rawIssue);
-  await syncLocksFromDisk(ctx);
-  purgeExpiredLocks(Date.now());
+  const { expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
 
   const shortKey = cleanIssue.slice(0, 8);
   const existing =
@@ -474,17 +777,19 @@ export async function releaseCheckoutLock(
 
   memoryLocks.delete(existing.issueId);
   await persistLocksToDisk(ctx);
+  const notifiedWaiters = await notifyLockWaiters(ctx, existing, reason, nowMs);
   return {
     ok: true,
     code: "RELEASED",
+    notifiedWaiters,
     message: `Lock de ${existing.issueId} liberado com sucesso.`,
   };
 }
 
 export async function listActiveLocks(ctx: Context, nowMs: number = Date.now()): Promise<CheckoutLockRecord[]> {
-  const expiredOnDisk = await syncLocksFromDisk(ctx, nowMs);
-  const removedInMem = purgeExpiredLocks(nowMs);
-  if (expiredOnDisk > 0 || removedInMem > 0) {
+  const { expiredOnDisk, expiredRecords } = await syncLocksFromDisk(ctx, nowMs);
+  const removed = await purgeAndNotifyExpiredLocks(ctx, nowMs, expiredRecords);
+  if (expiredOnDisk > 0 && removed.length === 0) {
     await persistLocksToDisk(ctx);
   }
   return Array.from(memoryLocks.values());

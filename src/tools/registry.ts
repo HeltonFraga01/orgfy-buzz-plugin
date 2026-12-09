@@ -434,10 +434,12 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
           acceptance_command: { type: "string" },
           branch: { type: "string" },
           exclusive_paths: { type: "array", items: { type: "string" }, description: "Paths de Escrita exclusiva para detectar colisão paralela (WRITE_SET_CONFLICT)" },
+          channel_id: { type: "string", description: "Canal da thread do card para acordar caso fique em espera" },
+          thread_root: { type: "string", description: "Thread root do card para acordar caso fique em espera" },
         },
         required: ["action"],
       },
-      execute: async (args) => {
+      execute: async (args, meta) => {
         const action = args?.action;
         if (action === "list") {
           const locks = await listActiveLocks(ctx);
@@ -454,6 +456,8 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
             acceptanceCommand: args?.acceptance_command,
             branch: args?.branch,
             exclusivePaths: Array.isArray(args?.exclusive_paths) ? args.exclusive_paths : undefined,
+            channelId: args?.channel_id || args?.channelId || meta?.context?.channel,
+            threadRoot: args?.thread_root || args?.threadRoot || meta?.context?.root,
           });
           return { text: JSON.stringify(res, null, 2), isError: !res.ok };
         }
