@@ -2511,6 +2511,8 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
     // 5. Pinagem SHA-256 dos 8 scripts em host.commands (hermético, sem ler ~/.buzz real)
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
+    const fabricaPin = orgfyMod.PINNED_HOST_COMMANDS.find((c) => c.id === "fabrica-status");
+    assert.equal(fabricaPin?.sha256, "e65c589ea86d41153759961aeec81fbeb05267352fa5b9f8d6bafb3582cc509a");
     assert.equal(await orgfyMod.computeUtf8Sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     assert.equal(orgfyMod.computeUtf8Sha256PureJs("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
     const auditMissing = await orgfyMod.auditAllHostCommandsIntegrity({
