@@ -4170,3 +4170,98 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     );
   });
 }
+
+// 19. FIX-PLUGIN-MAX-SHELLS-LIMIT (#33743e3c): enforcement mecânico de max_shells e anti-loop no plugin
+{
+  const { test } = await import("node:test");
+  test("v19.1 (FIX-PLUGIN-MAX-SHELLS-LIMIT): enforcement mecânico de max_shells (clamp no relaunch + radar MAX_SHELLS_EXCEEDED)", async () => {
+  // 1. Clamp determinístico do max_shells no relaunch escopo fechado (governance-engine.ts)
+  const clampBase = {
+    agente: "OrgFy Teo",
+    channel_id: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03",
+    action: "interrupt",
+    reason: "TESTE_MAX_SHELLS_CLAMP",
+    relaunch: true,
+    reset_session_before_relaunch: true,
+    relaunch_instruction: "Teste de clamp do limite max_shells",
+    target_files: ["src/services/governance-engine.ts"],
+    acceptance_command: "npm run check && npm test",
+  };
+  const resLow = JSON.parse(await stopTool.call({}, {}, { ...clampBase, thread_root: "clamp-low-2", max_shells: 2 }));
+  assert.equal(resLow.ok, true);
+  assert.equal(resLow.relaunched, true);
+  assert.ok(resLow.relaunchMessage.includes("máximo 3 comandos shell"), "max_shells=2 deve ser clampado para 3");
+  const resHigh = JSON.parse(await stopTool.call({}, {}, { ...clampBase, thread_root: "clamp-high-100", max_shells: 100 }));
+  assert.equal(resHigh.ok, true);
+  assert.equal(resHigh.relaunched, true);
+  assert.ok(resHigh.relaunchMessage.includes("máximo 20 comandos shell"), "max_shells=100 deve ser clampado para 20");
+  const resDefault = JSON.parse(await stopTool.call({}, {}, { ...clampBase, thread_root: "clamp-default" }));
+  assert.equal(resDefault.ok, true);
+  assert.ok(resDefault.relaunchMessage.includes("máximo 10 comandos shell"), "sem max_shells o padrão deve ser 10");
+  console.log("[MAX_SHELLS CLAMP OK]");
+
+  // 2. Radar: sessão acima do limite max_shells carrega flag MAX_SHELLS_EXCEEDED com ação de interrupção
+  const radarTools = new Map();
+  const radarWithMaxShells = JSON.stringify({
+    ok: true,
+    error: null,
+    gerado_em: new Date().toISOString(),
+    resumo: { total_recentes: 1, ativas_total: 1, criticos: 1, criticos_ativos: 1, avisos: 0, duplicadas: 0 },
+    sessoes: [
+      {
+        session_id: "20261209_max_shells_38",
+        agente: "OrgFy Teo",
+        nome: "OrgFy Teo · OrgFy",
+        agent_pubkey: "d24eb749d921ee4f3465073252abc3779faa92dee1d333e40d6b03c6fb814711",
+        channel_id: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03",
+        thread_root: "max-shells-thread-over",
+        ativa: true,
+        ultima_atualizacao_min: 2.0,
+        duracao_min: 12.0,
+        turno_min: 12.0,
+        msgs: 40,
+        shells: 38,
+        max_shells_limit: 10,
+        help_calls: 0,
+        severidade: "critical",
+        flags: ["MAX_SHELLS_EXCEEDED"],
+        ultimo_shell: "npm test",
+        acao_sugerida: "PARAR AGORA via orgfy_session_stop(action='interrupt'): limite mecânico max_shells=10 excedido — interromper imediatamente sem estourar orçamento.",
+      },
+    ],
+  });
+  orgfyMod.apply({
+    react: { createElement: () => null },
+    pages: { register: () => {} },
+    settingsCards: { register: () => {} },
+    panels: { register: () => {} },
+    navigation: { open: async () => ({ status: "opened" }) },
+    notifications: { notify: async () => {} },
+    agents: {
+      addInstructions: () => {},
+      addTool: (t) => radarTools.set(t.name, t),
+      registerHook: () => {},
+      snapshot: () => ({
+        agents: [{ key: "local:orgfy-teo", pubkey: "d24eb749d921ee4f3465073252abc3779faa92dee1d333e40d6b03c6fb814711", name: "OrgFy Teo", place: "here" }],
+        running: [],
+      }),
+      session: async () => {},
+    },
+    host: {
+      readFile: async (p) => {
+        if (p.endsWith("goose-loop-radar.json")) return new TextEncoder().encode(radarWithMaxShells);
+        throw new Error("ENOENT");
+      },
+      writeFile: async () => {},
+      serveMcp: async () => ({ url: "mcp://test-max-shells", close: () => {} }),
+    },
+  });
+  const radarOut = JSON.parse(await radarTools.get("orgfy_loop_radar").call({}, {}, { apenas_ativos: true }));
+  const over = (radarOut.sessoes || []).find((s) => s.session_id === "20261209_max_shells_38");
+  assert.ok(over, "radar deve expor a sessão que estourou max_shells");
+  assert.ok((over.flags || []).includes("MAX_SHELLS_EXCEEDED"), "sessão acima do limite deve carregar a flag MAX_SHELLS_EXCEEDED");
+  assert.equal(over.max_shells_limit, 10, "radar deve expor o limite max_shells aplicado à sessão");
+  assert.ok(String(over.acao_sugerida || "").includes("max_shells=10"), "ação sugerida deve citar o limite mecânico excedido");
+  console.log("[MAX_SHELLS RADAR ENFORCEMENT OK]", JSON.stringify({ flags: over.flags, limit: over.max_shells_limit }));
+  });
+}
