@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/routes/project.tsx, components/project/now-next.tsx, components/factory/factory-panel.tsx, components/usage/project-spend-card.tsx
 // Visão Geral modular em 5 blocos independentes (AGORA + PRÓXIMOS | Fábrica de Software | Gasto | Sessões & Agentes | Automações), 100% no tema do Buzz e com dados reais do Buzz + OrgFy.
 
-import { formatarDataPainel, formatarDuracaoMinutos, normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkItem, type PainelAdesaoGateViolacao, type PainelFluxoFase } from "./factory-adapter";
+import { formatarDataPainel, formatarDuracaoMinutos, formatarEsperaVsTrabalho, formatarLeadTimeHoras, normalizarCardsZumbi, normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkItem, type PainelAdesaoGateViolacao, type PainelFluxoFase } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { PT_BR } from "../i18n/pt-BR";
@@ -746,6 +746,159 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             warn: true,
           })
         ),
+
+        // T107: Autonomia real (T99) + Cards zumbi (T106) — mostra "indisponível" quando ausente, nunca zero
+        (() => {
+          const aut = status.autonomia && typeof status.autonomia === "object" ? status.autonomia : null;
+          const zumbis = normalizarCardsZumbi(status.cards_zumbi);
+          const fmtInt = (v: number | null | undefined): string =>
+            typeof v === "number" && Number.isFinite(v) ? String(Math.round(v)) : "indisponível";
+          const autMetricas = aut
+            ? [
+                { key: "cards_mesclados_sem_toque", label: "Cards sem toque", val: fmtInt(aut.cards_mesclados_sem_toque), warn: false },
+                { key: "cards_mesclados_com_toque_host", label: "Com toque do host", val: fmtInt(aut.cards_mesclados_com_toque_host), warn: false },
+                { key: "lead_time_mediano_h", label: "Lead time mediano", val: formatarLeadTimeHoras(aut.lead_time_mediano_h), warn: false },
+                { key: "espera_vs_trabalho", label: "Espera vs trabalho", val: formatarEsperaVsTrabalho(aut.espera_vs_trabalho), warn: false },
+                { key: "cards_abertos", label: "Cards abertos", val: fmtInt(aut.cards_abertos), warn: false },
+                {
+                  key: "cards_fechados_sem_gate",
+                  label: "Fechados sem GATE",
+                  val: fmtInt(aut.cards_fechados_sem_gate),
+                  warn: typeof aut.cards_fechados_sem_gate === "number" && aut.cards_fechados_sem_gate > 0,
+                },
+              ]
+            : [];
+          const zumbiCount = zumbis.total ?? 0;
+          return h(
+            "div",
+            { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
+            // Card Autonomia real (T99)
+            h(
+              "div",
+              {
+                className: "of-surface",
+                "data-painel-autonomia-card": "true",
+                style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" },
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                h("strong", null, "Autonomia real"),
+                h(
+                  "span",
+                  { className: "of-mono of-muted", style: { fontSize: "10.5px" } },
+                  aut ? `janela ${typeof aut.janela_dias === "number" && Number.isFinite(aut.janela_dias) ? aut.janela_dias : 7}d` : "indisponível"
+                )
+              ),
+              !aut
+                ? h("div", { className: "of-muted", "data-autonomia-empty": "true", style: { fontSize: "11.5px" } }, "indisponível")
+                : h(
+                    "div",
+                    { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
+                    autMetricas.map((m) =>
+                      h(
+                        "div",
+                        {
+                          key: m.key,
+                          "data-autonomia-metric": m.key,
+                          style: {
+                            padding: "6px 8px",
+                            borderRadius: "7px",
+                            border: "1px solid var(--border)",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "2px",
+                          },
+                        },
+                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, m.label),
+                        h(
+                          "span",
+                          {
+                            className: "of-mono of-num",
+                            style: {
+                              fontSize: "13px",
+                              fontWeight: 700,
+                              color: m.warn ? "var(--status-failed)" : m.val === "indisponível" ? "var(--muted-foreground)" : "var(--foreground)",
+                            },
+                          },
+                          m.val
+                        )
+                      )
+                    )
+                  )
+            ),
+            // Card Cards zumbi (T106)
+            h(
+              "div",
+              {
+                className: "of-surface",
+                "data-painel-zumbis-card": "true",
+                style: {
+                  padding: "10px 12px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                  ...(zumbis.disponivel && zumbiCount > 0 ? { borderColor: "rgba(239,68,68,0.45)" } : {}),
+                },
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                h("strong", null, "Cards zumbi"),
+                !zumbis.disponivel
+                  ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, "indisponível")
+                  : zumbiCount > 0
+                  ? h(
+                      "span",
+                      { className: "of-pill", "data-tone": "failed", "data-zumbis-alerta": "true", style: { fontSize: "10.5px", fontWeight: 700 } },
+                      `⚠ ${zumbiCount} zumbi${zumbiCount > 1 ? "s" : ""}`
+                    )
+                  : h("span", { className: "of-pill", "data-tone": "done", style: { fontSize: "10.5px" } }, "0 zumbis")
+              ),
+              !zumbis.disponivel
+                ? h("div", { className: "of-muted", "data-zumbis-empty": "true", style: { fontSize: "11.5px" } }, "indisponível")
+                : zumbiCount === 0
+                ? h("div", { className: "of-muted", "data-zumbis-ok": "true", style: { fontSize: "11.5px" } }, "Nenhum card parado há mais de 2h sem efeito.")
+                : h(
+                    "div",
+                    { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+                    h(
+                      "div",
+                      { className: "of-muted", style: { fontSize: "11px" } },
+                      `${zumbiCount} card${zumbiCount > 1 ? "s" : ""} parado${zumbiCount > 1 ? "s" : ""} há >2h sem transição, commit ou PR`
+                    ),
+                    zumbis.itens.length > 0
+                      ? h(
+                          "div",
+                          { style: { display: "flex", flexDirection: "column", gap: "4px", borderTop: "1px solid var(--border)", paddingTop: "6px" } },
+                          zumbis.itens.slice(0, 8).map((z, idx) => {
+                            const zid = String(z.card_id || z.id || `zumbi-${idx}`);
+                            const titulo = String(z.titulo || z.title || zid);
+                            const horas = z.horas_parado ?? z.parado_h ?? z.sem_transicao_h;
+                            return h(
+                              "div",
+                              {
+                                key: `${zid}-${idx}`,
+                                "data-zumbi-row": zid,
+                                style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", fontSize: "11px" },
+                              },
+                              h("span", { className: "of-mono", style: { fontWeight: 600, color: "var(--status-failed)" } }, `#${zid.slice(0, 12)}`),
+                              titulo !== zid ? h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "180px" } }, titulo) : null,
+                              z.dono ? h("span", { className: "of-muted" }, z.dono) : null,
+                              typeof horas === "number" && Number.isFinite(horas)
+                                ? h("span", { className: "of-mono of-muted" }, `${horas.toFixed(1)}h`)
+                                : null,
+                              z.acao
+                                ? h("span", { className: "of-pill", "data-tone": "waiting", style: { fontSize: "10px", padding: "0 6px", marginLeft: "auto" } }, z.acao)
+                                : null
+                            );
+                          })
+                        )
+                      : null
+                  )
+            )
+          );
+        })(),
 
         // Caixa dedicada de Pull Requests (1:1 CodeDen)
         h(

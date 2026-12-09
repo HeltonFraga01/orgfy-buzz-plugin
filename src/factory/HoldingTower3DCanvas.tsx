@@ -232,7 +232,7 @@ function makeFloorWallScreenTexture(
       ];
     } else if (unitKey === "orgfy") {
       cards = [
-        { k: "PAPEL P0 AGORA", v: "SUPORTE", sub: "esteira 100% autônoma" },
+        { k: "PAPEL P0 AGORA", v: "SUPORTE", sub: "esteira supervisionada" },
         { k: "ENTREGAS (7D)", v: String(merged7d), sub: "auditoria L-01 / L-22" },
         { k: "META MÔNACO", v: "AGÊNCIAS", sub: "Service as Software" },
       ];

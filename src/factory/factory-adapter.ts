@@ -437,6 +437,46 @@ export async function readPainelOrgfy(
   return { painel: raw, painelAusenteMotivo: null };
 }
 
+export interface FactoryAutonomiaPayload {
+  janela_dias?: number | null;
+  cards_mesclados_sem_toque?: number | null;
+  cards_mesclados_com_toque_host?: number | null;
+  lead_time_mediano_h?: number | null;
+  espera_vs_trabalho?: number | null;
+  cards_abertos?: number | null;
+  cards_fechados_sem_gate?: number | null;
+}
+
+export interface FactoryCardZumbiItem {
+  id?: string;
+  card_id?: string;
+  titulo?: string;
+  title?: string;
+  dono?: string | null;
+  acao?: string | null;
+  horas_parado?: number | null;
+  parado_h?: number | null;
+  sem_transicao_h?: number | null;
+}
+
+export type FactoryCardsZumbiPayload =
+  | number
+  | Array<string | FactoryCardZumbiItem>
+  | {
+      total?: number | null;
+      count?: number | null;
+      cards?: Array<string | FactoryCardZumbiItem> | null;
+      itens?: Array<string | FactoryCardZumbiItem> | null;
+      items?: Array<string | FactoryCardZumbiItem> | null;
+      acoes?: Record<string, number> | null;
+    };
+
+export interface NormalizedCardsZumbi {
+  disponivel: boolean;
+  total: number | null;
+  itens: FactoryCardZumbiItem[];
+}
+
 export interface FactoryStatusPayload {
   projectId: string;
   mode: AutonomyMode;
@@ -530,6 +570,8 @@ export interface FactoryStatusPayload {
   };
   painel?: PainelOrgfyPayload | null;
   painelAusenteMotivo?: string | null;
+  autonomia?: FactoryAutonomiaPayload | null;
+  cards_zumbi?: FactoryCardsZumbiPayload | null;
   modelos?: AgentModelEvalRow[];
   evalWinners?: Array<{ provider: string; model: string; score: string; scoreNum: number; latencyMs: number | null; costUsd: string | null }>;
   modelControlPlane?: {
@@ -655,6 +697,56 @@ export function parseFactoryStatus(raw: unknown): FactoryStatusPayload {
   return obj as FactoryStatusPayload;
 }
 
+export function normalizarCardsZumbi(raw: FactoryCardsZumbiPayload | null | undefined): NormalizedCardsZumbi {
+  if (raw == null) {
+    return { disponivel: false, total: null, itens: [] };
+  }
+  const toItem = (entry: string | FactoryCardZumbiItem): FactoryCardZumbiItem =>
+    typeof entry === "string" ? { id: entry, card_id: entry } : entry;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) return { disponivel: false, total: null, itens: [] };
+    return { disponivel: true, total: Math.floor(raw), itens: [] };
+  }
+  if (Array.isArray(raw)) {
+    const itens = raw.filter((x) => x != null).map(toItem);
+    return { disponivel: true, total: itens.length, itens };
+  }
+  if (typeof raw === "object") {
+    const listaRaw = Array.isArray(raw.cards)
+      ? raw.cards
+      : Array.isArray(raw.itens)
+      ? raw.itens
+      : Array.isArray(raw.items)
+      ? raw.items
+      : null;
+    const itens = listaRaw ? listaRaw.filter((x) => x != null).map(toItem) : [];
+    const total =
+      typeof raw.total === "number" && Number.isFinite(raw.total) && raw.total >= 0
+        ? Math.floor(raw.total)
+        : typeof raw.count === "number" && Number.isFinite(raw.count) && raw.count >= 0
+        ? Math.floor(raw.count)
+        : listaRaw !== null
+        ? itens.length
+        : null;
+    if (total === null) {
+      return { disponivel: false, total: null, itens: [] };
+    }
+    return { disponivel: true, total, itens };
+  }
+  return { disponivel: false, total: null, itens: [] };
+}
+
+export function formatarLeadTimeHoras(horas: number | null | undefined): string {
+  if (typeof horas !== "number" || !Number.isFinite(horas) || horas < 0) return "indisponível";
+  return `${horas.toFixed(1)}h`;
+}
+
+export function formatarEsperaVsTrabalho(fracao: number | null | undefined): string {
+  if (typeof fracao !== "number" || !Number.isFinite(fracao) || fracao < 0) return "indisponível";
+  const pct = fracao <= 1 ? fracao * 100 : fracao;
+  return `${pct.toFixed(0)}% espera`;
+}
+
 export function buildEmptyFactoryStatus(tenant: string, reason?: string): FactoryStatusPayload {
   return {
     projectId: tenant,
@@ -693,6 +785,8 @@ export function buildEmptyFactoryStatus(tenant: string, reason?: string): Factor
     lastTickAt: null,
     painel: null,
     painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO,
+    autonomia: null,
+    cards_zumbi: null,
     tenant,
     coordenador: "parado",
     modelos: [],
@@ -1623,6 +1717,14 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       }
       return out;
     })(),
+    autonomia:
+      esteiraState?.autonomia && typeof esteiraState.autonomia === "object"
+        ? (esteiraState.autonomia as FactoryAutonomiaPayload)
+        : null,
+    cards_zumbi:
+      esteiraState?.cards_zumbi !== undefined && esteiraState?.cards_zumbi !== null
+        ? (esteiraState.cards_zumbi as FactoryCardsZumbiPayload)
+        : null,
     indisponivel: [
       ...(!kpis ? ["kpis-esteira.json"] : []),
       ...(!digestJson ? ["lastDigest"] : []),

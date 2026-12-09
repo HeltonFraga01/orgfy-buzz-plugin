@@ -9509,6 +9509,39 @@ function parseFactoryStatus(raw) {
   }
   return obj;
 }
+function normalizarCardsZumbi(raw) {
+  if (raw == null) {
+    return { disponivel: false, total: null, itens: [] };
+  }
+  const toItem = (entry) => typeof entry === "string" ? { id: entry, card_id: entry } : entry;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) return { disponivel: false, total: null, itens: [] };
+    return { disponivel: true, total: Math.floor(raw), itens: [] };
+  }
+  if (Array.isArray(raw)) {
+    const itens = raw.filter((x) => x != null).map(toItem);
+    return { disponivel: true, total: itens.length, itens };
+  }
+  if (typeof raw === "object") {
+    const listaRaw = Array.isArray(raw.cards) ? raw.cards : Array.isArray(raw.itens) ? raw.itens : Array.isArray(raw.items) ? raw.items : null;
+    const itens = listaRaw ? listaRaw.filter((x) => x != null).map(toItem) : [];
+    const total = typeof raw.total === "number" && Number.isFinite(raw.total) && raw.total >= 0 ? Math.floor(raw.total) : typeof raw.count === "number" && Number.isFinite(raw.count) && raw.count >= 0 ? Math.floor(raw.count) : listaRaw !== null ? itens.length : null;
+    if (total === null) {
+      return { disponivel: false, total: null, itens: [] };
+    }
+    return { disponivel: true, total, itens };
+  }
+  return { disponivel: false, total: null, itens: [] };
+}
+function formatarLeadTimeHoras(horas) {
+  if (typeof horas !== "number" || !Number.isFinite(horas) || horas < 0) return "indisponível";
+  return `${horas.toFixed(1)}h`;
+}
+function formatarEsperaVsTrabalho(fracao) {
+  if (typeof fracao !== "number" || !Number.isFinite(fracao) || fracao < 0) return "indisponível";
+  const pct = fracao <= 1 ? fracao * 100 : fracao;
+  return `${pct.toFixed(0)}% espera`;
+}
 function buildEmptyFactoryStatus(tenant, reason) {
   return {
     projectId: tenant,
@@ -9547,6 +9580,8 @@ function buildEmptyFactoryStatus(tenant, reason) {
     lastTickAt: null,
     painel: null,
     painelAusenteMotivo: PAINEL_AUSENTE_MOTIVO,
+    autonomia: null,
+    cards_zumbi: null,
     tenant,
     coordenador: "parado",
     modelos: [],
@@ -10284,6 +10319,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       }
       return out;
     })(),
+    autonomia: (esteiraState == null ? void 0 : esteiraState.autonomia) && typeof esteiraState.autonomia === "object" ? esteiraState.autonomia : null,
+    cards_zumbi: (esteiraState == null ? void 0 : esteiraState.cards_zumbi) !== void 0 && (esteiraState == null ? void 0 : esteiraState.cards_zumbi) !== null ? esteiraState.cards_zumbi : null,
     indisponivel: [
       ...!kpis ? ["kpis-esteira.json"] : [],
       ...!digestJson ? ["lastDigest"] : [],
@@ -20929,6 +20966,139 @@ function renderFactoryOverviewPanel(props) {
             warn: true
           })
         ),
+        // T107: Autonomia real (T99) + Cards zumbi (T106) — mostra "indisponível" quando ausente, nunca zero
+        (() => {
+          const aut = status.autonomia && typeof status.autonomia === "object" ? status.autonomia : null;
+          const zumbis = normalizarCardsZumbi(status.cards_zumbi);
+          const fmtInt = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? String(Math.round(v2)) : "indisponível";
+          const autMetricas = aut ? [
+            { key: "cards_mesclados_sem_toque", label: "Cards sem toque", val: fmtInt(aut.cards_mesclados_sem_toque), warn: false },
+            { key: "cards_mesclados_com_toque_host", label: "Com toque do host", val: fmtInt(aut.cards_mesclados_com_toque_host), warn: false },
+            { key: "lead_time_mediano_h", label: "Lead time mediano", val: formatarLeadTimeHoras(aut.lead_time_mediano_h), warn: false },
+            { key: "espera_vs_trabalho", label: "Espera vs trabalho", val: formatarEsperaVsTrabalho(aut.espera_vs_trabalho), warn: false },
+            { key: "cards_abertos", label: "Cards abertos", val: fmtInt(aut.cards_abertos), warn: false },
+            {
+              key: "cards_fechados_sem_gate",
+              label: "Fechados sem GATE",
+              val: fmtInt(aut.cards_fechados_sem_gate),
+              warn: typeof aut.cards_fechados_sem_gate === "number" && aut.cards_fechados_sem_gate > 0
+            }
+          ] : [];
+          const zumbiCount = zumbis.total ?? 0;
+          return h(
+            "div",
+            { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
+            // Card Autonomia real (T99)
+            h(
+              "div",
+              {
+                className: "of-surface",
+                "data-painel-autonomia-card": "true",
+                style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" }
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                h("strong", null, "Autonomia real"),
+                h(
+                  "span",
+                  { className: "of-mono of-muted", style: { fontSize: "10.5px" } },
+                  aut ? `janela ${typeof aut.janela_dias === "number" && Number.isFinite(aut.janela_dias) ? aut.janela_dias : 7}d` : "indisponível"
+                )
+              ),
+              !aut ? h("div", { className: "of-muted", "data-autonomia-empty": "true", style: { fontSize: "11.5px" } }, "indisponível") : h(
+                "div",
+                { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
+                autMetricas.map(
+                  (m) => h(
+                    "div",
+                    {
+                      key: m.key,
+                      "data-autonomia-metric": m.key,
+                      style: {
+                        padding: "6px 8px",
+                        borderRadius: "7px",
+                        border: "1px solid var(--border)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "2px"
+                      }
+                    },
+                    h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, m.label),
+                    h(
+                      "span",
+                      {
+                        className: "of-mono of-num",
+                        style: {
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          color: m.warn ? "var(--status-failed)" : m.val === "indisponível" ? "var(--muted-foreground)" : "var(--foreground)"
+                        }
+                      },
+                      m.val
+                    )
+                  )
+                )
+              )
+            ),
+            // Card Cards zumbi (T106)
+            h(
+              "div",
+              {
+                className: "of-surface",
+                "data-painel-zumbis-card": "true",
+                style: {
+                  padding: "10px 12px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                  ...zumbis.disponivel && zumbiCount > 0 ? { borderColor: "rgba(239,68,68,0.45)" } : {}
+                }
+              },
+              h(
+                "div",
+                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
+                h("strong", null, "Cards zumbi"),
+                !zumbis.disponivel ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, "indisponível") : zumbiCount > 0 ? h(
+                  "span",
+                  { className: "of-pill", "data-tone": "failed", "data-zumbis-alerta": "true", style: { fontSize: "10.5px", fontWeight: 700 } },
+                  `⚠ ${zumbiCount} zumbi${zumbiCount > 1 ? "s" : ""}`
+                ) : h("span", { className: "of-pill", "data-tone": "done", style: { fontSize: "10.5px" } }, "0 zumbis")
+              ),
+              !zumbis.disponivel ? h("div", { className: "of-muted", "data-zumbis-empty": "true", style: { fontSize: "11.5px" } }, "indisponível") : zumbiCount === 0 ? h("div", { className: "of-muted", "data-zumbis-ok": "true", style: { fontSize: "11.5px" } }, "Nenhum card parado há mais de 2h sem efeito.") : h(
+                "div",
+                { style: { display: "flex", flexDirection: "column", gap: "6px" } },
+                h(
+                  "div",
+                  { className: "of-muted", style: { fontSize: "11px" } },
+                  `${zumbiCount} card${zumbiCount > 1 ? "s" : ""} parado${zumbiCount > 1 ? "s" : ""} há >2h sem transição, commit ou PR`
+                ),
+                zumbis.itens.length > 0 ? h(
+                  "div",
+                  { style: { display: "flex", flexDirection: "column", gap: "4px", borderTop: "1px solid var(--border)", paddingTop: "6px" } },
+                  zumbis.itens.slice(0, 8).map((z, idx) => {
+                    const zid = String(z.card_id || z.id || `zumbi-${idx}`);
+                    const titulo = String(z.titulo || z.title || zid);
+                    const horas = z.horas_parado ?? z.parado_h ?? z.sem_transicao_h;
+                    return h(
+                      "div",
+                      {
+                        key: `${zid}-${idx}`,
+                        "data-zumbi-row": zid,
+                        style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", fontSize: "11px" }
+                      },
+                      h("span", { className: "of-mono", style: { fontWeight: 600, color: "var(--status-failed)" } }, `#${zid.slice(0, 12)}`),
+                      titulo !== zid ? h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "180px" } }, titulo) : null,
+                      z.dono ? h("span", { className: "of-muted" }, z.dono) : null,
+                      typeof horas === "number" && Number.isFinite(horas) ? h("span", { className: "of-mono of-muted" }, `${horas.toFixed(1)}h`) : null,
+                      z.acao ? h("span", { className: "of-pill", "data-tone": "waiting", style: { fontSize: "10px", padding: "0 6px", marginLeft: "auto" } }, z.acao) : null
+                    );
+                  })
+                ) : null
+              )
+            )
+          );
+        })(),
         // Caixa dedicada de Pull Requests (1:1 CodeDen)
         h(
           "div",
@@ -59919,7 +60089,7 @@ function makeWallSignTexture(kit, text, p) {
   return kit.canvasTexture(c);
 }
 function makeExecutiveScreenTexture(kit, seats, p, slideIndex = 0, status, holding) {
-  var _a, _b, _c, _d;
+  var _a, _b, _c, _d, _e;
   const c = canvasOf(1024, 420);
   const g = c.getContext("2d");
   const accent = rgbToCss$1(p.lane);
@@ -59984,7 +60154,12 @@ function makeExecutiveScreenTexture(kit, seats, p, slideIndex = 0, status, holdi
   ] : mode === 2 ? [
     { label: "FOCO P0 AGORA", val: "LUMEN", sub: "100% live · PAUTA-0002", col: "#facc15" },
     { label: "ROTA MÔNACO", val: "ATO 1/3", sub: "Lumen -> Agências", col: accent },
-    { label: "AUTONOMIA", val: "100%", sub: "Inbox só p/ Fundador", col: blue }
+    {
+      label: "SEM TOQUE (7D)",
+      val: typeof ((_e = status == null ? void 0 : status.autonomia) == null ? void 0 : _e.cards_mesclados_sem_toque) === "number" ? String(status.autonomia.cards_mesclados_sem_toque) : "indisponível",
+      sub: "autonomia real (sem toque host)",
+      col: blue
+    }
   ] : mode === 3 ? [
     { label: "NIP-99 (30402)", val: String(nip99Total), sub: `${nip89Total} handlers NIP-89`, col: blue },
     { label: "INTERCOMPANY", val: `${icActive}/${icTotal}`, sub: "Pix/BRL + NWC/Cashu", col: accent },
@@ -61846,7 +62021,7 @@ function makeFloorWallScreenTexture(kit, floorNum, floor, accent, status, holdin
       ];
     } else if (unitKey === "orgfy") {
       cards = [
-        { k: "PAPEL P0 AGORA", v: "SUPORTE", sub: "esteira 100% autônoma" },
+        { k: "PAPEL P0 AGORA", v: "SUPORTE", sub: "esteira supervisionada" },
         { k: "ENTREGAS (7D)", v: String(merged7d), sub: "auditoria L-01 / L-22" },
         { k: "META MÔNACO", v: "AGÊNCIAS", sub: "Service as Software" }
       ];
@@ -77070,6 +77245,8 @@ export {
   formatarAlcadaCard,
   formatarDataPainel,
   formatarDuracaoMinutos,
+  formatarEsperaVsTrabalho,
+  formatarLeadTimeHoras,
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,
@@ -77082,6 +77259,7 @@ export {
   insertOrgfyPickerEntry,
   isUnsupportedAgentModel,
   listBuzzDocs,
+  normalizarCardsZumbi,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,

@@ -3977,4 +3977,184 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T87: ${marker}`);
     }
   });
+
+  // SPECSFY: T107
+  test("T107: painel renderiza autonomia real (T99) e cards_zumbi (T106), mostra indisponível quando ausente (nunca zero) e remove autonomia 100% fixa", async () => {
+    const orgfyMod = await import("./plugin.js");
+    assert.equal(typeof orgfyMod.normalizarCardsZumbi, "function", "normalizarCardsZumbi deve ser exportado");
+    assert.equal(typeof orgfyMod.formatarLeadTimeHoras, "function", "formatarLeadTimeHoras deve ser exportado");
+    assert.equal(typeof orgfyMod.formatarEsperaVsTrabalho, "function", "formatarEsperaVsTrabalho deve ser exportado");
+
+    // 1. Helpers puros
+    assert.deepEqual(orgfyMod.normalizarCardsZumbi(undefined), { disponivel: false, total: null, itens: [] });
+    assert.deepEqual(orgfyMod.normalizarCardsZumbi(null), { disponivel: false, total: null, itens: [] });
+    assert.deepEqual(orgfyMod.normalizarCardsZumbi([]), { disponivel: true, total: 0, itens: [] });
+    assert.equal(orgfyMod.normalizarCardsZumbi(3).total, 3);
+    assert.equal(orgfyMod.normalizarCardsZumbi({ total: 2, cards: [{ id: "c1" }, { id: "c2" }] }).itens.length, 2);
+    assert.equal(orgfyMod.formatarLeadTimeHoras(3.5), "3.5h");
+    assert.equal(orgfyMod.formatarLeadTimeHoras(null), "indisponível");
+    assert.equal(orgfyMod.formatarEsperaVsTrabalho(0.45), "45% espera");
+    assert.equal(orgfyMod.formatarEsperaVsTrabalho(null), "indisponível");
+
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const findByAttr = (node, attr, expectedVal) => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findByAttr(item, attr, expectedVal);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (node.props && attr in node.props && (expectedVal === undefined || String(node.props[attr]) === String(expectedVal))) {
+        return node;
+      }
+      if (Array.isArray(node.children)) return findByAttr(node.children, attr, expectedVal);
+      return null;
+    };
+    const findAllByAttr = (node, attr, acc = []) => {
+      if (!node || typeof node !== "object") return acc;
+      if (Array.isArray(node)) {
+        for (const item of node) findAllByAttr(item, attr, acc);
+        return acc;
+      }
+      if (node.props && attr in node.props) acc.push(node);
+      if (Array.isArray(node.children)) findAllByAttr(node.children, attr, acc);
+      return acc;
+    };
+
+    const makeProps = (overrides = {}) => ({
+      h: miniH,
+      tenant: "orgfy",
+      status: { ...orgfyMod.buildEmptyFactoryStatus("orgfy"), ...overrides },
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+
+    // 2. Payload COM bloco autonomia (formato T99) e cards_zumbi (T106)
+    const treeComDados = orgfyMod.renderFactoryOverviewPanel(
+      makeProps({
+        autonomia: {
+          janela_dias: 7,
+          cards_mesclados_sem_toque: 4,
+          cards_mesclados_com_toque_host: 1,
+          lead_time_mediano_h: 3.5,
+          espera_vs_trabalho: 0.45,
+          cards_abertos: 2,
+          cards_fechados_sem_gate: 1,
+        },
+        cards_zumbi: [
+          {
+            card_id: "card-zumbi-01",
+            titulo: "Corrigir fila travada",
+            dono: "OrgFy Otto",
+            horas_parado: 4.2,
+            acao: "lembrete",
+          },
+          {
+            card_id: "card-zumbi-02",
+            titulo: "Card sem dono",
+            dono: null,
+            horas_parado: 2.5,
+            acao: "devolvido_fila",
+          },
+        ],
+      })
+    );
+
+    const autCard = findByAttr(treeComDados, "data-painel-autonomia-card", "true");
+    assert.ok(autCard, "Cartão Autonomia real deve ser renderizado");
+    const autTxt = collectText(autCard);
+    assert.ok(autTxt.includes("Autonomia real") && autTxt.includes("janela 7d"), `Cabeçalho autonomia inesperado: ${autTxt}`);
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "cards_mesclados_sem_toque")).includes("4"));
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "cards_mesclados_com_toque_host")).includes("1"));
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "lead_time_mediano_h")).includes("3.5h"));
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "espera_vs_trabalho")).includes("45% espera"));
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "cards_abertos")).includes("2"));
+    assert.ok(collectText(findByAttr(autCard, "data-autonomia-metric", "cards_fechados_sem_gate")).includes("1"));
+
+    const zumbiCard = findByAttr(treeComDados, "data-painel-zumbis-card", "true");
+    assert.ok(zumbiCard, "Cartão Cards zumbi deve ser renderizado");
+    assert.ok(findByAttr(zumbiCard, "data-zumbis-alerta", "true"), "Deve ativar alerta quando houver zumbis");
+    const zumbiRows = findAllByAttr(zumbiCard, "data-zumbi-row");
+    assert.equal(zumbiRows.length, 2, "Deve listar os 2 cards zumbi");
+    const zumbiTxt = collectText(zumbiCard);
+    assert.ok(zumbiTxt.includes("card-zumbi-0") && zumbiTxt.includes("OrgFy Otto") && zumbiTxt.includes("4.2h") && zumbiTxt.includes("lembrete"));
+
+    // 3. Payload SEM blocos autonomia e cards_zumbi -> mostra "indisponível", nunca zero
+    const treeSemBlocos = orgfyMod.renderFactoryOverviewPanel(
+      makeProps({ autonomia: undefined, cards_zumbi: undefined })
+    );
+    const autVazio = findByAttr(treeSemBlocos, "data-painel-autonomia-card", "true");
+    assert.ok(findByAttr(autVazio, "data-autonomia-empty", "true"), "Sem autonomia deve exibir estado indisponível");
+    const autVazioTxt = collectText(autVazio);
+    assert.ok(autVazioTxt.includes("indisponível"), "Deve mostrar 'indisponível' quando autonomia estiver ausente");
+    assert.ok(!/\b0\b/.test(autVazioTxt), `Autonomia ausente nunca deve mostrar zero: ${autVazioTxt}`);
+
+    const zumbiVazio = findByAttr(treeSemBlocos, "data-painel-zumbis-card", "true");
+    assert.ok(findByAttr(zumbiVazio, "data-zumbis-empty", "true"), "Sem cards_zumbi deve exibir estado indisponível");
+    const zumbiVazioTxt = collectText(zumbiVazio);
+    assert.ok(zumbiVazioTxt.includes("indisponível"), "Deve mostrar 'indisponível' quando cards_zumbi estiver ausente");
+    assert.ok(!/\b0\b/.test(zumbiVazioTxt), `cards_zumbi ausente nunca deve mostrar zero: ${zumbiVazioTxt}`);
+
+    // 4. Campos parciais nulos dentro de autonomia -> "indisponível" (nunca 0), e cards_zumbi: [] -> "0 zumbis"
+    const treeParcial = orgfyMod.renderFactoryOverviewPanel(
+      makeProps({
+        autonomia: {
+          janela_dias: 7,
+          cards_mesclados_sem_toque: 0,
+          cards_mesclados_com_toque_host: 0,
+          lead_time_mediano_h: null,
+          espera_vs_trabalho: null,
+          cards_abertos: 1,
+          cards_fechados_sem_gate: 0,
+        },
+        cards_zumbi: [],
+      })
+    );
+    const autParcial = findByAttr(treeParcial, "data-painel-autonomia-card", "true");
+    assert.ok(collectText(findByAttr(autParcial, "data-autonomia-metric", "lead_time_mediano_h")).includes("indisponível"));
+    assert.ok(collectText(findByAttr(autParcial, "data-autonomia-metric", "espera_vs_trabalho")).includes("indisponível"));
+    const zumbiZero = findByAttr(treeParcial, "data-painel-zumbis-card", "true");
+    assert.ok(findByAttr(zumbiZero, "data-zumbis-ok", "true"), "cards_zumbi=[] explícito deve indicar estado limpo");
+    assert.ok(collectText(zumbiZero).includes("0 zumbis"));
+
+    // 5. Remoção de indicadores enganosos de autonomia 100% fixa + marcadores no bundle plugin.js
+    const boardroomSrc = fs.readFileSync(path.join(process.cwd(), "src/factory/Boardroom3DCanvas.tsx"), "utf8");
+    assert.ok(!boardroomSrc.includes('{ label: "AUTONOMIA", val: "100%"'), "Boardroom3DCanvas não deve exibir AUTONOMIA 100% fixa");
+    const towerSrc = fs.readFileSync(path.join(process.cwd(), "src/factory/HoldingTower3DCanvas.tsx"), "utf8");
+    assert.ok(!towerSrc.includes("esteira 100% autônoma"), "HoldingTower3DCanvas não deve exibir 'esteira 100% autônoma'");
+
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    for (const marker of [
+      "data-painel-autonomia-card",
+      "data-painel-zumbis-card",
+      "Autonomia real",
+      "Cards zumbi",
+      "Cards sem toque",
+    ]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T107: ${marker}`);
+    }
+  });
 }

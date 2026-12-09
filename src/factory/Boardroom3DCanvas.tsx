@@ -186,7 +186,15 @@ function makeExecutiveScreenTexture(
       ? [
           { label: "FOCO P0 AGORA", val: "LUMEN", sub: "100% live · PAUTA-0002", col: "#facc15" },
           { label: "ROTA MÔNACO", val: "ATO 1/3", sub: "Lumen -> Agências", col: accent },
-          { label: "AUTONOMIA", val: "100%", sub: "Inbox só p/ Fundador", col: blue },
+          {
+            label: "SEM TOQUE (7D)",
+            val:
+              typeof status?.autonomia?.cards_mesclados_sem_toque === "number"
+                ? String(status.autonomia.cards_mesclados_sem_toque)
+                : "indisponível",
+            sub: "autonomia real (sem toque host)",
+            col: blue,
+          },
         ]
       : mode === 3
       ? [
