@@ -3977,4 +3977,150 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T87: ${marker}`);
     }
   });
+
+  // SPECSFY: T112
+  test("T112: messageData orgfy.card.v1 (parser defensivo, fail-closed por assinante, MessageRenderer e merge no painel com fallback)", async () => {
+    assert.equal(orgfyMod.ORGFY_CARD_SCHEMA, "orgfy.card.v1");
+    assert.equal(orgfyMod.ORGFY_CARD_MAX_BYTES, 8192);
+
+    const esteiraPubkey = "1".repeat(64);
+    const fundadorPubkey = "9".repeat(64);
+    const cardPayload = {
+      schema: "orgfy.card.v1",
+      id: "card-t112-001",
+      workKey: "T112",
+      titulo: "Fusão com Buzz via messageData",
+      estado: "revisao",
+      tip: "abc1234567890def1234567890abc1234567890d",
+      pr_id: "a".repeat(64),
+      ci: "verde",
+      gate: "pendente",
+      dono: { nome: "OrgFy Otto", pubkey: "2".repeat(64), papel: "executor" },
+      atualizado_em: 1796756400,
+    };
+    const rawJson = JSON.stringify(cardPayload);
+
+    // 1. Parsing defensivo e verificação fail-closed de assinante (apenas esteira, nunca Fundador)
+    const okCard = orgfyMod.parseOrgfyCardMessageData(rawJson, {
+      signerId: esteiraPubkey,
+      allowedSigners: [esteiraPubkey],
+    });
+    assert.ok(okCard, "card válido assinado pela esteira deve ser aceito");
+    assert.equal(okCard.estado, "revisao");
+    assert.equal(okCard.ci, "verde");
+    assert.equal(okCard.gate, "pendente");
+
+    assert.equal(
+      orgfyMod.parseOrgfyCardMessageData(rawJson, {
+        signerId: fundadorPubkey,
+        allowedSigners: [esteiraPubkey],
+      }),
+      null,
+      "card assinado por pubkey não autorizada (ex.: Fundador) deve ser rejeitado fail-closed"
+    );
+    assert.equal(orgfyMod.parseOrgfyCardMessageData("{json quebrado"), null);
+    assert.equal(orgfyMod.parseOrgfyCardMessageData(JSON.stringify({ ...cardPayload, schema: "outro.v1" })), null);
+    assert.equal(orgfyMod.parseOrgfyCardMessageData(JSON.stringify({ ...cardPayload, estado: "invalido" })), null);
+    assert.equal(orgfyMod.parseOrgfyCardMessageData("x".repeat(orgfyMod.ORGFY_CARD_MAX_BYTES + 1)), null);
+
+    // 2. MessageRenderer (ctx.conversation.registerMessage): matches e renderização
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const renderer = orgfyMod.createOrgfyCardMessageRenderer(
+      { createElement: miniH },
+      { allowedSigners: [esteiraPubkey] }
+    );
+    assert.equal(renderer.id, "orgfy-card-v1");
+    assert.equal(renderer.matches({ id: "m1", channelId: "ch1", signerId: esteiraPubkey, messageData: rawJson }), true);
+    assert.equal(renderer.matches({ id: "m2", channelId: "ch1", signerId: fundadorPubkey, messageData: rawJson }), false);
+    assert.equal(renderer.matches({ id: "m3", channelId: "ch1", signerId: esteiraPubkey, content: "texto comum" }), false);
+
+    const blockedRaw = JSON.stringify({
+      ...cardPayload,
+      estado: "bloqueado",
+      motivo_bloqueio: "CI falhou na suíte hermética",
+    });
+    const rendered = renderer.component({
+      message: { id: "m4", channelId: "ch1", signerId: esteiraPubkey, messageData: blockedRaw },
+    });
+    assert.equal(rendered.props["data-orgfy-card-message"], "true");
+    assert.equal(rendered.props["data-orgfy-card-schema"], "orgfy.card.v1");
+    assert.equal(rendered.props["data-orgfy-card-estado"], "bloqueado");
+    const txt = collectText(rendered);
+    assert.ok(txt.includes("Fusão com Buzz via messageData"));
+    assert.ok(txt.includes("CI verde"));
+    assert.ok(txt.includes("GATE pendente"));
+    assert.ok(txt.includes("tip abc12345"));
+    assert.ok(txt.includes("OrgFy Otto"));
+    assert.ok(txt.includes("CI falhou na suíte hermética"));
+
+    // 3. Integração no painel: usa messageData quando disponível (dedup por atualizado_em) e cai para host quando ausente
+    const baseStatus = orgfyMod.buildEmptyFactoryStatus("orgfy");
+    baseStatus.inProgress = [
+      {
+        id: "card-t112-001",
+        title: "Título antigo do host",
+        workKey: "T112",
+        stage: "building",
+        step: "implement",
+        type: "feature",
+        attempts: 2,
+        sessionId: null,
+        activeSessionId: null,
+        reason: null,
+        note: "host",
+        updatedAt: 1796750000,
+      },
+    ];
+
+    const emptyRelay = { channels: { window: () => ({ rows: [] }) } };
+    const fallbackRes = orgfyMod.mergeFactoryStatusWithRelayMessageData(baseStatus, emptyRelay, "ch-orgfy");
+    assert.equal(fallbackRes.source, "host_fallback");
+    assert.equal(fallbackRes.relayCardCount, 0);
+    assert.equal(fallbackRes.status.inProgress[0].title, "Título antigo do host");
+
+    const olderEvent = JSON.stringify({ ...cardPayload, estado: "execucao", ci: "rodando", atualizado_em: 1796756000 });
+    const relayWithEvents = {
+      channels: {
+        window: (cid) => ({
+          rows:
+            cid === "ch-orgfy"
+              ? [
+                  { id: "e1", channelId: cid, signerId: esteiraPubkey, messageData: olderEvent },
+                  { id: "e2", channelId: cid, signerId: esteiraPubkey, messageData: rawJson },
+                  { id: "e3", channelId: cid, signerId: fundadorPubkey, messageData: JSON.stringify({ ...cardPayload, estado: "feito", atualizado_em: 1796759999 }) },
+                ]
+              : [],
+        }),
+      },
+    };
+    const mergedRes = orgfyMod.mergeFactoryStatusWithRelayMessageData(baseStatus, relayWithEvents, "ch-orgfy", [esteiraPubkey]);
+    assert.equal(mergedRes.source, "relay_message_data");
+    assert.equal(mergedRes.relayCardCount, 1);
+    assert.equal(mergedRes.status.inProgress.length, 1);
+    assert.equal(mergedRes.status.inProgress[0].title, "Fusão com Buzz via messageData");
+    assert.equal(mergedRes.status.inProgress[0].stage, "verifying", "evento mais recente da esteira (revisao) vence o antigo e ignora o do Fundador");
+    assert.equal(mergedRes.status.inProgress[0].attempts, 2, "preserva metadata complementar do host quando já existe");
+
+    // 4. Registro em buzz-native.ts (conv.registerMessage) e marcadores no bundle
+    const registeredMessages = [];
+    orgfyMod.registerBuzzNativeIntegrations({
+      react: { createElement: miniH },
+      conversation: {
+        registerMessage: (r) => registeredMessages.push(r),
+      },
+    });
+    assert.ok(registeredMessages.some((r) => r.id === "orgfy-card-v1"), "registerBuzzNativeIntegrations deve registrar orgfy-card-v1 via conv.registerMessage");
+
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    for (const marker of ["orgfy.card.v1", "data-orgfy-card-message", "orgfy-card-v1", "mergeFactoryStatusWithRelayMessageData"]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T112: ${marker}`);
+    }
+  });
 }

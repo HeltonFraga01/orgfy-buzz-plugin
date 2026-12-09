@@ -15226,6 +15226,400 @@ function registerOrgfyLiveChatRenderers(ctx) {
   }
   return { linkRegistered, linkPreviewRegistered, codeBlockRegistered };
 }
+const ORGFY_CARD_SCHEMA = "orgfy.card.v1";
+const ORGFY_CARD_MAX_BYTES = 8192;
+const VALID_ESTADOS = /* @__PURE__ */ new Set([
+  "triagem",
+  "despachado",
+  "execucao",
+  "revisao",
+  "pronto_merge",
+  "feito",
+  "bloqueado",
+  "quarentena"
+]);
+const VALID_CI = /* @__PURE__ */ new Set(["pendente", "rodando", "verde", "vermelho", "ausente"]);
+const VALID_GATE = /* @__PURE__ */ new Set(["pendente", "aprovado", "reprovado", "aguardando_humano", "na"]);
+function normalizeHex(raw) {
+  return String(raw || "").trim().toLowerCase();
+}
+function parseTimestampMs(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return raw > 1e12 ? Math.floor(raw) : Math.floor(raw * 1e3);
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const num = Number(raw.trim());
+    if (Number.isFinite(num) && num > 0) {
+      return num > 1e12 ? Math.floor(num) : Math.floor(num * 1e3);
+    }
+    const parsed = Date.parse(raw.trim());
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+function normalizeDono(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    const clean = raw.trim();
+    return clean || null;
+  }
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    const obj = raw;
+    const nome = typeof obj.nome === "string" ? obj.nome.trim() : void 0;
+    const pubkey = typeof obj.pubkey === "string" ? obj.pubkey.trim().toLowerCase() : void 0;
+    const papel = typeof obj.papel === "string" ? obj.papel.trim() : void 0;
+    if (!nome && !pubkey && !papel) return null;
+    return { ...nome ? { nome } : {}, ...pubkey ? { pubkey } : {}, ...papel ? { papel } : {} };
+  }
+  return null;
+}
+function parseOrgfyCardMessageData(raw, opts) {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > ORGFY_CARD_MAX_BYTES) {
+    return null;
+  }
+  if ((opts == null ? void 0 : opts.allowedSigners) && opts.allowedSigners.length > 0) {
+    const signer = normalizeHex(opts.signerId);
+    const allowed = new Set(opts.allowedSigners.map(normalizeHex).filter(Boolean));
+    if (!signer || !allowed.has(signer)) {
+      return null;
+    }
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  const obj = parsed;
+  if (obj.schema !== ORGFY_CARD_SCHEMA) return null;
+  const id = typeof obj.id === "string" ? obj.id.trim() : "";
+  const titulo = typeof obj.titulo === "string" ? obj.titulo.trim() : "";
+  const estado = typeof obj.estado === "string" ? obj.estado.trim().toLowerCase() : "";
+  if (!id || !titulo || !VALID_ESTADOS.has(estado)) return null;
+  const updatedMs = parseTimestampMs(obj.atualizado_em);
+  if (updatedMs === null) return null;
+  const ciRaw = typeof obj.ci === "string" ? obj.ci.trim().toLowerCase() : void 0;
+  const gateRaw = typeof obj.gate === "string" ? obj.gate.trim().toLowerCase() : void 0;
+  return {
+    schema: ORGFY_CARD_SCHEMA,
+    id,
+    ...typeof obj.workKey === "string" && obj.workKey.trim() ? { workKey: obj.workKey.trim() } : {},
+    titulo,
+    estado,
+    tip: typeof obj.tip === "string" && obj.tip.trim() ? obj.tip.trim() : null,
+    pr_id: typeof obj.pr_id === "string" && obj.pr_id.trim() ? obj.pr_id.trim() : null,
+    ci: ciRaw && VALID_CI.has(ciRaw) ? ciRaw : "ausente",
+    gate: gateRaw && VALID_GATE.has(gateRaw) ? gateRaw : "na",
+    dono: normalizeDono(obj.dono),
+    motivo_bloqueio: typeof obj.motivo_bloqueio === "string" && obj.motivo_bloqueio.trim() ? obj.motivo_bloqueio.trim() : null,
+    atualizado_em: obj.atualizado_em
+  };
+}
+function extractOrgfyCardFromMessage(message, allowedSigners) {
+  if (!message || typeof message !== "object") return null;
+  const signerId = normalizeHex(message.signerId ?? message.authorId ?? message.pubkey);
+  const card = parseOrgfyCardMessageData(message.messageData, {
+    signerId,
+    allowedSigners
+  });
+  if (!card) return null;
+  const updatedAtMs = parseTimestampMs(card.atualizado_em) ?? parseTimestampMs(message.createdAt ?? message.created_at) ?? Date.now();
+  return {
+    card,
+    messageId: String(message.id || ""),
+    channelId: String(message.channelId || ""),
+    signerId,
+    updatedAtMs
+  };
+}
+function collectCardsFromRelayMessageData(relaySession, channelId, allowedSigners) {
+  var _a, _b, _c, _d, _e, _f;
+  const byId = /* @__PURE__ */ new Map();
+  if (!relaySession || !channelId) return byId;
+  let rows = [];
+  try {
+    rows = (typeof ((_a = relaySession.channels) == null ? void 0 : _a.window) === "function" ? (_b = relaySession.channels.window(channelId)) == null ? void 0 : _b.rows : null) || (typeof ((_c = relaySession.messages) == null ? void 0 : _c.snapshot) === "function" ? (_d = relaySession.messages.snapshot(channelId)) == null ? void 0 : _d.messages : null) || (typeof ((_e = relaySession.messages) == null ? void 0 : _e.list) === "function" ? (_f = relaySession.messages.list(channelId)) == null ? void 0 : _f.messages : null) || [];
+  } catch {
+    rows = [];
+  }
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const parsed = extractOrgfyCardFromMessage(row, allowedSigners);
+    if (!parsed) continue;
+    const key = parsed.card.id.toLowerCase();
+    const prev = byId.get(key);
+    if (!prev || parsed.updatedAtMs >= prev.updatedAtMs) {
+      byId.set(key, parsed);
+    }
+  }
+  return byId;
+}
+function mapEstadoToStage(estado, gate) {
+  if (gate === "aguardando_humano") return "escalated";
+  switch (estado) {
+    case "triagem":
+      return "backlog";
+    case "despachado":
+    case "execucao":
+      return "building";
+    case "revisao":
+    case "pronto_merge":
+      return "verifying";
+    case "feito":
+      return "merged";
+    case "bloqueado":
+    case "quarentena":
+      return "failed";
+  }
+}
+function mapEstadoToEtapa(estado) {
+  switch (estado) {
+    case "triagem":
+      return "triagem";
+    case "despachado":
+      return "despacho";
+    case "execucao":
+      return "executando";
+    case "revisao":
+      return "revisao";
+    case "pronto_merge":
+      return "fila_merge";
+    case "feito":
+      return "integrado";
+    case "bloqueado":
+    case "quarentena":
+      return "bloqueado";
+  }
+}
+function formatCardDonoLabel(dono) {
+  if (!dono) return "";
+  if (typeof dono === "string") return dono;
+  return dono.nome || (dono.pubkey ? `#${dono.pubkey.slice(0, 8)}` : "");
+}
+function cardMessageDataToFactoryWorkItem(parsed) {
+  const { card, updatedAtMs } = parsed;
+  const donoNome = formatCardDonoLabel(card.dono);
+  const donoPk = typeof card.dono === "object" && card.dono && card.dono.pubkey ? card.dono.pubkey.toLowerCase() : "";
+  const noteParts = [];
+  if (donoNome) noteParts.push(`Executor: ${donoNome}`);
+  if (card.ci && card.ci !== "ausente") noteParts.push(`CI: ${card.ci}`);
+  if (card.gate && card.gate !== "na") noteParts.push(`GATE: ${card.gate}`);
+  if (card.tip) noteParts.push(`Tip: ${card.tip.slice(0, 8)}`);
+  return {
+    id: card.id,
+    title: card.titulo,
+    workKey: card.workKey || `card:${card.id.slice(0, 8)}`,
+    stage: mapEstadoToStage(card.estado, card.gate),
+    step: `${card.estado} · CI:${card.ci || "ausente"} · GATE:${card.gate || "na"}`,
+    type: null,
+    etapa: mapEstadoToEtapa(card.estado),
+    motivoBloqueio: card.motivo_bloqueio || null,
+    attempts: 0,
+    sessionId: null,
+    activeSessionId: null,
+    reason: card.motivo_bloqueio || null,
+    note: noteParts.length > 0 ? noteParts.join(" · ") : null,
+    updatedAt: Math.floor(updatedAtMs / 1e3),
+    ...donoPk ? { executorPubkeys: [donoPk] } : {},
+    ...card.pr_id ? { prId: card.pr_id } : {},
+    ...card.tip ? { commitSha: card.tip } : {},
+    humanGateRequired: card.gate === "aguardando_humano",
+    readyToMerge: card.estado === "pronto_merge" || card.gate === "aprovado" && card.ci === "verde"
+  };
+}
+function mergeFactoryStatusWithRelayMessageData(status, relaySession, channelId, allowedSigners) {
+  var _a;
+  const relayCards = collectCardsFromRelayMessageData(relaySession, channelId, allowedSigners);
+  if (relayCards.size === 0) {
+    return { status, source: "host_fallback", relayCardCount: 0 };
+  }
+  const hostAll = [
+    ...Array.isArray(status.backlog) ? status.backlog : [],
+    ...Array.isArray(status.inProgress) ? status.inProgress : [],
+    ...Array.isArray(status.recent) ? status.recent : []
+  ];
+  const hostById = /* @__PURE__ */ new Map();
+  for (const item of hostAll) {
+    const key = String(item.id || "").toLowerCase();
+    if (key && !hostById.has(key)) hostById.set(key, item);
+  }
+  const mergedById = /* @__PURE__ */ new Map();
+  let hostOnlyCount = 0;
+  for (const [key, hostItem] of hostById.entries()) {
+    const relayParsed = relayCards.get(key);
+    if (relayParsed) {
+      const fromRelay = cardMessageDataToFactoryWorkItem(relayParsed);
+      mergedById.set(key, {
+        ...hostItem,
+        ...fromRelay,
+        type: hostItem.type ?? fromRelay.type,
+        attempts: hostItem.attempts || fromRelay.attempts,
+        executorPubkeys: ((_a = fromRelay.executorPubkeys) == null ? void 0 : _a.length) ? fromRelay.executorPubkeys : hostItem.executorPubkeys
+      });
+    } else {
+      mergedById.set(key, hostItem);
+      hostOnlyCount += 1;
+    }
+  }
+  for (const [key, relayParsed] of relayCards.entries()) {
+    if (mergedById.has(key)) continue;
+    mergedById.set(key, cardMessageDataToFactoryWorkItem(relayParsed));
+  }
+  const backlog = [];
+  const inProgress = [];
+  const recent = [];
+  for (const item of mergedById.values()) {
+    if (item.stage === "backlog" || item.stage === "candidate") {
+      backlog.push(item);
+    } else if (item.stage === "merged" || item.stage === "reverted" || item.stage === "rejected") {
+      recent.push(item);
+    } else {
+      inProgress.push(item);
+    }
+  }
+  return {
+    status: {
+      ...status,
+      backlog,
+      inProgress,
+      recent,
+      viewRecent: recent
+    },
+    source: hostOnlyCount === 0 ? "relay_message_data" : "hybrid",
+    relayCardCount: relayCards.size
+  };
+}
+const ESTADO_LABELS = {
+  triagem: { label: "Triagem", color: "var(--text-secondary, #8b949e)" },
+  despachado: { label: "Despachado", color: "var(--accent, #58a6ff)" },
+  execucao: { label: "Em execução", color: "var(--accent, #58a6ff)" },
+  revisao: { label: "Em revisão", color: "var(--status-warn, #d29922)" },
+  pronto_merge: { label: "Pronto p/ merge", color: "var(--status-done, #3dd68c)" },
+  feito: { label: "Feito", color: "var(--status-done, #3dd68c)" },
+  bloqueado: { label: "Bloqueado", color: "var(--status-error, #f85149)" },
+  quarentena: { label: "Quarentena", color: "var(--status-error, #f85149)" }
+};
+const CI_LABELS = {
+  verde: { label: "CI verde", color: "var(--status-done, #3dd68c)" },
+  vermelho: { label: "CI vermelho", color: "var(--status-error, #f85149)" },
+  rodando: { label: "CI rodando", color: "var(--accent, #58a6ff)" },
+  pendente: { label: "CI pendente", color: "var(--status-warn, #d29922)" },
+  ausente: { label: "CI —", color: "var(--text-secondary, #8b949e)" }
+};
+const GATE_LABELS = {
+  aprovado: { label: "GATE aprovado", color: "var(--status-done, #3dd68c)" },
+  reprovado: { label: "GATE reprovado", color: "var(--status-error, #f85149)" },
+  aguardando_humano: { label: "GATE humano", color: "var(--status-warn, #d29922)" },
+  pendente: { label: "GATE pendente", color: "var(--text-secondary, #8b949e)" },
+  na: { label: "GATE —", color: "var(--text-secondary, #8b949e)" }
+};
+function createOrgfyCardMessageRenderer(React, opts) {
+  const h = React == null ? void 0 : React.createElement;
+  const allowedSigners = opts == null ? void 0 : opts.allowedSigners;
+  const OrgfyCardMessageComponent = (props) => {
+    if (!h) return null;
+    const parsed = extractOrgfyCardFromMessage(props == null ? void 0 : props.message, allowedSigners);
+    if (!parsed) return null;
+    const { card, updatedAtMs } = parsed;
+    const est = ESTADO_LABELS[card.estado] || ESTADO_LABELS.execucao;
+    const ci = CI_LABELS[card.ci || "ausente"] || CI_LABELS.ausente;
+    const gate = GATE_LABELS[card.gate || "na"] || GATE_LABELS.na;
+    const donoLabel = formatCardDonoLabel(card.dono);
+    const updatedStr = new Date(updatedAtMs).toISOString().replace("T", " ").slice(0, 16) + "Z";
+    const badgeStyle = (color) => ({
+      display: "inline-flex",
+      alignItems: "center",
+      padding: "2px 7px",
+      borderRadius: "999px",
+      fontSize: "11px",
+      fontWeight: 600,
+      color,
+      border: `1px solid ${color}`,
+      background: "transparent"
+    });
+    return h(
+      "div",
+      {
+        "data-orgfy-card-message": "true",
+        "data-orgfy-card-schema": ORGFY_CARD_SCHEMA,
+        "data-orgfy-card-id": card.id,
+        "data-orgfy-card-estado": card.estado,
+        style: {
+          border: "1px solid var(--border-subtle, rgba(128,128,128,0.28))",
+          borderRadius: "8px",
+          padding: "10px 12px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "6px",
+          background: "var(--surface-secondary, rgba(128,128,128,0.06))",
+          maxWidth: "560px"
+        }
+      },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 } },
+          card.workKey && h(
+            "span",
+            { style: { fontFamily: "monospace", fontSize: "11px", opacity: 0.8 } },
+            card.workKey
+          ),
+          h(
+            "strong",
+            { style: { fontSize: "13px", fontWeight: 600 } },
+            card.titulo
+          )
+        ),
+        h("span", { style: badgeStyle(est.color), "data-orgfy-card-badge": "estado" }, est.label)
+      ),
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", fontSize: "11px" } },
+        h("span", { style: badgeStyle(ci.color), "data-orgfy-card-badge": "ci" }, ci.label),
+        h("span", { style: badgeStyle(gate.color), "data-orgfy-card-badge": "gate" }, gate.label),
+        card.tip && h(
+          "span",
+          { style: { fontFamily: "monospace", opacity: 0.85 }, "data-orgfy-card-tip": card.tip },
+          `tip ${card.tip.slice(0, 8)}`
+        ),
+        donoLabel && h(
+          "span",
+          { style: { opacity: 0.85 }, "data-orgfy-card-dono": donoLabel },
+          `dono: ${donoLabel}`
+        ),
+        h(
+          "span",
+          { style: { opacity: 0.65, marginLeft: "auto" }, "data-orgfy-card-updated": updatedStr },
+          updatedStr
+        )
+      ),
+      card.motivo_bloqueio && h(
+        "div",
+        {
+          "data-orgfy-card-bloqueio": "true",
+          style: { fontSize: "11px", color: "var(--status-error, #f85149)" }
+        },
+        `Bloqueio: ${card.motivo_bloqueio}`
+      )
+    );
+  };
+  return {
+    id: "orgfy-card-v1",
+    title: "OrgFy Card (orgfy.card.v1)",
+    matches: (message) => {
+      try {
+        return Boolean(extractOrgfyCardFromMessage(message, allowedSigners));
+      } catch {
+        return false;
+      }
+    },
+    component: OrgfyCardMessageComponent
+  };
+}
 const ORGFY_QUICK_VIEW_ID = "orgfy-quick-switcher";
 const ORGFY_QUICK_NAV_EVENT = "orgfy:quick-navigate";
 const ORGFY_QUICK_NAV_STORAGE_KEY = "orgfy_pending_quick_nav_v1";
@@ -15851,6 +16245,10 @@ function registerBuzzNativeIntegrations(ctx) {
         matches: (message) => Boolean(message && typeof message.content === "string"),
         component: OrgfyMessageActionModal
       });
+      state.conversationRegistered = true;
+    }
+    if (conv == null ? void 0 : conv.registerMessage) {
+      conv.registerMessage(createOrgfyCardMessageRenderer(React));
       state.conversationRegistered = true;
     }
     if (conv == null ? void 0 : conv.registerTool) {
@@ -73761,7 +74159,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const lastHoldingFetchRef = React.useRef(0);
     const refresh = React.useCallback(
       async (targetTenant = tenant, forceSettingsSync = false, silent = false) => {
-        var _a2, _b2;
+        var _a2, _b2, _c2, _d2, _e2, _f3, _g2, _h2, _i2;
         if (silent && refreshInFlightRef.current) return;
         refreshInFlightRef.current = true;
         if (!silent) setLoading(true);
@@ -73772,8 +74170,11 @@ function createFactoryAppComponent(ctx, opts = {}) {
             fetchFactoryStatus(ctx, targetTenant),
             shouldFetchHolding ? fetchHoldingControlPlane(ctx).catch(() => null) : Promise.resolve(null)
           ]);
-          setStatus(res.status);
-          setError(res.error);
+          const relaySession = typeof ((_a2 = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a2.snapshot) === "function" ? (_b2 = ctx.relay.snapshot()) == null ? void 0 : _b2.session : null;
+          const canalEmpresa = ((_c2 = res.status.tenantManifest) == null ? void 0 : _c2.canal) || ((_e2 = (_d2 = holdSnap == null ? void 0 : holdSnap.empresas) == null ? void 0 : _d2.find((e) => e.slug === targetTenant)) == null ? void 0 : _e2.canal) || ((_g2 = (_f3 = holding == null ? void 0 : holding.empresas) == null ? void 0 : _f3.find((e) => e.slug === targetTenant)) == null ? void 0 : _g2.canal) || null;
+          const merged2 = mergeFactoryStatusWithRelayMessageData(res.status, relaySession, canalEmpresa);
+          setStatus(merged2.status);
+          setError(merged2.relayCardCount > 0 ? null : res.error);
           if (holdSnap) {
             lastHoldingFetchRef.current = Date.now();
             setHolding(holdSnap);
@@ -73783,10 +74184,10 @@ function createFactoryAppComponent(ctx, opts = {}) {
               mode: res.status.mode,
               autoMerge: res.status.limits.autoMerge,
               mergePolicy: res.status.limits.mergePolicy,
-              gastoDiaUsd: ((_a2 = res.status.limits.dailyBudget) == null ? void 0 : _a2.usd) ?? 50,
+              gastoDiaUsd: ((_h2 = res.status.limits.dailyBudget) == null ? void 0 : _h2.usd) ?? 50,
               mergesDia: res.status.limits.maxMergesPerDay ?? 20,
               agentesMax: res.status.limits.maxConcurrentSessions ?? 4,
-              prsAbertos: ((_b2 = res.status.wip) == null ? void 0 : _b2.limit) ?? 6,
+              prsAbertos: ((_i2 = res.status.wip) == null ? void 0 : _i2.limit) ?? 6,
               falhasSeguidas: res.status.limits.pauseAfterConsecutiveFailures ?? 3
             });
           }
@@ -77010,6 +77411,8 @@ export {
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
   ORGFY_BASE_INSTRUCTION_SECTIONS,
+  ORGFY_CARD_MAX_BYTES,
+  ORGFY_CARD_SCHEMA,
   ORGFY_FAILOVER_REQUEST_EVENT,
   ORGFY_GATE_SNIPPETS,
   ORGFY_MCP_DISCOVERY_COMMAND,
@@ -77041,17 +77444,20 @@ export {
   buildLiveAgentRoster,
   buildQuickViewItems,
   buildUnifiedOrgfyTools,
+  cardMessageDataToFactoryWorkItem,
   checkMentionTargetIdentity,
   checkThreadWakeAntiLoop,
   cleanupAttentionOnStageChange,
   clearDeferredFocusNotices,
   clearMcpDiscovery,
   collectBuzzNativeUsage,
+  collectCardsFromRelayMessageData,
   computeNextAutomationRuns,
   computeUtf8Sha256,
   computeUtf8Sha256PureJs,
   createCanonicalCard,
   createOrgFyQuickViewComponent,
+  createOrgfyCardMessageRenderer,
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
   createTabErrorBoundary,
@@ -77062,6 +77468,7 @@ export {
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
   extractDocAddressesFromMetadata,
+  extractOrgfyCardFromMessage,
   fetchFactoryStatus,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
@@ -77082,6 +77489,7 @@ export {
   insertOrgfyPickerEntry,
   isUnsupportedAgentModel,
   listBuzzDocs,
+  mergeFactoryStatusWithRelayMessageData,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,
@@ -77094,6 +77502,7 @@ export {
   parseCardProgress,
   parseEvalTable,
   parseFactoryStatus,
+  parseOrgfyCardMessageData,
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
   parseSnapshotEsteira,

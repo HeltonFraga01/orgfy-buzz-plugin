@@ -87,6 +87,7 @@ import { createTabErrorBoundary } from "../components/TabErrorBoundary";
 import { filterBuzzDocsForTenant, listBuzzDocs, openBuzzBundledPage, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, type BuzzDocsCatalogSnapshot } from "../services/buzz-docs-live";
 import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
+import { mergeFactoryStatusWithRelayMessageData } from "../services/card-message-data";
 
 type FactoryTab =
   | "holding"
@@ -606,8 +607,17 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
               ? fetchHoldingControlPlane(ctx).catch(() => null)
               : Promise.resolve(null),
           ]);
-          setStatus(res.status);
-          setError(res.error);
+          const relaySession = typeof (ctx as any)?.relay?.snapshot === "function"
+            ? (ctx as any).relay.snapshot()?.session
+            : null;
+          const canalEmpresa =
+            res.status.tenantManifest?.canal ||
+            holdSnap?.empresas?.find((e) => e.slug === targetTenant)?.canal ||
+            holding?.empresas?.find((e) => e.slug === targetTenant)?.canal ||
+            null;
+          const merged = mergeFactoryStatusWithRelayMessageData(res.status, relaySession, canalEmpresa);
+          setStatus(merged.status);
+          setError(merged.relayCardCount > 0 ? null : res.error);
           if (holdSnap) {
             lastHoldingFetchRef.current = Date.now();
             setHolding(holdSnap);

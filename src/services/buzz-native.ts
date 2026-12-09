@@ -16,6 +16,7 @@ import { createOrgfyPipelineAttentionSource } from "./orgfy-attention-source";
 import { createOrgfyMessageActionComponent } from "../components/OrgfyMessageActionModal";
 import { createOrgfyComposerPickerComponent } from "../components/OrgfyComposerPicker";
 import { registerOrgfyLiveChatRenderers } from "../components/OrgfyLiveChatRenderers";
+import { createOrgfyCardMessageRenderer } from "../components/OrgfyCardMessageRenderer";
 import { createOrgFyQuickViewComponent, ORGFY_QUICK_VIEW_ID } from "../components/OrgFyQuickView";
 
 export interface BuzzNativeState {
@@ -396,6 +397,11 @@ export function registerBuzzNativeIntegrations(ctx: Context | any): BuzzNativeSt
         matches: (message: any) => Boolean(message && typeof message.content === "string"),
         component: OrgfyMessageActionModal,
       });
+      state.conversationRegistered = true;
+    }
+
+    if (conv?.registerMessage) {
+      conv.registerMessage(createOrgfyCardMessageRenderer(React));
       state.conversationRegistered = true;
     }
 

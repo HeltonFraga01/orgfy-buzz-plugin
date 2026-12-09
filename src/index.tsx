@@ -321,6 +321,16 @@ export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddres
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos } from "./factory/factory-adapter";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
+export {
+  ORGFY_CARD_SCHEMA,
+  ORGFY_CARD_MAX_BYTES,
+  parseOrgfyCardMessageData,
+  extractOrgfyCardFromMessage,
+  collectCardsFromRelayMessageData,
+  cardMessageDataToFactoryWorkItem,
+  mergeFactoryStatusWithRelayMessageData,
+} from "./services/card-message-data";
+export { createOrgfyCardMessageRenderer } from "./components/OrgfyCardMessageRenderer";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
 export const INITIAL_PIPELINE_CARDS: PipelineCard[] = [];
