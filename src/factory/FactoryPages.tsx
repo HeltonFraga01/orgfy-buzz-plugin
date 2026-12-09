@@ -22,6 +22,7 @@ import type { CommandIntegrityAuditSummary } from "../services/command-integrity
 import type { BuzzDocsCatalogSnapshot, BuzzDocSummary } from "../services/buzz-docs-live";
 import type { HoldingSystemHealthReport, SystemHealthFinding } from "../services/system-health";
 import { PT_BR } from "../i18n/pt-BR";
+import { getLastMcpServerStatus } from "../services/mcp-server";
 import { renderFactoryUsageAndCostPage, type UsageDimension, type UsageMetric } from "./FactoryUsageAndCostPage";
 import { renderFactoryInboxPage } from "./FactoryInboxPage";
 
@@ -1910,9 +1911,27 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
               return t.name.toLowerCase().includes(query) || t.description.toLowerCase().includes(query) || t.params.some((p) => p.toLowerCase().includes(query));
             });
             const integrity = props.commandIntegrity;
+            const liveMcpStatus = getLastMcpServerStatus();
+            const mcpErrText = liveMcpStatus.discoveryError || liveMcpStatus.error || null;
             return h(
               "div",
               { style: { display: "flex", flexDirection: "column", gap: "12px" }, "data-mcp-registry-view": "true" },
+              mcpErrText &&
+                h(
+                  "div",
+                  {
+                    className: "of-card-pad",
+                    "data-mcp-discovery-error": "true",
+                    style: {
+                      borderColor: "var(--status-failed)",
+                      background: "rgba(239, 68, 68, 0.12)",
+                      color: "var(--status-failed)",
+                      fontSize: "12px",
+                    },
+                  },
+                  h("strong", null, "Erro na publicação da descoberta MCP: "),
+                  h("span", { className: "of-mono" }, mcpErrText)
+                ),
               h(
                 "div",
                 { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" } },

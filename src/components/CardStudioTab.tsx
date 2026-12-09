@@ -475,14 +475,15 @@ export function createCardStudioTabComponent(ctx: Context) {
               h(
                 "div",
                 {
+                  "data-card-write-error": !result.ok || result.writeError ? "true" : undefined,
                   style: {
                     padding: "8px 10px",
                     borderRadius: "7px",
-                    backgroundColor: "rgba(16, 185, 129, 0.08)",
-                    border: "1px solid rgba(16, 185, 129, 0.25)",
+                    backgroundColor: !result.ok || result.writeError ? "rgba(239, 68, 68, 0.12)" : "rgba(16, 185, 129, 0.08)",
+                    border: !result.ok || result.writeError ? "1px solid rgba(239, 68, 68, 0.4)" : "1px solid rgba(16, 185, 129, 0.25)",
                     fontSize: "10.5px",
                     fontFamily: "monospace",
-                    color: "#a7f3d0",
+                    color: !result.ok || result.writeError ? "#fca5a5" : "#a7f3d0",
                     display: "flex",
                     flexDirection: "column",
                     gap: "3px",
@@ -491,11 +492,19 @@ export function createCardStudioTabComponent(ctx: Context) {
                 h("span", null, `L-22 SHA-256: ${result.acceptanceHashSha256}`),
                 h(
                   "span",
-                  { style: { color: "#cbd5e1" } },
-                  `Arquivo: ${result.cardPath} · Disco: ${result.writtenToDisk ? "GRAVADO" : "simulação"} · Lint: ${
+                  { style: { color: !result.ok || result.writeError ? "#fecaca" : "#cbd5e1" } },
+                  `Arquivo: ${result.cardPath} · Disco: ${
+                    result.writtenToDisk ? "GRAVADO" : result.writeError || !result.ok ? "ERRO NA GRAVAÇÃO" : "simulação"
+                  } · Lint: ${
                     result.lintPassed === null ? "não executado" : result.lintPassed ? "PASS" : "FAIL"
                   }`
                 ),
+                (result.writeError || (!result.ok && result.message)) &&
+                  h(
+                    "span",
+                    { style: { color: "#f87171", fontWeight: "700" } },
+                    `Erro ao gravar: ${result.writeError || result.message}`
+                  ),
                 result.lintOutput && h("span", { style: { color: result.lintPassed ? "#34d399" : "#f87171" } }, result.lintOutput)
               ),
 

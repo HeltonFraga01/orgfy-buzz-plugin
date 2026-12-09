@@ -7557,19 +7557,19 @@ function renderCanonicalCardMarkdown(params) {
   return lines.join("\n");
 }
 async function createCanonicalCard(ctx, input) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   const slug = sanitizeSlug(input.slug || input.id_tarefa || input.titulo);
   const branch = `feat/${slug}`;
   const worktreePath = `.worktrees/${slug}`;
   const idempotencyKey = slug;
   const cardPath = `cards/${slug.toUpperCase()}.md`;
-  const makeError = (code, message) => {
+  const makeError = (code2, message2) => {
     const fallbackTriage = {
       ok: false,
       decisionSource: "deterministic_fallback",
       backend: null,
       model: null,
-      fallbackReason: code,
+      fallbackReason: code2,
       escopoAtomico: false,
       escopoAtomicoProb: 0,
       riscoScore: 3,
@@ -7577,7 +7577,7 @@ async function createCanonicalCard(ctx, input) {
       modeloTier: "tier2_balanced",
       modeloRecomendadoHint: "claude-sonnet-4-6",
       attentionPolicy: "timer_curto",
-      alertas: [message]
+      alertas: [message2]
     };
     const attention = buildBuzzAttentionContract({
       slug,
@@ -7590,8 +7590,8 @@ async function createCanonicalCard(ctx, input) {
     });
     return {
       ok: false,
-      code,
-      message,
+      code: code2,
+      message: message2,
       slug,
       branch,
       worktreePath,
@@ -7605,6 +7605,7 @@ async function createCanonicalCard(ctx, input) {
       attentionContract: attention,
       markdown: "",
       writtenToDisk: false,
+      writeError: null,
       lintPassed: null,
       lintOutput: null,
       publishCommand: ""
@@ -7684,44 +7685,37 @@ async function createCanonicalCard(ctx, input) {
     attention: attentionContract
   });
   let writtenToDisk = false;
+  let writeError = null;
   let lintPassed = null;
   let lintOutput = null;
-  const absCardPath = `${ORGFY_ABS_PATH}/${cardPath}`;
-  const shouldWrite = input.write_file !== false;
-  if (shouldWrite && ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.writeFile)) {
-    try {
-      await ctx.host.writeFile(absCardPath, markdown);
-      writtenToDisk = true;
-    } catch (err) {
-      lintOutput = `Falha ao gravar ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
-    }
-  } else if (shouldWrite && typeof ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.runCommand) === "function") {
-    try {
-      const out = await ctx.host.runCommand(
-        "orgfy-card-write",
-        JSON.stringify({ rel_path: cardPath, content: markdown })
-      );
-      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
-      writtenToDisk = Boolean(parsedOut == null ? void 0 : parsedOut.ok);
-      if (!writtenToDisk) {
-        lintOutput = `Falha ao gravar via orgfy-card-write: ${(parsedOut == null ? void 0 : parsedOut.error) || "erro desconhecido"}`;
+  const hasRunCommand = typeof ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.runCommand) === "function";
+  const explicitWriteRequested = input.write_file === true;
+  const shouldWrite = explicitWriteRequested || input.write_file !== false && hasRunCommand;
+  if (shouldWrite) {
+    if (!hasRunCommand) {
+      writeError = `Falha ao gravar ${cardPath}: ctx.host.runCommand('orgfy-card-write') indisponível neste host.`;
+      lintOutput = writeError;
+    } else {
+      try {
+        const out = await ctx.host.runCommand(
+          "orgfy-card-write",
+          JSON.stringify({ rel_path: cardPath, content: markdown })
+        );
+        const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+        if (parsedOut && parsedOut.ok === true) {
+          writtenToDisk = true;
+        } else {
+          const reason = (parsedOut == null ? void 0 : parsedOut.error) || (parsedOut == null ? void 0 : parsedOut.message) || "erro desconhecido";
+          writeError = `Falha ao gravar ${cardPath} via orgfy-card-write: ${reason}`;
+          lintOutput = writeError;
+        }
+      } catch (err) {
+        writeError = `Falha ao gravar ${cardPath} via orgfy-card-write: ${(err == null ? void 0 : err.message) || err}`;
+        lintOutput = writeError;
       }
-    } catch (err) {
-      lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
-    }
-  } else if (shouldWrite && typeof ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.spawn) === "function") {
-    try {
-      const b64 = typeof globalThis.Buffer !== "undefined" ? globalThis.Buffer.from(markdown, "utf-8").toString("base64") : btoa(unescape(encodeURIComponent(markdown)));
-      const proc = await ctx.host.spawn("python3", {
-        args: ["-c", "import base64, pathlib, sys; p = pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(base64.b64decode(sys.argv[2]))", absCardPath, b64]
-      });
-      const code = await proc.exited;
-      writtenToDisk = code === 0;
-    } catch (err) {
-      lintOutput = `Falha ao gravar via spawn ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
     }
   }
-  if (input.run_lint && writtenToDisk && ((_m2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _m2.spawn)) {
+  if (input.run_lint && writtenToDisk && ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.spawn)) {
     try {
       let combined = "";
       const proc = await ctx.host.spawn("./ferramentas/card-lint.sh", {
@@ -7748,10 +7742,13 @@ async function createCanonicalCard(ctx, input) {
   const tipoPub = input.tipo || "execucao";
   const gatePub = ato === "ato_1" ? "gate:spec" : ato === "ato_2" ? "gate:tasks" : tipoPub === "revisao" ? "gate:qa" : "gate:implementacao";
   const publishCommand = `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend`;
+  const ok2 = !writeError && lintPassed !== false;
+  const code = writeError ? "CARD_WRITE_FAILED" : lintPassed === false ? "CARD_LINT_FAILED" : "OK";
+  const message = writeError ? writeError : lintPassed === false ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.` : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`;
   return {
-    ok: lintPassed !== false,
-    code: lintPassed === false ? "CARD_LINT_FAILED" : "OK",
-    message: lintPassed === false ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.` : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`,
+    ok: ok2,
+    code,
+    message,
     slug,
     branch,
     worktreePath,
@@ -7765,6 +7762,7 @@ async function createCanonicalCard(ctx, input) {
     attentionContract,
     markdown,
     writtenToDisk,
+    writeError,
     lintPassed,
     lintOutput,
     publishCommand
@@ -7772,6 +7770,29 @@ async function createCanonicalCard(ctx, input) {
 }
 const ORGFY_MCP_DISCOVERY_PATH = "~/.buzz/.scratch/orgfy-plugin-mcp.json";
 const ORGFY_MCP_DISCOVERY_COMMAND = "orgfy-mcp-descoberta-write";
+let _lastMcpServerStatus = { active: false, toolCallsCount: 0 };
+const _mcpStatusListeners = /* @__PURE__ */ new Set();
+function getLastMcpServerStatus() {
+  return _lastMcpServerStatus;
+}
+function subscribeMcpServerStatus(listener) {
+  _mcpStatusListeners.add(listener);
+  return () => {
+    _mcpStatusListeners.delete(listener);
+  };
+}
+function publishMcpServerStatus(next, onStatusChange) {
+  _lastMcpServerStatus = next;
+  for (const listener of _mcpStatusListeners) {
+    try {
+      listener(next);
+    } catch (_err) {
+    }
+  }
+  if (onStatusChange) {
+    onStatusChange(next);
+  }
+}
 function normalizeMcpHeaders(raw) {
   const out = [];
   if (Array.isArray(raw)) {
@@ -7791,7 +7812,7 @@ function normalizeMcpHeaders(raw) {
   return out;
 }
 async function persistMcpDiscovery(ctx, record) {
-  var _a, _b;
+  var _a;
   const payload = {
     action: "write",
     url: record.url,
@@ -7801,62 +7822,57 @@ async function persistMcpDiscovery(ctx, record) {
   if (typeof record.pid === "number" && Number.isInteger(record.pid) && record.pid > 0) {
     payload.pid = record.pid;
   }
-  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) === "function") {
-    try {
-      const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
-      if (typeof raw === "string" && raw.trim()) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.ok === false) return false;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) !== "function") {
+    return {
+      ok: false,
+      error: `Falha ao publicar descoberta MCP: ctx.host.runCommand('${ORGFY_MCP_DISCOVERY_COMMAND}') indisponível neste host.`
+    };
+  }
+  try {
+    const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ok === false) {
+        return {
+          ok: false,
+          error: `Falha ao publicar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${parsed.error || parsed.message || "erro desconhecido"}`
+        };
       }
-      return true;
-    } catch (_err) {
     }
+    return { ok: true, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Falha ao publicar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${(err == null ? void 0 : err.message) || err}`
+    };
   }
-  if (typeof ((_b = ctx == null ? void 0 : ctx.host) == null ? void 0 : _b.writeFile) === "function") {
-    try {
-      const fileObj = {
-        url: record.url,
-        pid: payload.pid ?? 0,
-        iniciado_em: record.iniciado_em,
-        headers: record.headers
-      };
-      await ctx.host.writeFile(ORGFY_MCP_DISCOVERY_PATH, JSON.stringify(fileObj, null, 2) + "\n");
-      return true;
-    } catch (_err) {
-      return false;
-    }
-  }
-  return false;
 }
 async function clearMcpDiscovery(ctx) {
-  var _a, _b, _c;
-  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) === "function") {
-    try {
-      await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
-      return true;
-    } catch (_err) {
-    }
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) !== "function") {
+    return {
+      ok: false,
+      error: `Falha ao limpar descoberta MCP: ctx.host.runCommand('${ORGFY_MCP_DISCOVERY_COMMAND}') indisponível neste host.`
+    };
   }
-  if (typeof ((_b = ctx == null ? void 0 : ctx.host) == null ? void 0 : _b.removeFile) === "function") {
-    try {
-      await ctx.host.removeFile(ORGFY_MCP_DISCOVERY_PATH);
-      return true;
-    } catch (_err) {
-      return false;
+  try {
+    const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ok === false) {
+        return {
+          ok: false,
+          error: `Falha ao limpar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${parsed.error || parsed.message || "erro desconhecido"}`
+        };
+      }
     }
+    return { ok: true, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Falha ao limpar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${(err == null ? void 0 : err.message) || err}`
+    };
   }
-  if (typeof ((_c = ctx == null ? void 0 : ctx.host) == null ? void 0 : _c.writeFile) === "function") {
-    try {
-      await ctx.host.writeFile(
-        ORGFY_MCP_DISCOVERY_PATH,
-        JSON.stringify({ url: null, pid: 0, encerrado_em: (/* @__PURE__ */ new Date()).toISOString(), headers: [] }, null, 2) + "\n"
-      );
-      return true;
-    } catch (_err) {
-      return false;
-    }
-  }
-  return false;
 }
 async function sendDesktopNotification(ctx, title, body) {
   var _a;
@@ -7890,9 +7906,7 @@ async function sendDesktopNotification(ctx, title, body) {
 async function startOrgfyMcpServer(ctx, onStatusChange) {
   var _a, _b;
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.serveMcp)) {
-    if (onStatusChange) {
-      onStatusChange({ active: false, error: "ctx.host.serveMcp não suportado", toolCallsCount: 0 });
-    }
+    publishMcpServerStatus({ active: false, error: "ctx.host.serveMcp não suportado", discoveryOk: false, discoveryError: null, toolCallsCount: 0 }, onStatusChange);
     return null;
   }
   let toolCalls = 0;
@@ -8342,19 +8356,40 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
     const realUrl = typeof (server == null ? void 0 : server.url) === "string" && server.url.trim() ? server.url.trim() : "";
     const headers = normalizeMcpHeaders(server == null ? void 0 : server.headers);
     const nodePid = typeof ((_b = globalThis.process) == null ? void 0 : _b.pid) === "number" && globalThis.process.pid > 0 ? globalThis.process.pid : void 0;
+    let discoveryOk = false;
+    let discoveryError = null;
     if (realUrl) {
-      await persistMcpDiscovery(ctx, {
+      const discRes = await persistMcpDiscovery(ctx, {
         url: realUrl,
         ...nodePid ? { pid: nodePid } : {},
         iniciado_em: (/* @__PURE__ */ new Date()).toISOString(),
         headers
       });
+      discoveryOk = discRes.ok;
+      discoveryError = discRes.error;
+      if (!discRes.ok && discRes.error) {
+        console.error("[ORGFY MCP]", discRes.error);
+      }
     }
     let cleaned = false;
     const cleanupDiscovery = async () => {
       if (cleaned) return;
       cleaned = true;
-      await clearMcpDiscovery(ctx);
+      const clearRes = await clearMcpDiscovery(ctx);
+      if (!clearRes.ok && clearRes.error) {
+        console.error("[ORGFY MCP]", clearRes.error);
+        publishMcpServerStatus(
+          {
+            active: false,
+            url: realUrl || void 0,
+            discoveryOk: false,
+            discoveryError: clearRes.error,
+            error: clearRes.error,
+            toolCallsCount: toolCalls
+          },
+          onStatusChange
+        );
+      }
     };
     if ((server == null ? void 0 : server.closed) && typeof server.closed.then === "function") {
       server.closed.then(
@@ -8369,6 +8404,8 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
     const originalClose = typeof (server == null ? void 0 : server.close) === "function" ? server.close.bind(server) : null;
     const wrappedServer = server ? {
       ...server,
+      discoveryOk,
+      discoveryError,
       close: async () => {
         try {
           await cleanupDiscovery();
@@ -8379,18 +8416,25 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
         }
       }
     } : server;
-    if (onStatusChange) {
-      onStatusChange({
+    publishMcpServerStatus(
+      {
         active: true,
         url: realUrl || void 0,
+        discoveryOk,
+        discoveryError,
+        ...discoveryError ? { error: discoveryError } : {},
         toolCallsCount: toolCalls
-      });
-    }
+      },
+      onStatusChange
+    );
     return wrappedServer;
   } catch (err) {
-    if (onStatusChange) {
-      onStatusChange({ active: false, error: (err == null ? void 0 : err.message) || String(err), toolCallsCount: 0 });
-    }
+    const errMsg = (err == null ? void 0 : err.message) || String(err);
+    console.error("[ORGFY MCP] Falha ao iniciar servidor MCP:", errMsg);
+    publishMcpServerStatus(
+      { active: false, error: errMsg, discoveryOk: false, discoveryError: errMsg, toolCallsCount: 0 },
+      onStatusChange
+    );
     return null;
   }
 }
@@ -16653,14 +16697,15 @@ function createCardStudioTabComponent(ctx) {
           h(
             "div",
             {
+              "data-card-write-error": !result.ok || result.writeError ? "true" : void 0,
               style: {
                 padding: "8px 10px",
                 borderRadius: "7px",
-                backgroundColor: "rgba(16, 185, 129, 0.08)",
-                border: "1px solid rgba(16, 185, 129, 0.25)",
+                backgroundColor: !result.ok || result.writeError ? "rgba(239, 68, 68, 0.12)" : "rgba(16, 185, 129, 0.08)",
+                border: !result.ok || result.writeError ? "1px solid rgba(239, 68, 68, 0.4)" : "1px solid rgba(16, 185, 129, 0.25)",
                 fontSize: "10.5px",
                 fontFamily: "monospace",
-                color: "#a7f3d0",
+                color: !result.ok || result.writeError ? "#fca5a5" : "#a7f3d0",
                 display: "flex",
                 flexDirection: "column",
                 gap: "3px"
@@ -16669,8 +16714,13 @@ function createCardStudioTabComponent(ctx) {
             h("span", null, `L-22 SHA-256: ${result.acceptanceHashSha256}`),
             h(
               "span",
-              { style: { color: "#cbd5e1" } },
-              `Arquivo: ${result.cardPath} · Disco: ${result.writtenToDisk ? "GRAVADO" : "simulação"} · Lint: ${result.lintPassed === null ? "não executado" : result.lintPassed ? "PASS" : "FAIL"}`
+              { style: { color: !result.ok || result.writeError ? "#fecaca" : "#cbd5e1" } },
+              `Arquivo: ${result.cardPath} · Disco: ${result.writtenToDisk ? "GRAVADO" : result.writeError || !result.ok ? "ERRO NA GRAVAÇÃO" : "simulação"} · Lint: ${result.lintPassed === null ? "não executado" : result.lintPassed ? "PASS" : "FAIL"}`
+            ),
+            (result.writeError || !result.ok && result.message) && h(
+              "span",
+              { style: { color: "#f87171", fontWeight: "700" } },
+              `Erro ao gravar: ${result.writeError || result.message}`
             ),
             result.lintOutput && h("span", { style: { color: result.lintPassed ? "#34d399" : "#f87171" } }, result.lintOutput)
           ),
@@ -70054,9 +70104,26 @@ function renderFactorySecondaryPage(props) {
           return t.name.toLowerCase().includes(query) || t.description.toLowerCase().includes(query) || t.params.some((p) => p.toLowerCase().includes(query));
         });
         const integrity = props.commandIntegrity;
+        const liveMcpStatus = getLastMcpServerStatus();
+        const mcpErrText = liveMcpStatus.discoveryError || liveMcpStatus.error || null;
         return h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: "12px" }, "data-mcp-registry-view": "true" },
+          mcpErrText && h(
+            "div",
+            {
+              className: "of-card-pad",
+              "data-mcp-discovery-error": "true",
+              style: {
+                borderColor: "var(--status-failed)",
+                background: "rgba(239, 68, 68, 0.12)",
+                color: "var(--status-failed)",
+                fontSize: "12px"
+              }
+            },
+            h("strong", null, "Erro na publicação da descoberta MCP: "),
+            h("span", { className: "of-mono" }, mcpErrText)
+          ),
           h(
             "div",
             { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" } },
@@ -77073,6 +77140,7 @@ export {
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,
+  getLastMcpServerStatus,
   getOrgfyCrdtStore,
   getOrgfyPipelineEvents,
   getTelemetrySnapshot,
@@ -77114,6 +77182,7 @@ export {
   sendBuzzChatMessageOrWake,
   startAutoAgentModelReconciler,
   startOrgfyMcpServer,
+  subscribeMcpServerStatus,
   triageCardWithDecisions,
   triageDiffWithDecisions,
   verifyHostCommandIntegrity,

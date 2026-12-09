@@ -362,8 +362,12 @@ h(React.Fragment, null,
                 h("span", { style: { color: "#9ca3af" } }, "Status: "),
                 h(
                   "span",
-                  { style: { color: mcpStatus.active ? "#10b981" : "#60a5fa", fontWeight: "600" } },
-                  mcpStatus.active ? "🟢 ATIVO (ctx.host.serveMcp)" : "🟢 PRONTO / LOOPBACK"
+                  { style: { color: mcpStatus.discoveryError || mcpStatus.error ? "#f87171" : mcpStatus.active ? "#10b981" : "#60a5fa", fontWeight: "600" } },
+                  mcpStatus.discoveryError || mcpStatus.error
+                    ? "🔴 ERRO NA DESCOBERTA MCP"
+                    : mcpStatus.active
+                    ? "🟢 ATIVO (ctx.host.serveMcp)"
+                    : "🟢 PRONTO / LOOPBACK"
                 )
               ),
               h(
@@ -379,6 +383,23 @@ h(React.Fragment, null,
                 h("span", { style: { color: "#ffffff" } }, "Antigravity, Claude, Goose, Pi")
               )
             ),
+            (mcpStatus.discoveryError || mcpStatus.error) &&
+              h(
+                "div",
+                {
+                  "data-mcp-discovery-error": "true",
+                  style: {
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    backgroundColor: "rgba(239, 68, 68, 0.14)",
+                    border: "1px solid rgba(239, 68, 68, 0.4)",
+                    color: "#fca5a5",
+                    fontSize: "11.5px",
+                    fontFamily: "monospace",
+                  },
+                },
+                mcpStatus.discoveryError || mcpStatus.error
+              ),
             // Tools Section
             h(
               "div",

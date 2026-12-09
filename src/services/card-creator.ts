@@ -98,6 +98,7 @@ export interface CardCreateResult {
   attentionContract: BuzzAttentionContract;
   markdown: string;
   writtenToDisk: boolean;
+  writeError: string | null;
   lintPassed: boolean | null;
   lintOutput: string | null;
   publishCommand: string;
@@ -431,6 +432,7 @@ export async function createCanonicalCard(
       attentionContract: attention,
       markdown: "",
       writtenToDisk: false,
+      writeError: null,
       lintPassed: null,
       lintOutput: null,
       publishCommand: "",
@@ -531,46 +533,38 @@ export async function createCanonicalCard(
     attention: attentionContract,
   });
 
-  // 5. Opcionalmente grava em disco e valida com card-lint.sh
+  // 5. Opcionalmente grava em disco via comando de host `orgfy-card-write` (nunca ctx.host.writeFile — Buzz 1.0.14)
   let writtenToDisk = false;
+  let writeError: string | null = null;
   let lintPassed: boolean | null = null;
   let lintOutput: string | null = null;
-  const absCardPath = `${ORGFY_ABS_PATH}/${cardPath}`;
 
-  const shouldWrite = input.write_file !== false;
-  if (shouldWrite && ctx?.host?.writeFile) {
-    try {
-      await ctx.host.writeFile(absCardPath, markdown);
-      writtenToDisk = true;
-    } catch (err: any) {
-      lintOutput = `Falha ao gravar ${absCardPath}: ${err?.message || err}`;
-    }
-  } else if (shouldWrite && typeof ctx?.host?.runCommand === "function") {
-    try {
-      const out = await ctx.host.runCommand(
-        "orgfy-card-write",
-        JSON.stringify({ rel_path: cardPath, content: markdown })
-      );
-      const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
-      writtenToDisk = Boolean(parsedOut?.ok);
-      if (!writtenToDisk) {
-        lintOutput = `Falha ao gravar via orgfy-card-write: ${parsedOut?.error || "erro desconhecido"}`;
+  const hasRunCommand = typeof ctx?.host?.runCommand === "function";
+  const explicitWriteRequested = input.write_file === true;
+  const shouldWrite = explicitWriteRequested || (input.write_file !== false && hasRunCommand);
+
+  if (shouldWrite) {
+    if (!hasRunCommand) {
+      writeError = `Falha ao gravar ${cardPath}: ctx.host.runCommand('orgfy-card-write') indisponível neste host.`;
+      lintOutput = writeError;
+    } else {
+      try {
+        const out = await ctx.host.runCommand(
+          "orgfy-card-write",
+          JSON.stringify({ rel_path: cardPath, content: markdown })
+        );
+        const parsedOut = typeof out === "string" && out.trim() ? JSON.parse(out) : out;
+        if (parsedOut && parsedOut.ok === true) {
+          writtenToDisk = true;
+        } else {
+          const reason = parsedOut?.error || parsedOut?.message || "erro desconhecido";
+          writeError = `Falha ao gravar ${cardPath} via orgfy-card-write: ${reason}`;
+          lintOutput = writeError;
+        }
+      } catch (err: any) {
+        writeError = `Falha ao gravar ${cardPath} via orgfy-card-write: ${err?.message || err}`;
+        lintOutput = writeError;
       }
-    } catch (err: any) {
-      lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${err?.message || err}`;
-    }
-  } else if (shouldWrite && typeof ctx?.host?.spawn === "function") {
-    try {
-      const b64 = typeof (globalThis as any).Buffer !== "undefined"
-        ? (globalThis as any).Buffer.from(markdown, "utf-8").toString("base64")
-        : btoa(unescape(encodeURIComponent(markdown)));
-      const proc = await ctx.host.spawn("python3", {
-        args: ["-c", "import base64, pathlib, sys; p = pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(base64.b64decode(sys.argv[2]))", absCardPath, b64],
-      });
-      const code = await proc.exited;
-      writtenToDisk = code === 0;
-    } catch (err: any) {
-      lintOutput = `Falha ao gravar via spawn ${absCardPath}: ${err?.message || err}`;
     }
   }
 
@@ -611,13 +605,22 @@ export async function createCanonicalCard(
   const publishCommand =
     `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend`;
 
+  const ok = !writeError && lintPassed !== false;
+  const code = writeError
+    ? "CARD_WRITE_FAILED"
+    : lintPassed === false
+    ? "CARD_LINT_FAILED"
+    : "OK";
+  const message = writeError
+    ? writeError
+    : lintPassed === false
+    ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.`
+    : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`;
+
   return {
-    ok: lintPassed !== false,
-    code: lintPassed === false ? "CARD_LINT_FAILED" : "OK",
-    message:
-      lintPassed === false
-        ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.`
-        : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`,
+    ok,
+    code,
+    message,
     slug,
     branch,
     worktreePath,
@@ -631,6 +634,7 @@ export async function createCanonicalCard(
     attentionContract,
     markdown,
     writtenToDisk,
+    writeError,
     lintPassed,
     lintOutput,
     publishCommand,

@@ -31,7 +31,14 @@ export interface McpServerStatus {
   port?: number;
   url?: string;
   error?: string;
+  discoveryOk?: boolean;
+  discoveryError?: string | null;
   toolCallsCount: number;
+}
+
+export interface McpDiscoveryWriteResult {
+  ok: boolean;
+  error: string | null;
 }
 
 export interface McpDiscoveryHeader {
@@ -48,6 +55,32 @@ export interface McpDiscoveryRecord {
 
 export const ORGFY_MCP_DISCOVERY_PATH = "~/.buzz/.scratch/orgfy-plugin-mcp.json";
 export const ORGFY_MCP_DISCOVERY_COMMAND = "orgfy-mcp-descoberta-write";
+
+let _lastMcpServerStatus: McpServerStatus = { active: false, toolCallsCount: 0 };
+const _mcpStatusListeners = new Set<(status: McpServerStatus) => void>();
+
+export function getLastMcpServerStatus(): McpServerStatus {
+  return _lastMcpServerStatus;
+}
+
+export function subscribeMcpServerStatus(listener: (status: McpServerStatus) => void): () => void {
+  _mcpStatusListeners.add(listener);
+  return () => {
+    _mcpStatusListeners.delete(listener);
+  };
+}
+
+function publishMcpServerStatus(next: McpServerStatus, onStatusChange?: (status: McpServerStatus) => void) {
+  _lastMcpServerStatus = next;
+  for (const listener of _mcpStatusListeners) {
+    try {
+      listener(next);
+    } catch (_err) {}
+  }
+  if (onStatusChange) {
+    onStatusChange(next);
+  }
+}
 
 /**
  * Normaliza headers de autenticação retornados por `ctx.host.serveMcp` (HostMcpServer.headers).
@@ -74,7 +107,7 @@ export function normalizeMcpHeaders(raw: unknown): McpDiscoveryHeader[] {
   return out;
 }
 
-export async function persistMcpDiscovery(ctx: any, record: McpDiscoveryRecord): Promise<boolean> {
+export async function persistMcpDiscovery(ctx: any, record: McpDiscoveryRecord): Promise<McpDiscoveryWriteResult> {
   const payload: Record<string, unknown> = {
     action: "write",
     url: record.url,
@@ -84,64 +117,57 @@ export async function persistMcpDiscovery(ctx: any, record: McpDiscoveryRecord):
   if (typeof record.pid === "number" && Number.isInteger(record.pid) && record.pid > 0) {
     payload.pid = record.pid;
   }
-  if (typeof ctx?.host?.runCommand === "function") {
-    try {
-      const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
-      if (typeof raw === "string" && raw.trim()) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.ok === false) return false;
+  if (typeof ctx?.host?.runCommand !== "function") {
+    return {
+      ok: false,
+      error: `Falha ao publicar descoberta MCP: ctx.host.runCommand('${ORGFY_MCP_DISCOVERY_COMMAND}') indisponível neste host.`,
+    };
+  }
+  try {
+    const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify(payload));
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ok === false) {
+        return {
+          ok: false,
+          error: `Falha ao publicar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${parsed.error || parsed.message || "erro desconhecido"}`,
+        };
       }
-      return true;
-    } catch (_err) {
-      // Fallback abaixo se ambiente de teste não implementar runCommand para este id
     }
+    return { ok: true, error: null };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: `Falha ao publicar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${err?.message || err}`,
+    };
   }
-  if (typeof ctx?.host?.writeFile === "function") {
-    try {
-      const fileObj: Record<string, unknown> = {
-        url: record.url,
-        pid: payload.pid ?? 0,
-        iniciado_em: record.iniciado_em,
-        headers: record.headers,
-      };
-      await ctx.host.writeFile(ORGFY_MCP_DISCOVERY_PATH, JSON.stringify(fileObj, null, 2) + "\n");
-      return true;
-    } catch (_err) {
-      return false;
-    }
-  }
-  return false;
 }
 
-export async function clearMcpDiscovery(ctx: any): Promise<boolean> {
-  if (typeof ctx?.host?.runCommand === "function") {
-    try {
-      await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
-      return true;
-    } catch (_err) {
-      // Fallback abaixo
-    }
+export async function clearMcpDiscovery(ctx: any): Promise<McpDiscoveryWriteResult> {
+  if (typeof ctx?.host?.runCommand !== "function") {
+    return {
+      ok: false,
+      error: `Falha ao limpar descoberta MCP: ctx.host.runCommand('${ORGFY_MCP_DISCOVERY_COMMAND}') indisponível neste host.`,
+    };
   }
-  if (typeof ctx?.host?.removeFile === "function") {
-    try {
-      await ctx.host.removeFile(ORGFY_MCP_DISCOVERY_PATH);
-      return true;
-    } catch (_err) {
-      return false;
+  try {
+    const raw = await ctx.host.runCommand(ORGFY_MCP_DISCOVERY_COMMAND, JSON.stringify({ action: "delete" }));
+    if (typeof raw === "string" && raw.trim()) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ok === false) {
+        return {
+          ok: false,
+          error: `Falha ao limpar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${parsed.error || parsed.message || "erro desconhecido"}`,
+        };
+      }
     }
+    return { ok: true, error: null };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: `Falha ao limpar descoberta MCP via ${ORGFY_MCP_DISCOVERY_COMMAND}: ${err?.message || err}`,
+    };
   }
-  if (typeof ctx?.host?.writeFile === "function") {
-    try {
-      await ctx.host.writeFile(
-        ORGFY_MCP_DISCOVERY_PATH,
-        JSON.stringify({ url: null, pid: 0, encerrado_em: new Date().toISOString(), headers: [] }, null, 2) + "\n"
-      );
-      return true;
-    } catch (_err) {
-      return false;
-    }
-  }
-  return false;
 }
 
 /**
@@ -183,9 +209,7 @@ export async function startOrgfyMcpServer(
   onStatusChange?: (status: McpServerStatus) => void
 ) {
   if (!ctx?.host?.serveMcp) {
-    if (onStatusChange) {
-      onStatusChange({ active: false, error: "ctx.host.serveMcp não suportado", toolCallsCount: 0 });
-    }
+    publishMcpServerStatus({ active: false, error: "ctx.host.serveMcp não suportado", discoveryOk: false, discoveryError: null, toolCallsCount: 0 }, onStatusChange);
     return null;
   }
 
@@ -668,20 +692,41 @@ export async function startOrgfyMcpServer(
         ? (globalThis as any).process.pid
         : undefined;
 
+    let discoveryOk = false;
+    let discoveryError: string | null = null;
     if (realUrl) {
-      await persistMcpDiscovery(ctx, {
+      const discRes = await persistMcpDiscovery(ctx, {
         url: realUrl,
         ...(nodePid ? { pid: nodePid } : {}),
         iniciado_em: new Date().toISOString(),
         headers,
       });
+      discoveryOk = discRes.ok;
+      discoveryError = discRes.error;
+      if (!discRes.ok && discRes.error) {
+        console.error("[ORGFY MCP]", discRes.error);
+      }
     }
 
     let cleaned = false;
     const cleanupDiscovery = async () => {
       if (cleaned) return;
       cleaned = true;
-      await clearMcpDiscovery(ctx);
+      const clearRes = await clearMcpDiscovery(ctx);
+      if (!clearRes.ok && clearRes.error) {
+        console.error("[ORGFY MCP]", clearRes.error);
+        publishMcpServerStatus(
+          {
+            active: false,
+            url: realUrl || undefined,
+            discoveryOk: false,
+            discoveryError: clearRes.error,
+            error: clearRes.error,
+            toolCallsCount: toolCalls,
+          },
+          onStatusChange
+        );
+      }
     };
 
     if (server?.closed && typeof server.closed.then === "function") {
@@ -695,6 +740,8 @@ export async function startOrgfyMcpServer(
     const wrappedServer = server
       ? {
           ...server,
+          discoveryOk,
+          discoveryError,
           close: async () => {
             try {
               await cleanupDiscovery();
@@ -707,18 +754,25 @@ export async function startOrgfyMcpServer(
         }
       : server;
 
-    if (onStatusChange) {
-      onStatusChange({
+    publishMcpServerStatus(
+      {
         active: true,
         url: realUrl || undefined,
+        discoveryOk,
+        discoveryError,
+        ...(discoveryError ? { error: discoveryError } : {}),
         toolCallsCount: toolCalls,
-      });
-    }
+      },
+      onStatusChange
+    );
     return wrappedServer;
   } catch (err: any) {
-    if (onStatusChange) {
-      onStatusChange({ active: false, error: err?.message || String(err), toolCallsCount: 0 });
-    }
+    const errMsg = err?.message || String(err);
+    console.error("[ORGFY MCP] Falha ao iniciar servidor MCP:", errMsg);
+    publishMcpServerStatus(
+      { active: false, error: errMsg, discoveryOk: false, discoveryError: errMsg, toolCallsCount: 0 },
+      onStatusChange
+    );
     return null;
   }
 }

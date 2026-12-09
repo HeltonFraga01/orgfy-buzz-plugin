@@ -3439,27 +3439,30 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       "encerramento do MCP deve limpar o arquivo de descoberta"
     );
 
-    // 2. Fallback com host.writeFile (ambiente de teste / host alternativo)
-    const memWrites = new Map();
-    const srv2 = await orgfyMod.startOrgfyMcpServer({
-      host: {
-        serveMcp: async () => ({
-          url: fakeUrl,
-          headers: fakeHeaders,
-          close: async () => {},
-        }),
-        writeFile: async (p, content) => {
-          memWrites.set(p, String(content));
+    // 2. T97: sem runCommand, NUNCA cai para host.writeFile (bloqueado no Buzz 1.0.14) e expõe discoveryError
+    let writeFileCalled = 0;
+    const statusHistory = [];
+    const srv2 = await orgfyMod.startOrgfyMcpServer(
+      {
+        host: {
+          serveMcp: async () => ({
+            url: fakeUrl,
+            headers: fakeHeaders,
+            close: async () => {},
+          }),
+          writeFile: async () => {
+            writeFileCalled += 1;
+            throw new Error("Only a bundled plugin can do this");
+          },
         },
       },
-    });
+      (st) => statusHistory.push(st)
+    );
     assert.ok(srv2);
-    const savedRaw = memWrites.get(orgfyMod.ORGFY_MCP_DISCOVERY_PATH);
-    assert.ok(savedRaw, "writeFile fallback deve persistir em ORGFY_MCP_DISCOVERY_PATH");
-    const savedObj = JSON.parse(savedRaw);
-    assert.equal(savedObj.url, fakeUrl);
-    assert.equal(typeof savedObj.pid, "number");
-    assert.deepEqual(savedObj.headers, fakeHeaders);
+    assert.equal(writeFileCalled, 0, "T97: startOrgfyMcpServer não pode chamar host.writeFile");
+    assert.equal(srv2.discoveryOk, false, "T97: sem runCommand, discoveryOk deve ser false");
+    assert.ok(srv2.discoveryError && srv2.discoveryError.includes("orgfy-mcp-descoberta-write"), "T97: discoveryError deve explicar a falha");
+    assert.ok(statusHistory.some((s) => s.discoveryOk === false && Boolean(s.discoveryError)), "T97: onStatusChange deve propagar erro de descoberta");
 
     // 3. Execução direta do script Python: escrita atômica com permissão 0600 e remoção no delete
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "orgfy-mcp-disc-"));
@@ -3976,5 +3979,211 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     ]) {
       assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T87: ${marker}`);
     }
+  });
+
+  // SPECSFY: T97
+  test("T97: criação de card usa exclusivamente orgfy-card-write (sem writeFile) e nunca engole erro de escrita", async () => {
+    let writeFileCalls = 0;
+    const cmdCalls = [];
+
+    // 1. Caminho Buzz 1.0.14: host.writeFile existe no prototype e rejeita, mas createCanonicalCard NUNCA o chama e grava via orgfy-card-write
+    const okCtx = {
+      host: {
+        writeFile: async () => {
+          writeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        runCommand: async (id, input) => {
+          cmdCalls.push({ id, payload: JSON.parse(String(input || "{}")) });
+          return JSON.stringify({ ok: true, rel_path: "cards/t97-ok.md" });
+        },
+      },
+    };
+    const resOk = await orgfyMod.createCanonicalCard(okCtx, {
+      slug: "t97-ok",
+      titulo: "Card T97 via orgfy-card-write",
+      autoridade: "DECIDIDO Iris",
+      decisao: "Usar comando host declarado",
+      executor: "OrgFy Otto",
+      revisor: "OrgFy Teo",
+      escrita_exclusiva: ["src/services/card-creator.ts"],
+      feito_quando: "npm test passa",
+      acceptance_command: "npm test",
+      write_file: true,
+    });
+    assert.equal(resOk.ok, true, resOk.message);
+    assert.equal(resOk.writtenToDisk, true);
+    assert.equal(resOk.writeError, null);
+    assert.equal(writeFileCalls, 0, "createCanonicalCard NUNCA pode chamar host.writeFile");
+    assert.equal(cmdCalls.length, 1);
+    assert.equal(cmdCalls[0].id, "orgfy-card-write");
+    assert.equal(cmdCalls[0].payload.rel_path, "cards/T97-OK.md");
+    assert.ok(cmdCalls[0].payload.content.includes("Card T97 via orgfy-card-write"));
+
+    // 2. Erro retornado pelo comando orgfy-card-write NÃO é engolido (ok=false, code=CARD_WRITE_FAILED, writeError preenchido)
+    const failCmdCtx = {
+      host: {
+        writeFile: async () => {
+          writeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        runCommand: async () => JSON.stringify({ ok: false, error: "permissao negada em cards/" }),
+      },
+    };
+    const resFailCmd = await orgfyMod.createCanonicalCard(failCmdCtx, {
+      slug: "t97-fail-cmd",
+      titulo: "Card T97 falha no comando",
+      autoridade: "DECIDIDO Iris",
+      decisao: "Erro deve aparecer no painel",
+      executor: "OrgFy Otto",
+      revisor: "OrgFy Teo",
+      escrita_exclusiva: ["src/services/card-creator.ts"],
+      feito_quando: "npm test passa",
+      acceptance_command: "npm test",
+      write_file: true,
+    });
+    assert.equal(resFailCmd.ok, false, "erro de escrita deve retornar ok=false");
+    assert.equal(resFailCmd.code, "CARD_WRITE_FAILED");
+    assert.equal(resFailCmd.writtenToDisk, false);
+    assert.ok(resFailCmd.writeError && resFailCmd.writeError.includes("permissao negada"));
+    assert.ok(resFailCmd.message.includes("permissao negada"));
+    assert.equal(writeFileCalls, 0);
+
+    // 3. Exceção em runCommand NÃO é engolida
+    const throwCmdCtx = {
+      host: {
+        runCommand: async () => {
+          throw new Error("host command orgfy-card-write timeout");
+        },
+      },
+    };
+    const resThrow = await orgfyMod.createCanonicalCard(throwCmdCtx, {
+      slug: "t97-throw",
+      titulo: "Card T97 excecao",
+      autoridade: "DECIDIDO Iris",
+      decisao: "Excecao nao pode ser silenciada",
+      executor: "OrgFy Otto",
+      revisor: "OrgFy Teo",
+      escrita_exclusiva: ["src/services/card-creator.ts"],
+      feito_quando: "npm test passa",
+      acceptance_command: "npm test",
+      write_file: true,
+    });
+    assert.equal(resThrow.ok, false);
+    assert.equal(resThrow.code, "CARD_WRITE_FAILED");
+    assert.ok(resThrow.writeError && resThrow.writeError.includes("timeout"));
+
+    // 4. write_file=true sem host.runCommand falha explicitamente (não finge sucesso nem chama writeFile)
+    const noRunCmdCtx = {
+      host: {
+        writeFile: async () => {
+          writeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+      },
+    };
+    const resNoCmd = await orgfyMod.createCanonicalCard(noRunCmdCtx, {
+      slug: "t97-no-runcmd",
+      titulo: "Card T97 sem runCommand",
+      autoridade: "DECIDIDO Iris",
+      decisao: "Sem runCommand deve retornar erro claro",
+      executor: "OrgFy Otto",
+      revisor: "OrgFy Teo",
+      escrita_exclusiva: ["src/services/card-creator.ts"],
+      feito_quando: "npm test passa",
+      acceptance_command: "npm test",
+      write_file: true,
+    });
+    assert.equal(resNoCmd.ok, false);
+    assert.equal(resNoCmd.code, "CARD_WRITE_FAILED");
+    assert.ok(resNoCmd.writeError && resNoCmd.writeError.includes("orgfy-card-write"));
+    assert.equal(writeFileCalls, 0);
+  });
+
+  // SPECSFY: T97
+  test("T97: descoberta MCP usa exclusivamente orgfy-mcp-descoberta-write (sem writeFile/removeFile) e expõe erros no painel", async () => {
+    let writeFileCalls = 0;
+    let removeFileCalls = 0;
+    const cmdCalls = [];
+    const fakeUrl = new URL("/mcp", "http://localhost:54399").href;
+
+    // 1. Subida e encerramento com writeFile/removeFile quebrados no Buzz 1.0.14: usa só runCommand e nunca chama writeFile/removeFile
+    const okCtx = {
+      host: {
+        writeFile: async () => {
+          writeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        removeFile: async () => {
+          removeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        serveMcp: async () => ({
+          url: fakeUrl,
+          headers: [{ name: "X-Orgfy-Mcp", value: "tok-t97" }],
+          close: async () => {},
+        }),
+        runCommand: async (id, input) => {
+          cmdCalls.push({ id, payload: JSON.parse(String(input || "{}")) });
+          return JSON.stringify({ ok: true });
+        },
+      },
+    };
+    const srv = await orgfyMod.startOrgfyMcpServer(okCtx);
+    assert.ok(srv);
+    assert.equal(srv.discoveryOk, true);
+    assert.equal(srv.discoveryError, null);
+    assert.equal(orgfyMod.getLastMcpServerStatus().discoveryOk, true);
+    assert.equal(orgfyMod.getLastMcpServerStatus().discoveryError, null);
+    await srv.close();
+    assert.equal(writeFileCalls, 0, "startOrgfyMcpServer/close nunca podem chamar host.writeFile");
+    assert.equal(removeFileCalls, 0, "startOrgfyMcpServer/close nunca podem chamar host.removeFile");
+    assert.deepEqual(
+      cmdCalls.map((c) => `${c.id}:${c.payload.action}`),
+      ["orgfy-mcp-descoberta-write:write", "orgfy-mcp-descoberta-write:delete"]
+    );
+
+    // 2. Falha no comando orgfy-mcp-descoberta-write é registrada em discoveryError e propagada para getLastMcpServerStatus()
+    const failCtx = {
+      host: {
+        writeFile: async () => {
+          writeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        removeFile: async () => {
+          removeFileCalls += 1;
+          throw new Error("Only a bundled plugin can do this");
+        },
+        serveMcp: async () => ({
+          url: fakeUrl,
+          headers: [],
+          close: async () => {},
+        }),
+        runCommand: async () => JSON.stringify({ ok: false, error: "disco cheio em .scratch" }),
+      },
+    };
+    const statuses = [];
+    const srvFail = await orgfyMod.startOrgfyMcpServer(failCtx, (st) => statuses.push(st));
+    assert.ok(srvFail);
+    assert.equal(srvFail.discoveryOk, false);
+    assert.ok(srvFail.discoveryError && srvFail.discoveryError.includes("disco cheio"));
+    assert.equal(orgfyMod.getLastMcpServerStatus().discoveryOk, false);
+    assert.ok(orgfyMod.getLastMcpServerStatus().discoveryError?.includes("disco cheio"));
+    assert.ok(statuses.some((s) => s.discoveryOk === false && s.discoveryError?.includes("disco cheio")));
+    assert.equal(writeFileCalls, 0);
+    assert.equal(removeFileCalls, 0);
+
+    // 3. Guarda de código-fonte e bundle: zero chamadas a writeFile/removeFile em card-creator.ts e mcp-server.ts
+    const stripLineComments = (src) => src.replace(/^\s*\/\/.*$/gm, "");
+    const cardCreatorSrc = stripLineComments(fs.readFileSync(path.resolve(__dirname, "src/services/card-creator.ts"), "utf8"));
+    const mcpServerSrc = stripLineComments(fs.readFileSync(path.resolve(__dirname, "src/services/mcp-server.ts"), "utf8"));
+    assert.ok(!/\bwriteFile\b/.test(cardCreatorSrc), "card-creator.ts não deve chamar writeFile");
+    assert.ok(!/\bremoveFile\b/.test(cardCreatorSrc), "card-creator.ts não deve chamar removeFile");
+    assert.ok(!/\bwriteFile\b/.test(mcpServerSrc), "mcp-server.ts não deve chamar writeFile");
+    assert.ok(!/\bremoveFile\b/.test(mcpServerSrc), "mcp-server.ts não deve chamar removeFile");
+
+    const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
+    assert.ok(bundle.includes("data-card-write-error"), "plugin.js deve renderizar erro de gravação de card no painel");
+    assert.ok(bundle.includes("data-mcp-discovery-error"), "plugin.js deve renderizar erro de descoberta MCP no painel");
   });
 }

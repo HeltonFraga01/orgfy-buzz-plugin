@@ -44,6 +44,8 @@ import {
   persistMcpDiscovery,
   clearMcpDiscovery,
   normalizeMcpHeaders,
+  getLastMcpServerStatus,
+  subscribeMcpServerStatus,
   ORGFY_MCP_DISCOVERY_PATH,
   ORGFY_MCP_DISCOVERY_COMMAND,
   type McpServerStatus,
@@ -150,6 +152,8 @@ export {
   persistMcpDiscovery,
   clearMcpDiscovery,
   normalizeMcpHeaders,
+  getLastMcpServerStatus,
+  subscribeMcpServerStatus,
   ORGFY_MCP_DISCOVERY_PATH,
   ORGFY_MCP_DISCOVERY_COMMAND,
   checkMentionTargetIdentity,
@@ -393,7 +397,7 @@ export function apply(ctx: Context) {
     const [isBootstrapping, setIsBootstrapping] = React.useState<boolean>(false);
     const [bootstrapLog, setBootstrapLog] = React.useState<string>("");
     const [bootstrapDone, setBootstrapDone] = React.useState<boolean>(false);
-    const [mcpStatus, setMcpStatus] = React.useState<McpServerStatus>({ active: false, toolCallsCount: 0 });
+    const [mcpStatus, setMcpStatus] = React.useState<McpServerStatus>(() => getLastMcpServerStatus());
     const [desktopNotificationsEnabled, setDesktopNotificationsEnabled] = React.useState<boolean>(true);
     const [isMcpDiagnosticsOpen, setIsMcpDiagnosticsOpen] = React.useState<boolean>(false);
 
@@ -803,9 +807,10 @@ export function apply(ctx: Context) {
       loadRealState();
     }, [selectedTenant]);
 
-    // Estado de monitoramento MCP (Iniciado como singleton no apply do plugin)
+    // Estado de monitoramento MCP (sincronizado ao vivo com o singleton iniciado no apply)
     React.useEffect(() => {
-      setMcpStatus({ active: true, toolCallsCount: 0 });
+      setMcpStatus(getLastMcpServerStatus());
+      return subscribeMcpServerStatus((next) => setMcpStatus(next));
     }, []);
 
     // Análise preditiva de similaridade semântica DSAP (Fase 2: via calculateDsapSimilarity)
@@ -1262,11 +1267,15 @@ export function apply(ctx: Context) {
                 padding: "0",
                 fontSize: "11px",
                 fontFamily: "monospace",
-                color: mcpStatus.active ? "#10b981" : "#60a5fa",
+                color: mcpStatus.discoveryError || mcpStatus.error ? "#f87171" : mcpStatus.active ? "#10b981" : "#60a5fa",
                 cursor: "pointer",
               },
             },
-            mcpStatus.active ? `MCP (${mcpStatus.toolCallsCount} calls)` : "MCP (4 tools)"
+            mcpStatus.discoveryError || mcpStatus.error
+              ? "MCP (erro descoberta)"
+              : mcpStatus.active
+              ? `MCP (${mcpStatus.toolCallsCount} calls)`
+              : "MCP (4 tools)"
           )
         ),
 
