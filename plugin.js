@@ -12797,6 +12797,312 @@ function createOrgfyComposerPickerComponent(ctx) {
     );
   };
 }
+const HEX_64_RE = /^[0-9a-f]{64}$/i;
+function normalizePubkey(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  return HEX_64_RE.test(s) ? s : "";
+}
+function extractAgentNamesFromText(text) {
+  const names = /* @__PURE__ */ new Set();
+  const rx = /(?:Executor|Revisor)(?:\*\*)?\s*:\s*(?:\*\*)?\s*([^·\n|]+)/gi;
+  let m;
+  while ((m = rx.exec(text)) !== null) {
+    const clean = m[1].replace(/\*\*/g, "").replace(/`/g, "").trim();
+    if (clean && !/^(a definir|pendente|tbd|nenhum|n\/a|-|—)$/i.test(clean)) {
+      names.add(clean);
+    }
+  }
+  return Array.from(names);
+}
+function resolveCardThreadRootIds(item, relaySession, threadChannelId) {
+  var _a, _b, _c, _d, _e, _f, _g;
+  const roots = /* @__PURE__ */ new Set();
+  const needles = [];
+  const fullId = String(item.id || "").trim().toLowerCase();
+  if (fullId) {
+    needles.push(fullId);
+    if (fullId.length >= 8) needles.push(fullId.slice(0, 8));
+  }
+  const prId = String(item.prId || "").trim().toLowerCase();
+  if (prId) {
+    needles.push(prId);
+    if (prId.length >= 8) needles.push(prId.slice(0, 8));
+  }
+  const workKey = String(item.workKey || "").trim().toLowerCase();
+  if (workKey && workKey.length >= 4 && !workKey.startsWith("pr:") && !workKey.startsWith("issue:")) {
+    needles.push(workKey);
+  }
+  if (relaySession && threadChannelId) {
+    try {
+      const rows = (typeof ((_a = relaySession.channels) == null ? void 0 : _a.window) === "function" ? (_b = relaySession.channels.window(threadChannelId)) == null ? void 0 : _b.rows : null) || (typeof ((_c = relaySession.messages) == null ? void 0 : _c.snapshot) === "function" ? (_d = relaySession.messages.snapshot(threadChannelId)) == null ? void 0 : _d.messages : null) || (typeof ((_e = relaySession.messages) == null ? void 0 : _e.list) === "function" ? (_f = relaySession.messages.list(threadChannelId)) == null ? void 0 : _f.messages : null) || (typeof ((_g = relaySession.messages) == null ? void 0 : _g.channel) === "function" ? relaySession.messages.channel(threadChannelId) : null) || [];
+      const workKeyRe = workKey && workKey.length >= 3 && !workKey.startsWith("pr:") && !workKey.startsWith("issue:") ? new RegExp(`\\b${workKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i") : null;
+      for (const msg of rows) {
+        if (!msg) continue;
+        const mid = String(msg.id || "").trim().toLowerCase();
+        const txt = String(msg.content || "").toLowerCase();
+        const matched = needles.some((n) => mid && mid === n || n.length >= 6 && txt.includes(n)) || Boolean(workKeyRe && workKeyRe.test(txt));
+        if (matched && HEX_64_RE.test(mid)) {
+          const rootId = normalizePubkey(msg.threadRootId || msg.rootId) || mid;
+          roots.add(rootId);
+        }
+      }
+    } catch {
+    }
+  }
+  return Array.from(roots);
+}
+function resolveCardStopTargets(input) {
+  var _a, _b, _c, _d, _e, _f, _g;
+  const { ctx, item, threadChannelId, relaySession, activeTurns = [], liveCrew = [], repoDetail } = input;
+  const session = relaySession ?? ((_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session) ?? null;
+  const snapAgents = (() => {
+    var _a2, _b2, _c2;
+    try {
+      return ((_c2 = (_b2 = (_a2 = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _a2.snapshot) == null ? void 0 : _b2.call(_a2)) == null ? void 0 : _c2.agents) || [];
+    } catch {
+      return [];
+    }
+  })();
+  const agentMetaByPubkey = /* @__PURE__ */ new Map();
+  const agentPubkeyByName = /* @__PURE__ */ new Map();
+  for (const a of snapAgents) {
+    const pk = normalizePubkey(a == null ? void 0 : a.pubkey);
+    const name = String((a == null ? void 0 : a.name) || (a == null ? void 0 : a.key) || "").trim();
+    if (pk) {
+      agentMetaByPubkey.set(pk, { key: (a == null ? void 0 : a.key) ? String(a.key) : void 0, name: name || `#${pk.slice(0, 8)}`, place: (a == null ? void 0 : a.place) ? String(a.place) : void 0 });
+      if (name) agentPubkeyByName.set(name.toLowerCase(), pk);
+    }
+  }
+  for (const c of liveCrew) {
+    const pk = normalizePubkey(c == null ? void 0 : c.pubkey);
+    const name = String((c == null ? void 0 : c.name) || (c == null ? void 0 : c.key) || "").trim();
+    if (pk && !agentMetaByPubkey.has(pk)) {
+      agentMetaByPubkey.set(pk, { key: c == null ? void 0 : c.key, name: name || `#${pk.slice(0, 8)}` });
+    }
+    if (pk && name && !agentPubkeyByName.has(name.toLowerCase())) {
+      agentPubkeyByName.set(name.toLowerCase(), pk);
+    }
+  }
+  const cardAgentNames = /* @__PURE__ */ new Set([
+    ...extractAgentNamesFromText(String(item.note || "")),
+    ...extractAgentNamesFromText(String((repoDetail == null ? void 0 : repoDetail.content) || ""))
+  ]);
+  const cardAgentPubkeys = /* @__PURE__ */ new Set();
+  for (const nm of cardAgentNames) {
+    const low = nm.toLowerCase();
+    const direct = agentPubkeyByName.get(low);
+    if (direct) {
+      cardAgentPubkeys.add(direct);
+      continue;
+    }
+    for (const [kName, pk] of agentPubkeyByName.entries()) {
+      if (kName.includes(low) || low.includes(kName)) {
+        cardAgentPubkeys.add(pk);
+      }
+    }
+  }
+  const resolvedThreadRoots = resolveCardThreadRootIds(item, session, threadChannelId);
+  const threadRootSet = new Set(resolvedThreadRoots);
+  const itemHex = normalizePubkey(item.id);
+  const prHex = normalizePubkey(item.prId);
+  if (itemHex) threadRootSet.add(itemHex);
+  if (prHex) threadRootSet.add(prHex);
+  const targets = [];
+  const seen = /* @__PURE__ */ new Set();
+  const pushTarget = (t) => {
+    const pk = normalizePubkey(t.pubkey);
+    if (!pk || !t.channelId) return;
+    const rootNorm = t.threadRootId ? String(t.threadRootId).trim().toLowerCase() : null;
+    const dedupKey = `${pk}:${t.channelId}:${rootNorm ?? ""}`;
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    const meta = agentMetaByPubkey.get(pk);
+    targets.push({
+      pubkey: pk,
+      agentKey: t.agentKey || (meta == null ? void 0 : meta.key),
+      agentName: t.agentName || (meta == null ? void 0 : meta.name) || `Agente #${pk.slice(0, 8)}`,
+      channelId: t.channelId,
+      threadRootId: rootNorm,
+      place: t.place || (meta == null ? void 0 : meta.place),
+      source: t.source
+    });
+  };
+  const turnPool = [];
+  for (const t of activeTurns) {
+    if (!t || t.state === "error") continue;
+    turnPool.push({
+      pubkey: String(t.agentPubkey || ""),
+      agentName: t.agentName,
+      channelId: String(t.channelId || ""),
+      threadRootId: t.threadRootId ? String(t.threadRootId) : null,
+      state: t.state
+    });
+  }
+  try {
+    const actSnap = (_e = (_d = session == null ? void 0 : session.agentActivity) == null ? void 0 : _d.snapshot) == null ? void 0 : _e.call(_d);
+    if (actSnap) {
+      for (const row of Array.isArray(actSnap.local) ? actSnap.local : []) {
+        if (!row || row.dismissed || row.state === "error") continue;
+        if (row.state !== "working" && row.state !== "waiting") continue;
+        turnPool.push({
+          pubkey: String(row.agent || ""),
+          channelId: String(row.channelId || ""),
+          threadRootId: row.threadRootId ? String(row.threadRootId) : null,
+          state: String(row.state)
+        });
+      }
+      for (const row of Array.isArray(actSnap.typing) ? actSnap.typing : []) {
+        if (!row || !row.working) continue;
+        turnPool.push({
+          pubkey: String(row.agent || ""),
+          channelId: String(row.channelId || ""),
+          threadRootId: row.threadRootId ? String(row.threadRootId) : null,
+          state: "typing"
+        });
+      }
+      for (const row of Array.isArray(actSnap.turns) ? actSnap.turns : []) {
+        if (!row || row.state !== "working") continue;
+        const req0 = Array.isArray(row.requests) ? row.requests[0] : null;
+        turnPool.push({
+          pubkey: String(row.agent || ""),
+          channelId: String(row.channelId || ""),
+          threadRootId: (req0 == null ? void 0 : req0.threadRootId) ? String(req0.threadRootId) : null,
+          state: "working"
+        });
+      }
+    }
+  } catch {
+  }
+  for (const turn of turnPool) {
+    const pk = normalizePubkey(turn.pubkey);
+    if (!pk || !turn.channelId) continue;
+    const rootLow = turn.threadRootId ? turn.threadRootId.trim().toLowerCase() : null;
+    const matchesThread = Boolean(rootLow && threadRootSet.has(rootLow));
+    const matchesChannelAgent = Boolean(
+      threadChannelId && turn.channelId === threadChannelId && cardAgentPubkeys.has(pk)
+    );
+    if (matchesThread || matchesChannelAgent) {
+      pushTarget({
+        pubkey: pk,
+        agentName: turn.agentName || ((_f = agentMetaByPubkey.get(pk)) == null ? void 0 : _f.name) || `Agente #${pk.slice(0, 8)}`,
+        channelId: turn.channelId,
+        threadRootId: rootLow,
+        source: "active_turn"
+      });
+    }
+  }
+  if (threadChannelId && cardAgentPubkeys.size > 0) {
+    const rootsForFallback = resolvedThreadRoots.length > 0 ? resolvedThreadRoots : [null];
+    for (const pk of cardAgentPubkeys) {
+      const alreadyHasAgent = targets.some((t) => t.pubkey === pk);
+      if (alreadyHasAgent) continue;
+      for (const rootId of rootsForFallback) {
+        pushTarget({
+          pubkey: pk,
+          agentName: ((_g = agentMetaByPubkey.get(pk)) == null ? void 0 : _g.name) || `Agente #${pk.slice(0, 8)}`,
+          channelId: threadChannelId,
+          threadRootId: rootId,
+          source: rootId ? "card_thread_match" : "card_agent_fallback"
+        });
+      }
+    }
+  }
+  return targets;
+}
+async function stopCardAgentsViaBuzz(ctx, params) {
+  var _a, _b, _c;
+  const agentsApi = ctx == null ? void 0 : ctx.agents;
+  const session = params.relaySession ?? ((_c = (_b = (_a = ctx == null ? void 0 : ctx.relay) == null ? void 0 : _a.snapshot) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.session) ?? null;
+  const conversation = session == null ? void 0 : session.agentActivity;
+  if (typeof (agentsApi == null ? void 0 : agentsApi.interrupt) !== "function") {
+    return {
+      ok: false,
+      targetsCount: 0,
+      stopped: [],
+      noActiveTurn: [],
+      skipped: [],
+      failed: [],
+      summary: "API ctx.agents.interrupt indisponível nesta versão do Buzz (requer Buzz >= 1.0.14)."
+    };
+  }
+  const targets = resolveCardStopTargets({ ...params, ctx, relaySession: session });
+  if (targets.length === 0) {
+    return {
+      ok: false,
+      targetsCount: 0,
+      stopped: [],
+      noActiveTurn: [],
+      skipped: [],
+      failed: [],
+      summary: `Nenhum agente ou thread ativa encontrada para #${String(params.item.id || "").slice(0, 8)}.`
+    };
+  }
+  const stopped = [];
+  const noActiveTurn = [];
+  const skipped = [];
+  const failed = [];
+  for (const target of targets) {
+    if (typeof agentsApi.interruptible === "function") {
+      try {
+        const canInterrupt = agentsApi.interruptible(target.pubkey, conversation);
+        if (canInterrupt === false) {
+          skipped.push({
+            target,
+            status: "skipped",
+            detail: "Agente sem suporte ou controle remoto indisponível no momento."
+          });
+          continue;
+        }
+      } catch {
+      }
+    }
+    try {
+      await agentsApi.interrupt(
+        target.pubkey,
+        {
+          channelId: target.channelId,
+          threadRootId: target.threadRootId
+        },
+        conversation
+      );
+      stopped.push({
+        target,
+        status: "stopped",
+        detail: target.threadRootId ? `thread ${target.threadRootId.slice(0, 8)}` : "canal"
+      });
+    } catch (err) {
+      const msg = String((err == null ? void 0 : err.message) || err || "Erro desconhecido");
+      if (/no[_\s-]*active[_\s-]*turn|nenhum turno ativo/i.test(msg)) {
+        noActiveTurn.push({ target, status: "no_active_turn", detail: msg });
+      } else {
+        failed.push({ target, status: "failed", detail: msg });
+      }
+    }
+  }
+  const ok2 = stopped.length > 0 || noActiveTurn.length > 0 && failed.length === 0;
+  let summary = "";
+  if (stopped.length > 0) {
+    const names = Array.from(new Set(stopped.map((s) => s.target.agentName))).join(", ");
+    summary = `Parada enviada via Buzz para ${stopped.length} turno(s) (${names}).`;
+    if (noActiveTurn.length > 0) summary += ` ${noActiveTurn.length} já estava(m) sem turno ativo.`;
+    if (failed.length > 0) summary += ` ${failed.length} falhou(aram): ${failed[0].detail}.`;
+  } else if (noActiveTurn.length > 0 && failed.length === 0) {
+    summary = "Nenhum turno ativo em execução para os agentes deste card no momento.";
+  } else if (failed.length > 0) {
+    summary = `Falha ao parar agente(s) deste card: ${failed[0].detail}`;
+  } else {
+    summary = "Nenhum agente elegível para Stop remoto no momento (verifique se está online no Buzz).";
+  }
+  return {
+    ok: ok2,
+    targetsCount: targets.length,
+    stopped,
+    noActiveTurn,
+    skipped,
+    failed,
+    summary
+  };
+}
 function Icon({ h, name, size = 14, color }) {
   const base = {
     viewBox: "0 0 24 24",
@@ -13320,6 +13626,7 @@ function createCodeDenInspectorDrawer(React) {
       repoLoading,
       linkedPr,
       liveCrew = [],
+      activeTurns = [],
       liveTurnsByPubkey = {},
       ciBySha = {},
       resolveAuthor,
@@ -13338,10 +13645,14 @@ function createCodeDenInspectorDrawer(React) {
       onRecordVisualEvidence,
       onEscalateItem,
       onApproveHumanGate,
+      onStopCardAgents,
       onClose
     } = props;
     const [activeTab, setActiveTab] = React.useState("pr");
     const [approvingGate, setApprovingGate] = React.useState(false);
+    const [confirmingStopCard, setConfirmingStopCard] = React.useState(false);
+    const [stoppingCard, setStoppingCard] = React.useState(false);
+    const [stopCardFeedback, setStopCardFeedback] = React.useState(null);
     const [previewUrlInput, setPreviewUrlInput] = React.useState("");
     const [previewLiveUrl, setPreviewLiveUrl] = React.useState("");
     const [visualEvidenceNote, setVisualEvidenceNote] = React.useState("");
@@ -13373,6 +13684,9 @@ function createCodeDenInspectorDrawer(React) {
       setActiveAnchor(null);
       setAnchorDraft("");
       setAnchoredComments([]);
+      setConfirmingStopCard(false);
+      setStoppingCard(false);
+      setStopCardFeedback(null);
     }, [item == null ? void 0 : item.id]);
     React.useEffect(() => {
       if ((repoDetail == null ? void 0 : repoDetail.commit) && !selectedCommit) {
@@ -14009,53 +14323,198 @@ function createCodeDenInspectorDrawer(React) {
                     (linkedPr == null ? void 0 : linkedPr.title) || (repoDetail == null ? void 0 : repoDetail.title) || item.title
                   )
                 ),
-                h(
+                (() => {
+                  const stopTargets = onStopCardAgents ? resolveCardStopTargets({
+                    ctx,
+                    item,
+                    threadChannelId: threadChannelId || null,
+                    relaySession,
+                    activeTurns,
+                    liveCrew,
+                    repoDetail
+                  }) : [];
+                  const showStopButton = Boolean(onStopCardAgents && (item.stage !== "merged" || stopTargets.length > 0));
+                  return h(
+                    "div",
+                    { style: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, flexWrap: "wrap" }, "data-issue-actions-bar": "true" },
+                    showStopButton && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "danger",
+                        "data-stop-card-trigger": "true",
+                        disabled: stoppingCard,
+                        title: "Interromper os agentes rodando nas threads deste card via Stop remoto do Buzz",
+                        style: { padding: "4px 8px", fontSize: "11px" },
+                        onClick: () => {
+                          setStopCardFeedback(null);
+                          setConfirmingStopCard((prev) => !prev);
+                        }
+                      },
+                      stoppingCard ? "Parando agentes..." : stopTargets.length > 0 ? `⏹ Parar agentes deste card (${stopTargets.length})` : "⏹ Parar agentes deste card"
+                    ),
+                    props.onManageIssue && item.stage !== "merged" && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        title: "Marcar issue como concluída / resolvida",
+                        style: { padding: "4px 8px", fontSize: "11px", color: "var(--status-done, #3dd68c)", borderColor: "rgba(61,214,140,0.35)" },
+                        onClick: () => void props.onManageIssue(item, { action: "resolve" })
+                      },
+                      "✓ Concluir"
+                    ),
+                    props.onManageIssue && item.stage !== "merged" && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "danger",
+                        title: "Fechar / excluir issue da fila ativa",
+                        style: { padding: "4px 8px", fontSize: "11px" },
+                        onClick: () => void props.onManageIssue(item, { action: "close" })
+                      },
+                      "× Fechar"
+                    ),
+                    onOpenPrInBuzz && linkedPr ? h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        title: "Abrir PR no Buzz Repos",
+                        style: { padding: "4px 8px", fontSize: "11px" },
+                        onClick: () => onOpenPrInBuzz(linkedPr)
+                      },
+                      "Buzz PR ↗"
+                    ) : onOpenInBuzz && h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        title: "Abrir no Buzz Repos",
+                        style: { padding: "4px 8px", fontSize: "11px" },
+                        onClick: () => onOpenInBuzz(item)
+                      },
+                      "Buzz Repos ↗"
+                    )
+                  );
+                })()
+              ),
+              // Confirmação na tela antes de disparar o Stop remoto (T111)
+              confirmingStopCard && onStopCardAgents && (() => {
+                const previewTargets = resolveCardStopTargets({
+                  ctx,
+                  item,
+                  threadChannelId: threadChannelId || null,
+                  relaySession,
+                  activeTurns,
+                  liveCrew,
+                  repoDetail
+                });
+                const targetLabels = Array.from(
+                  new Set(previewTargets.map((t) => t.agentName || t.pubkey.slice(0, 8)))
+                );
+                return h(
                   "div",
-                  { style: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, flexWrap: "wrap" }, "data-issue-actions-bar": "true" },
-                  props.onManageIssue && item.stage !== "merged" && h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      title: "Marcar issue como concluída / resolvida",
-                      style: { padding: "4px 8px", fontSize: "11px", color: "var(--status-done, #3dd68c)", borderColor: "rgba(61,214,140,0.35)" },
-                      onClick: () => void props.onManageIssue(item, { action: "resolve" })
-                    },
-                    "✓ Concluir"
+                  {
+                    "data-stop-card-confirm": "true",
+                    style: {
+                      padding: "10px 12px",
+                      borderRadius: "var(--radius-md, 6px)",
+                      background: "rgba(248, 81, 73, 0.1)",
+                      border: "1px solid rgba(248, 81, 73, 0.4)",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      fontSize: "12px"
+                    }
+                  },
+                  h(
+                    "div",
+                    { style: { fontWeight: 600, color: "var(--status-error, #f85149)" } },
+                    `Confirmar parada dos agentes do card #${item.id.slice(0, 8)}?`
                   ),
-                  props.onManageIssue && item.stage !== "merged" && h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      "data-variant": "danger",
-                      title: "Fechar / excluir issue da fila ativa",
-                      style: { padding: "4px 8px", fontSize: "11px" },
-                      onClick: () => void props.onManageIssue(item, { action: "close" })
-                    },
-                    "× Fechar"
+                  h(
+                    "div",
+                    { style: { color: "var(--text-secondary)", fontSize: "11px", lineHeight: 1.45 } },
+                    previewTargets.length > 0 ? `O Buzz vai enviar o comando nativo de parada remota (cancel_thread_turn) para ${previewTargets.length} ${previewTargets.length === 1 ? "turno/thread" : "turnos/threads"} (${targetLabels.join(", ")}).` : "Nenhum turno ativo vinculado às threads deste card foi detectado agora. Ao confirmar, o painel verificará novamente e só enviará parada via Buzz se houver turno elegível."
                   ),
-                  onOpenPrInBuzz && linkedPr ? h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      title: "Abrir PR no Buzz Repos",
-                      style: { padding: "4px 8px", fontSize: "11px" },
-                      onClick: () => onOpenPrInBuzz(linkedPr)
-                    },
-                    "Buzz PR ↗"
-                  ) : onOpenInBuzz && h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "of-btn",
-                      title: "Abrir no Buzz Repos",
-                      style: { padding: "4px 8px", fontSize: "11px" },
-                      onClick: () => onOpenInBuzz(item)
-                    },
-                    "Buzz Repos ↗"
+                  h(
+                    "div",
+                    { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-variant": "danger",
+                        "data-stop-card-confirm-btn": "true",
+                        disabled: stoppingCard,
+                        style: { padding: "5px 10px", fontSize: "11px", fontWeight: 600 },
+                        onClick: async () => {
+                          if (stoppingCard) return;
+                          setStoppingCard(true);
+                          try {
+                            const res = await onStopCardAgents(item);
+                            setConfirmingStopCard(false);
+                            if (res && typeof res === "object" && "summary" in res) {
+                              setStopCardFeedback({ ok: Boolean(res.ok), text: res.summary });
+                            } else {
+                              setStopCardFeedback({ ok: true, text: `Parada remota enviada para o card #${item.id.slice(0, 8)}.` });
+                            }
+                          } catch (err) {
+                            setConfirmingStopCard(false);
+                            setStopCardFeedback({ ok: false, text: `Falha ao parar agentes: ${(err == null ? void 0 : err.message) || err}` });
+                          } finally {
+                            setStoppingCard(false);
+                          }
+                        }
+                      },
+                      stoppingCard ? "Parando..." : "Confirmar parada"
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        "data-stop-card-cancel-btn": "true",
+                        disabled: stoppingCard,
+                        style: { padding: "5px 10px", fontSize: "11px" },
+                        onClick: () => setConfirmingStopCard(false)
+                      },
+                      "Cancelar"
+                    )
                   )
+                );
+              })(),
+              stopCardFeedback && h(
+                "div",
+                {
+                  "data-stop-card-feedback": "true",
+                  style: {
+                    padding: "8px 10px",
+                    borderRadius: "var(--radius-md, 6px)",
+                    background: stopCardFeedback.ok ? "rgba(61, 214, 140, 0.1)" : "rgba(248, 81, 73, 0.1)",
+                    border: stopCardFeedback.ok ? "1px solid rgba(61, 214, 140, 0.35)" : "1px solid rgba(248, 81, 73, 0.35)",
+                    color: stopCardFeedback.ok ? "var(--status-done, #3dd68c)" : "var(--status-error, #f85149)",
+                    fontSize: "11px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px"
+                  }
+                },
+                h("span", null, stopCardFeedback.text),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "of-btn",
+                    style: { padding: "2px 6px", fontSize: "10px" },
+                    onClick: () => setStopCardFeedback(null)
+                  },
+                  "×"
                 )
               ),
               // Badges de Estado, Checks, Revisão, +add/-del e Branch/Commit (1:1 CodeDen)
@@ -76233,6 +76692,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
+        activeTurns: telemetry.activeTurns,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
@@ -76298,6 +76758,20 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           }
         },
         onApproveHumanGate: handleApproveHumanGate,
+        onStopCardAgents: async (targetItem) => {
+          var _a2, _b2;
+          const res = await stopCardAgentsViaBuzz(ctx, {
+            item: targetItem,
+            threadChannelId: ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || ((_b2 = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _b2.canal) || null,
+            relaySession: relaySnap == null ? void 0 : relaySnap.session,
+            activeTurns: telemetry.activeTurns,
+            liveCrew,
+            repoDetail: (selectedItem == null ? void 0 : selectedItem.id) === targetItem.id ? selectedItemDetail : null
+          });
+          notify2(res.summary);
+          setActivityTick((n) => n + 1);
+          return res;
+        },
         onEscalateItem: async (targetItem, target) => {
           var _a2, _b2, _c2;
           const targetName = target === "iris" ? ((_a2 = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _a2.nome) || "OrgFy Iris" : target === "review_l01" ? normalizarListaRevisores(Object.values(((_b2 = status.tenantManifest) == null ? void 0 : _b2.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo" : ((_c2 = status.tenantManifest) == null ? void 0 : _c2.coo) || "OrgFy Bento";
@@ -77051,6 +77525,7 @@ export {
   computeUtf8Sha256,
   computeUtf8Sha256PureJs,
   createCanonicalCard,
+  createCodeDenInspectorDrawer,
   createOrgFyQuickViewComponent,
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
@@ -77109,11 +77584,14 @@ export {
   resetPresenceStateForTests,
   resetTelemetryForTests,
   resetThreadWakeGuardForTests,
+  resolveCardStopTargets,
+  resolveCardThreadRootIds,
   resolveKanbanStage,
   runOneShotDecisionDispatch,
   sendBuzzChatMessageOrWake,
   startAutoAgentModelReconciler,
   startOrgfyMcpServer,
+  stopCardAgentsViaBuzz,
   triageCardWithDecisions,
   triageDiffWithDecisions,
   verifyHostCommandIntegrity,

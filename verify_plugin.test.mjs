@@ -3978,3 +3978,312 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     }
   });
 }
+
+// SPECSFY: T111
+{
+  const { test } = await import("node:test");
+  test("T111: resolveCardStopTargets + stopCardAgentsViaBuzz usam ctx.agents.interrupt com relaySession.agentActivity (Stop remoto Buzz 1.0.14)", async () => {
+    assert.equal(typeof orgfyMod.resolveCardThreadRootIds, "function", "resolveCardThreadRootIds deve ser exportada");
+    assert.equal(typeof orgfyMod.resolveCardStopTargets, "function", "resolveCardStopTargets deve ser exportada");
+    assert.equal(typeof orgfyMod.stopCardAgentsViaBuzz, "function", "stopCardAgentsViaBuzz deve ser exportada");
+
+    const pubkeyExec = "a".repeat(64);
+    const pubkeyRev = "b".repeat(64);
+    const pubkeyOther = "c".repeat(64);
+    const channelId = "chan-orgfy-core";
+    const rootMsg1 = "1".repeat(64);
+    const rootMsg2 = "2".repeat(64);
+    const unrelatedRoot = "9".repeat(64);
+    const agentActivityMock = { __tag: "buzz-relay-agent-activity-1-0-14", activeTurns: () => [] };
+
+    const relaySessionMock = {
+      viewer: "f".repeat(64),
+      agentActivity: agentActivityMock,
+      channels: {
+        window: (cid) =>
+          cid === channelId
+            ? {
+                rows: [
+                  { id: rootMsg1, content: "Iniciando trabalho em T111 no card de parada remota" },
+                  { id: rootMsg2, content: "Revisão L-01 para deadbeef12345678" },
+                  { id: unrelatedRoot, content: "Outra tarefa T999 sem relação" },
+                ],
+              }
+            : { rows: [] },
+      },
+    };
+
+    const cardItem = {
+      id: "deadbeef12345678",
+      workKey: "T111",
+      title: "T111 — Botão Parar por card",
+      stage: "in_progress",
+      assignee: "OrgFy Caio",
+      note: "Executor: OrgFy Caio · Revisor: OrgFy Teo",
+    };
+
+    const roots = orgfyMod.resolveCardThreadRootIds(cardItem, relaySessionMock, channelId);
+    assert.ok(roots.includes(rootMsg1), "Deve identificar thread root que cita workKey T111");
+    assert.ok(roots.includes(rootMsg2), "Deve identificar thread root que cita prefixo do issue id");
+    assert.ok(!roots.includes(unrelatedRoot), "Não deve incluir thread de outro card");
+
+    const activeTurns = [
+      {
+        key: `turn-1`,
+        agentPubkey: pubkeyExec,
+        agentName: "OrgFy Caio",
+        channelId,
+        threadRootId: rootMsg1,
+        state: "working",
+        startedAt: Date.now() - 5000,
+      },
+      {
+        key: `turn-2`,
+        agentPubkey: pubkeyRev,
+        agentName: "OrgFy Teo",
+        channelId,
+        threadRootId: rootMsg2,
+        state: "working",
+        startedAt: Date.now() - 3000,
+      },
+      {
+        key: `turn-other`,
+        agentPubkey: pubkeyOther,
+        agentName: "Outro Agente",
+        channelId,
+        threadRootId: unrelatedRoot,
+        state: "working",
+        startedAt: Date.now() - 2000,
+      },
+    ];
+
+    const liveCrew = [
+      { key: "caio", name: "OrgFy Caio", pubkey: pubkeyExec },
+      { key: "teo", name: "OrgFy Teo", pubkey: pubkeyRev },
+      { key: "outro", name: "Outro Agente", pubkey: pubkeyOther },
+    ];
+
+    const targets = orgfyMod.resolveCardStopTargets({
+      item: cardItem,
+      threadChannelId: channelId,
+      relaySession: relaySessionMock,
+      activeTurns,
+      liveCrew,
+      repoDetail: null,
+    });
+
+    assert.equal(targets.length, 2, "Deve selecionar apenas os 2 turnos das threads deste card");
+    assert.ok(targets.some((t) => t.pubkey === pubkeyExec && t.threadRootId === rootMsg1));
+    assert.ok(targets.some((t) => t.pubkey === pubkeyRev && t.threadRootId === rootMsg2));
+    assert.ok(!targets.some((t) => t.pubkey === pubkeyOther), "Não deve incluir turno de agente em outro card");
+
+    // Dispara stopCardAgentsViaBuzz e valida a chamada exata à API nativa do Buzz 1.0.14
+    const interruptCalls = [];
+    const ctxMock = {
+      agents: {
+        interrupt: async (pubkey, place, conversation) => {
+          interruptCalls.push({ pubkey, place, conversation });
+        },
+      },
+      relay: {
+        snapshot: () => ({ session: relaySessionMock }),
+      },
+    };
+
+    const res = await orgfyMod.stopCardAgentsViaBuzz(ctxMock, {
+      item: cardItem,
+      threadChannelId: channelId,
+      relaySession: relaySessionMock,
+      activeTurns,
+      liveCrew,
+      repoDetail: null,
+    });
+
+    assert.equal(res.ok, true, "Stop remoto deve retornar ok=true");
+    assert.equal(res.targetsCount, 2, "Deve reportar 2 alvos");
+    assert.equal(res.stopped.length, 2, "Deve reportar 2 turnos interrompidos");
+    assert.equal(res.failed.length, 0, "Não deve haver falhas");
+    assert.equal(interruptCalls.length, 2, "Deve invocar ctx.agents.interrupt exatamente 2 vezes");
+    for (const call of interruptCalls) {
+      assert.strictEqual(
+        call.conversation,
+        agentActivityMock,
+        "3º argumento conversation DEVE ser relaySession.agentActivity para agentes remotos (elsewhere) no Buzz 1.0.14"
+      );
+      assert.equal(call.place.channelId, channelId);
+      assert.ok(call.place.threadRootId === rootMsg1 || call.place.threadRootId === rootMsg2);
+    }
+
+    // Sem turnos ativos e sem agente associado: não dispara interrupt e retorna mensagem clara
+    const emptyCalls = [];
+    const resEmpty = await orgfyMod.stopCardAgentsViaBuzz(
+      {
+        agents: { interrupt: async (...args) => { emptyCalls.push(args); } },
+        relay: { snapshot: () => ({ session: relaySessionMock }) },
+      },
+      {
+        item: { id: "0000000011111111", title: "Card ocioso sem agente", stage: "backlog" },
+        threadChannelId: channelId,
+        relaySession: relaySessionMock,
+        activeTurns: [],
+        liveCrew,
+        repoDetail: null,
+      }
+    );
+    assert.equal(emptyCalls.length, 0, "Card sem turnos ativos nem agente associado não deve chamar interrupt");
+    assert.equal(resEmpty.stopped.length, 0);
+    assert.equal(resEmpty.targetsCount, 0);
+
+    // Garantir que card-remote-stop.ts nunca assina como Fundador nem mata processos
+    const srcText = fs.readFileSync(path.join(process.cwd(), "src/services/card-remote-stop.ts"), "utf8");
+    assert.ok(!/\bpkill\b|\bkillall\b|child_process|signEvent|finalizeEvent|nsec1/i.test(srcText),
+      "card-remote-stop.ts não deve assinar eventos externamente nem matar processos"
+    );
+  });
+
+  test("T111: CodeDenInspectorDrawer exige confirmação na tela antes de disparar Parar agentes deste card", async () => {
+    assert.equal(typeof orgfyMod.createCodeDenInspectorDrawer, "function", "createCodeDenInspectorDrawer deve ser exportada");
+
+    // Mini React stateful para exercitar cliques de abrir confirmação, cancelar e confirmar
+    let hookStates = [];
+    let hookIndex = 0;
+    const fakeReact = {
+      createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat() }),
+      Fragment: Symbol("Fragment"),
+      useState: (initial) => {
+        const idx = hookIndex++;
+        if (hookStates.length <= idx) {
+          hookStates.push(typeof initial === "function" ? initial() : initial);
+        }
+        const setter = (val) => {
+          hookStates[idx] = typeof val === "function" ? val(hookStates[idx]) : val;
+        };
+        return [hookStates[idx], setter];
+      },
+      useEffect: () => {},
+      useMemo: (fn) => fn(),
+      useCallback: (fn) => fn,
+      useRef: (initial) => ({ current: initial }),
+    };
+
+    const Drawer = orgfyMod.createCodeDenInspectorDrawer(fakeReact);
+
+    function findNode(node, predicate) {
+      if (!node || typeof node !== "object") return null;
+      if (predicate(node)) return node;
+      const kids = Array.isArray(node.children) ? node.children : [];
+      for (const child of kids) {
+        const found = findNode(child, predicate);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function collectText(node) {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) {
+        return node.children.map(collectText).join(" ");
+      }
+      return "";
+    }
+
+    const pubkeyExec = "a".repeat(64);
+    const channelId = "chan-orgfy-core";
+    const rootMsg = "1".repeat(64);
+    const cardItem = {
+      id: "cafebabe99887766",
+      workKey: "T111",
+      title: "T111 — Parada remota por card",
+      stage: "in_progress",
+      assignee: "OrgFy Caio",
+      note: "Executor: OrgFy Caio",
+    };
+
+    const stopCalls = [];
+    const baseProps = {
+      ctx: {},
+      item: cardItem,
+      tenant: "orgfy-core",
+      threadChannelId: channelId,
+      relaySession: {
+        messages: {
+          channel: () => [{ id: rootMsg, content: "T111 em andamento" }],
+        },
+      },
+      liveCrew: [{ key: "caio", name: "OrgFy Caio", pubkey: pubkeyExec }],
+      activeTurns: [
+        { key: "t1", pubkey: pubkeyExec, channelId, threadRootId: rootMsg, status: "running", startedAt: Date.now() },
+      ],
+      onStopCardAgents: async (item) => {
+        stopCalls.push(item.id);
+        return {
+          ok: true,
+          targets: [],
+          outcomes: [],
+          stoppedCount: 1,
+          failedCount: 0,
+          summary: "Parada remota enviada via Buzz para 1 turno do card #cafebabe.",
+        };
+      },
+      onClose: () => {},
+    };
+
+    const render = () => {
+      hookIndex = 0;
+      return Drawer(baseProps);
+    };
+
+    // 1. Estado inicial: botão presente, confirmação fechada
+    let tree = render();
+    const triggerBtn = findNode(tree, (n) => n.props?.["data-stop-card-trigger"] === "true");
+    assert.ok(triggerBtn, "Botão 'Parar agentes deste card' deve aparecer no drawer do card");
+    assert.ok(collectText(triggerBtn).includes("Parar agentes deste card"), "Rótulo do botão deve conter 'Parar agentes deste card'");
+    assert.equal(findNode(tree, (n) => n.props?.["data-stop-card-confirm"] === "true"), null, "Confirmação não deve estar aberta inicialmente");
+
+    // 2. Clicar no botão abre confirmação na tela e NÃO chama onStopCardAgents
+    triggerBtn.props.onClick();
+    assert.equal(stopCalls.length, 0, "Primeiro clique NUNCA deve disparar stop sem confirmação");
+    tree = render();
+    const confirmBox = findNode(tree, (n) => n.props?.["data-stop-card-confirm"] === "true");
+    assert.ok(confirmBox, "Painel de confirmação na tela deve abrir após clicar no botão");
+    assert.ok(collectText(confirmBox).includes("cancel_thread_turn"), "Confirmação deve explicar parada remota nativa");
+
+    // 3. Clicar em Cancelar fecha confirmação sem chamar onStopCardAgents
+    const cancelBtn = findNode(confirmBox, (n) => n.props?.["data-stop-card-cancel-btn"] === "true");
+    assert.ok(cancelBtn, "Botão Cancelar deve existir na confirmação");
+    cancelBtn.props.onClick();
+    assert.equal(stopCalls.length, 0, "Cancelar não deve disparar stop");
+    tree = render();
+    assert.equal(findNode(tree, (n) => n.props?.["data-stop-card-confirm"] === "true"), null, "Cancelar deve fechar a confirmação");
+
+    // 4. Reabrir e clicar em Confirmar parada dispara onStopCardAgents e mostra feedback
+    const triggerBtn2 = findNode(tree, (n) => n.props?.["data-stop-card-trigger"] === "true");
+    triggerBtn2.props.onClick();
+    tree = render();
+    const confirmBtn = findNode(tree, (n) => n.props?.["data-stop-card-confirm-btn"] === "true");
+    assert.ok(confirmBtn, "Botão Confirmar parada deve existir na confirmação");
+    await confirmBtn.props.onClick();
+    assert.deepEqual(stopCalls, [cardItem.id], "Confirmar parada deve disparar onStopCardAgents para o card");
+
+    tree = render();
+    assert.equal(findNode(tree, (n) => n.props?.["data-stop-card-confirm"] === "true"), null, "Confirmação deve fechar após confirmar");
+    const feedback = findNode(tree, (n) => n.props?.["data-stop-card-feedback"] === "true");
+    assert.ok(feedback, "Feedback de parada enviada deve aparecer após confirmação");
+    assert.ok(collectText(feedback).includes("Parada remota enviada via Buzz"));
+
+    // 5. Marcadores no bundle plugin.js
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    for (const marker of [
+      "Parar agentes deste card",
+      "data-stop-card-trigger",
+      "data-stop-card-confirm",
+      "data-stop-card-confirm-btn",
+      "cancel_thread_turn",
+    ]) {
+      assert.ok(bundle.includes(marker), `plugin.js deve conter marcador T111: ${marker}`);
+    }
+  });
+}
+

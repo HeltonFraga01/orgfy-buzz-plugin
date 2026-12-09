@@ -17,6 +17,7 @@ import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import { renderAgentProfileDrawer, renderFactoryBoardAndFloor, type LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { createAgentActivityDrawer, resolveNativeAgentActivityTab, type AgentActivityTarget } from "./AgentActivityDrawer";
 import { createCodeDenInspectorDrawer } from "../components/CodeDenInspectorDrawer";
+import { stopCardAgentsViaBuzz } from "../services/card-remote-stop";
 import { createFloor3DComponent } from "./codeden-floor/Floor3DCanvas";
 import { createBoardroom3DComponent } from "./Boardroom3DCanvas";
 import { createHoldingTower3DComponent } from "./HoldingTower3DCanvas";
@@ -3341,6 +3342,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
             ) || null
           : null,
         liveCrew,
+        activeTurns: telemetry.activeTurns,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk: string) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
@@ -3405,6 +3407,19 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           }
         },
         onApproveHumanGate: handleApproveHumanGate,
+        onStopCardAgents: async (targetItem: FactoryWorkItem) => {
+          const res = await stopCardAgentsViaBuzz(ctx, {
+            item: targetItem,
+            threadChannelId: status.tenantManifest?.canal || holding?.empresas.find((e) => e.slug === tenant)?.canal || null,
+            relaySession: relaySnap?.session,
+            activeTurns: telemetry.activeTurns,
+            liveCrew,
+            repoDetail: selectedItem?.id === targetItem.id ? selectedItemDetail : null,
+          });
+          notify(res.summary);
+          setActivityTick((n) => n + 1);
+          return res;
+        },
         onEscalateItem: async (targetItem: FactoryWorkItem, target: "coo" | "ceo_empresa" | "iris" | "review_l01") => {
           const targetName =
             target === "iris"

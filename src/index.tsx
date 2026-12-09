@@ -215,7 +215,7 @@ import { renderInfraModals } from "./components/InfraModals";
 import { renderTemplatesRsiSection } from "./components/TemplatesRsiSection";
 import { renderKanbanColumn } from "./components/KanbanColumn";
 import { createFactoryAppComponent } from "./factory/FactoryApp";
-import { parseOrgfyCardStructure } from "./components/CodeDenInspectorDrawer";
+import { createCodeDenInspectorDrawer, parseOrgfyCardStructure } from "./components/CodeDenInspectorDrawer";
 import {
   buildDefaultAutomations,
   computeNextAutomationRuns,
@@ -271,6 +271,7 @@ export {
   buildEmptyFactoryStatus,
   fetchFactoryStatus,
   writeTenantControl,
+  createCodeDenInspectorDrawer,
   parseOrgfyCardStructure,
   buildDefaultAutomations,
   computeNextAutomationRuns,
@@ -321,6 +322,7 @@ export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddres
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos } from "./factory/factory-adapter";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
+export { resolveCardThreadRootIds, resolveCardStopTargets, stopCardAgentsViaBuzz } from "./services/card-remote-stop";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
 export const INITIAL_PIPELINE_CARDS: PipelineCard[] = [];

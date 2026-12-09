@@ -21,6 +21,10 @@ import {
   parseUnifiedDiff,
   readBuzzProjectGit,
 } from "../services/buzz-repos-live";
+import {
+  resolveCardStopTargets,
+  type CardRemoteStopResult,
+} from "../services/card-remote-stop";
 
 export type InspectorTab = "diff" | "files" | "pr" | "preview" | "details";
 
@@ -48,6 +52,7 @@ export interface CodeDenInspectorDrawerProps {
   repoLoading?: boolean;
   linkedPr?: LiveRepoItemSummary | null;
   liveCrew?: LiveCrewAgent[];
+  activeTurns?: LiveAgentTurn[];
   liveTurnsByPubkey?: Record<string, LiveAgentTurn>;
   ciBySha?: Record<string, { status: "ok" | "falha"; exitCode?: number; durationSeconds?: number; finishedAt?: number; log?: string }>;
   resolveAuthor?: (pubkey: string) => string;
@@ -68,6 +73,7 @@ export interface CodeDenInspectorDrawerProps {
   onEscalateItem?: (item: FactoryWorkItem, target: "coo" | "ceo_empresa" | "iris" | "review_l01") => Promise<void> | void;
   onApproveHumanGate?: (item: FactoryWorkItem) => Promise<void> | void;
   onManageIssue?: (item: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => Promise<void> | void;
+  onStopCardAgents?: (item: FactoryWorkItem) => Promise<CardRemoteStopResult | void> | CardRemoteStopResult | void;
   onClose: () => void;
 }
 
@@ -700,6 +706,7 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
       repoLoading,
       linkedPr,
       liveCrew = [],
+      activeTurns = [],
       liveTurnsByPubkey = {},
       ciBySha = {},
       resolveAuthor,
@@ -718,11 +725,15 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
       onRecordVisualEvidence,
       onEscalateItem,
       onApproveHumanGate,
+      onStopCardAgents,
       onClose,
     } = props;
 
     const [activeTab, setActiveTab] = React.useState<InspectorTab>("pr");
     const [approvingGate, setApprovingGate] = React.useState<boolean>(false);
+    const [confirmingStopCard, setConfirmingStopCard] = React.useState<boolean>(false);
+    const [stoppingCard, setStoppingCard] = React.useState<boolean>(false);
+    const [stopCardFeedback, setStopCardFeedback] = React.useState<{ ok: boolean; text: string } | null>(null);
     const [previewUrlInput, setPreviewUrlInput] = React.useState<string>("");
     const [previewLiveUrl, setPreviewLiveUrl] = React.useState<string>("");
     const [visualEvidenceNote, setVisualEvidenceNote] = React.useState<string>("");
@@ -756,6 +767,9 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
       setActiveAnchor(null);
       setAnchorDraft("");
       setAnchoredComments([]);
+      setConfirmingStopCard(false);
+      setStoppingCard(false);
+      setStopCardFeedback(null);
     }, [item?.id]);
 
     // Sync commit diff when repoDetail hydrates
@@ -1462,60 +1476,217 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                       linkedPr?.title || repoDetail?.title || item.title
                     )
                   ),
-                  h(
+                  (() => {
+                    const stopTargets = onStopCardAgents
+                      ? resolveCardStopTargets({
+                          ctx,
+                          item,
+                          threadChannelId: threadChannelId || null,
+                          relaySession,
+                          activeTurns,
+                          liveCrew,
+                          repoDetail,
+                        })
+                      : [];
+                    const showStopButton = Boolean(onStopCardAgents && (item.stage !== "merged" || stopTargets.length > 0));
+                    return h(
+                      "div",
+                      { style: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, flexWrap: "wrap" }, "data-issue-actions-bar": "true" },
+                      showStopButton &&
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "of-btn",
+                            "data-variant": "danger",
+                            "data-stop-card-trigger": "true",
+                            disabled: stoppingCard,
+                            title: "Interromper os agentes rodando nas threads deste card via Stop remoto do Buzz",
+                            style: { padding: "4px 8px", fontSize: "11px" },
+                            onClick: () => {
+                              setStopCardFeedback(null);
+                              setConfirmingStopCard((prev: boolean) => !prev);
+                            },
+                          },
+                          stoppingCard
+                            ? "Parando agentes..."
+                            : stopTargets.length > 0
+                            ? `⏹ Parar agentes deste card (${stopTargets.length})`
+                            : "⏹ Parar agentes deste card"
+                        ),
+                      props.onManageIssue && item.stage !== "merged" &&
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "of-btn",
+                            title: "Marcar issue como concluída / resolvida",
+                            style: { padding: "4px 8px", fontSize: "11px", color: "var(--status-done, #3dd68c)", borderColor: "rgba(61,214,140,0.35)" },
+                            onClick: () => void props.onManageIssue!(item, { action: "resolve" }),
+                          },
+                          "✓ Concluir"
+                        ),
+                      props.onManageIssue && item.stage !== "merged" &&
+                        h(
+                          "button",
+                          {
+                            type: "button",
+                            className: "of-btn",
+                            "data-variant": "danger",
+                            title: "Fechar / excluir issue da fila ativa",
+                            style: { padding: "4px 8px", fontSize: "11px" },
+                            onClick: () => void props.onManageIssue!(item, { action: "close" }),
+                          },
+                          "× Fechar"
+                        ),
+                      (onOpenPrInBuzz && linkedPr
+                        ? h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "of-btn",
+                              title: "Abrir PR no Buzz Repos",
+                              style: { padding: "4px 8px", fontSize: "11px" },
+                              onClick: () => onOpenPrInBuzz(linkedPr),
+                            },
+                            "Buzz PR ↗"
+                          )
+                        : onOpenInBuzz &&
+                          h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "of-btn",
+                              title: "Abrir no Buzz Repos",
+                              style: { padding: "4px 8px", fontSize: "11px" },
+                              onClick: () => onOpenInBuzz(item),
+                            },
+                            "Buzz Repos ↗"
+                          ))
+                    );
+                  })()
+                ),
+
+                // Confirmação na tela antes de disparar o Stop remoto (T111)
+                confirmingStopCard && onStopCardAgents && (() => {
+                  const previewTargets = resolveCardStopTargets({
+                    ctx,
+                    item,
+                    threadChannelId: threadChannelId || null,
+                    relaySession,
+                    activeTurns,
+                    liveCrew,
+                    repoDetail,
+                  });
+                  const targetLabels = Array.from(
+                    new Set(previewTargets.map((t) => t.agentName || t.pubkey.slice(0, 8)))
+                  );
+                  return h(
                     "div",
-                    { style: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, flexWrap: "wrap" }, "data-issue-actions-bar": "true" },
-                    props.onManageIssue && item.stage !== "merged" &&
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "of-btn",
-                          title: "Marcar issue como concluída / resolvida",
-                          style: { padding: "4px 8px", fontSize: "11px", color: "var(--status-done, #3dd68c)", borderColor: "rgba(61,214,140,0.35)" },
-                          onClick: () => void props.onManageIssue!(item, { action: "resolve" }),
-                        },
-                        "✓ Concluir"
-                      ),
-                    props.onManageIssue && item.stage !== "merged" &&
+                    {
+                      "data-stop-card-confirm": "true",
+                      style: {
+                        padding: "10px 12px",
+                        borderRadius: "var(--radius-md, 6px)",
+                        background: "rgba(248, 81, 73, 0.1)",
+                        border: "1px solid rgba(248, 81, 73, 0.4)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "8px",
+                        fontSize: "12px",
+                      },
+                    },
+                    h(
+                      "div",
+                      { style: { fontWeight: 600, color: "var(--status-error, #f85149)" } },
+                      `Confirmar parada dos agentes do card #${item.id.slice(0, 8)}?`
+                    ),
+                    h(
+                      "div",
+                      { style: { color: "var(--text-secondary)", fontSize: "11px", lineHeight: 1.45 } },
+                      previewTargets.length > 0
+                        ? `O Buzz vai enviar o comando nativo de parada remota (cancel_thread_turn) para ${previewTargets.length} ${previewTargets.length === 1 ? "turno/thread" : "turnos/threads"} (${targetLabels.join(", ")}).`
+                        : "Nenhum turno ativo vinculado às threads deste card foi detectado agora. Ao confirmar, o painel verificará novamente e só enviará parada via Buzz se houver turno elegível."
+                    ),
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
                       h(
                         "button",
                         {
                           type: "button",
                           className: "of-btn",
                           "data-variant": "danger",
-                          title: "Fechar / excluir issue da fila ativa",
-                          style: { padding: "4px 8px", fontSize: "11px" },
-                          onClick: () => void props.onManageIssue!(item, { action: "close" }),
+                          "data-stop-card-confirm-btn": "true",
+                          disabled: stoppingCard,
+                          style: { padding: "5px 10px", fontSize: "11px", fontWeight: 600 },
+                          onClick: async () => {
+                            if (stoppingCard) return;
+                            setStoppingCard(true);
+                            try {
+                              const res = await onStopCardAgents(item);
+                              setConfirmingStopCard(false);
+                              if (res && typeof res === "object" && "summary" in res) {
+                                setStopCardFeedback({ ok: Boolean(res.ok), text: res.summary });
+                              } else {
+                                setStopCardFeedback({ ok: true, text: `Parada remota enviada para o card #${item.id.slice(0, 8)}.` });
+                              }
+                            } catch (err: any) {
+                              setConfirmingStopCard(false);
+                              setStopCardFeedback({ ok: false, text: `Falha ao parar agentes: ${err?.message || err}` });
+                            } finally {
+                              setStoppingCard(false);
+                            }
+                          },
                         },
-                        "× Fechar"
+                        stoppingCard ? "Parando..." : "Confirmar parada"
                       ),
-                    (onOpenPrInBuzz && linkedPr
-                      ? h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "of-btn",
-                            title: "Abrir PR no Buzz Repos",
-                            style: { padding: "4px 8px", fontSize: "11px" },
-                            onClick: () => onOpenPrInBuzz(linkedPr),
-                          },
-                          "Buzz PR ↗"
-                        )
-                      : onOpenInBuzz &&
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            className: "of-btn",
-                            title: "Abrir no Buzz Repos",
-                            style: { padding: "4px 8px", fontSize: "11px" },
-                            onClick: () => onOpenInBuzz(item),
-                          },
-                          "Buzz Repos ↗"
-                        ))
-                  )
-                ),
+                      h(
+                        "button",
+                        {
+                          type: "button",
+                          className: "of-btn",
+                          "data-stop-card-cancel-btn": "true",
+                          disabled: stoppingCard,
+                          style: { padding: "5px 10px", fontSize: "11px" },
+                          onClick: () => setConfirmingStopCard(false),
+                        },
+                        "Cancelar"
+                      )
+                    )
+                  );
+                })(),
+
+                stopCardFeedback &&
+                  h(
+                    "div",
+                    {
+                      "data-stop-card-feedback": "true",
+                      style: {
+                        padding: "8px 10px",
+                        borderRadius: "var(--radius-md, 6px)",
+                        background: stopCardFeedback.ok ? "rgba(61, 214, 140, 0.1)" : "rgba(248, 81, 73, 0.1)",
+                        border: stopCardFeedback.ok ? "1px solid rgba(61, 214, 140, 0.35)" : "1px solid rgba(248, 81, 73, 0.35)",
+                        color: stopCardFeedback.ok ? "var(--status-done, #3dd68c)" : "var(--status-error, #f85149)",
+                        fontSize: "11px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                      },
+                    },
+                    h("span", null, stopCardFeedback.text),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "of-btn",
+                        style: { padding: "2px 6px", fontSize: "10px" },
+                        onClick: () => setStopCardFeedback(null),
+                      },
+                      "×"
+                    )
+                  ),
 
                 // Badges de Estado, Checks, Revisão, +add/-del e Branch/Commit (1:1 CodeDen)
                 h(
