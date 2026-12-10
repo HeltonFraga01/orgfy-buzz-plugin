@@ -484,7 +484,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
   } catch {
   }
   try {
-    if (!(filter == null ? void 0 : filter.skipWorktreeScan) && ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.spawn)) {
+    if (!(filter == null ? void 0 : filter.skipWorktreeScan) && !snapshotAuthoritative && ((_j = ctx == null ? void 0 : ctx.host) == null ? void 0 : _j.spawn)) {
       let wtOut = "";
       const proc = await ctx.host.spawn("git", {
         args: ["-C", ORGFY_ABS_PATH, "worktree", "list", "--porcelain"],

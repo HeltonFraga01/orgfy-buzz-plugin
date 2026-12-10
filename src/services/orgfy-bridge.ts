@@ -675,7 +675,7 @@ export async function fetchLiveKanbanSnapshot(
   // 4. Mescla worktrees Git ativas (ex.: .worktrees/e2e-smoke-v12) que ainda não constam no canvas
   //    Fail-closed: só exibe worktree vinculada a uma Issue Nostr real de 64 hex
   try {
-    if (!filter?.skipWorktreeScan && ctx?.host?.spawn) {
+    if (!filter?.skipWorktreeScan && !snapshotAuthoritative && ctx?.host?.spawn) {
       let wtOut = "";
       const proc = await ctx.host.spawn("git", {
         args: ["-C", ORGFY_ABS_PATH, "worktree", "list", "--porcelain"],
