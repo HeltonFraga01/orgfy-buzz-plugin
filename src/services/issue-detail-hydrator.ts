@@ -46,7 +46,7 @@ export interface HydratedIssueDetail {
   progress: CardProgressSummary | null;
 }
 
-import { ORGFY_REPO_ROOT, SCRATCH_ROOT } from "../config";
+import { ORGFY_REPO_ROOT, SCRATCH_ROOT, ORGFY_ESTADO_DIR } from "../config";
 const BUZZ_AGENTS_DIR =
   "" /* R4.1: usar ctx.agents.snapshot() */;
 
@@ -146,9 +146,13 @@ export async function hydrateIssueDetail(
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] =
     await Promise.all([
       fullId
-        ? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
+        ? safeReadJson<any>(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
+            (v) => v ?? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
+          )
         : Promise.resolve(null),
-      safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`),
+      safeReadJson<any>(ctx, `${ORGFY_ESTADO_DIR}/esteira-minima-state.json`).then(
+        (v) => v ?? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`)
+      ),
       safeReadJson<Record<string, any>>(ctx, `${SCRATCH_ROOT}/orgfy-locks.json`),
       safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/empresas/${empresa}.json`),
       safeReadJson<any>(ctx, `${BUZZ_AGENTS_DIR}/identities.json`),

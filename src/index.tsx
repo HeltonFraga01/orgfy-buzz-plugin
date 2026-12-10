@@ -176,6 +176,7 @@ export {
   buildHandoffPack,
   resolveKanbanStage,
   buildCardsFromBoardSnapshot,
+  fetchLiveKanbanCards,
   runOneShotDecisionDispatch,
   cleanupAttentionOnStageChange,
   emitOrgfyPipelineEvent,

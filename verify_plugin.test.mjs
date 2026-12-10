@@ -3062,6 +3062,40 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(orgfyMod.buildCardsFromBoardSnapshot(null, { empresa: "orgfy", resolveAgent: () => "" }), null);
   });
 
+  test("state vivo (~/.local/state/orgfy/estado) é a fonte do quadro, não o .esteira/estado velho do repo", async () => {
+    const now = Date.now();
+    const H = (c) => c.repeat(64);
+    const vivo = {
+      board_snapshot: {
+        atualizado_em: now / 1000,
+        open_issues: [
+          { id: H("a"), assigned: true, has_pr: false, title: "exec" },
+          { id: H("b"), assigned: true, has_pr: true, title: "rev" },
+          { id: H("c"), assigned: false, has_pr: false, title: "livre" },
+        ],
+        open_prs: [{ id: H("f"), issue_id: H("b"), commit: "1234567890" }],
+      },
+      aceites: {},
+    };
+    const repoVelho = { aceites: { [H("9")]: { comando: "x" } }, ci: {}, ci_cache: {}, aceite_cache: {} };
+    const canvasVelho = Array.from({ length: 74 }, (_, i) => `- [execucao] card velho ${i} #${String(i).padStart(8, "0")}`).join("\n");
+    const lidos = [];
+    const ctx = {
+      host: {
+        readFile: async (p) => {
+          lidos.push(p);
+          if (p.endsWith("/.local/state/orgfy/estado/orgfy/esteira-minima-state.json")) return JSON.stringify(vivo);
+          if (p.endsWith("/REPOS/orgfy/.esteira/estado/esteira-minima-state.json")) return JSON.stringify(repoVelho);
+          if (p.endsWith("canvas_atual.md")) return canvasVelho;
+          throw new Error("ENOENT " + p);
+        },
+      },
+    };
+    const cards = await orgfyMod.fetchLiveKanbanCards(ctx, { empresa: "orgfy", skipWorktreeScan: true });
+    assert.equal(cards.length, 3, `esperava 3 cards do snapshot vivo, veio ${cards.length}`);
+    assert.deepEqual(cards.map((c) => c.stage).sort(), ["execucao", "revisao", "triagem"]);
+  });
+
   test("sem aceite e sem marcadores -> execucao (default neutro, fail-safe)", () => {
     const r = orgfyMod.resolveKanbanStage({});
     assert.equal(r.stage, "execucao", JSON.stringify(r));

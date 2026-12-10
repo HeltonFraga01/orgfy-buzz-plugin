@@ -38,7 +38,10 @@ export const BUZZ_ROOT = joinHome(".buzz");
 export const SCRATCH_ROOT = joinHome(".buzz", ".scratch");
 export const ORGFY_REPO_ROOT = joinHome(".buzz", "REPOS", "orgfy");
 export const ORGFY_PLUGIN_ROOT = joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
-export const ORGFY_ESTADO_DIR = joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
+// Estado VIVO da esteira: é onde o LaunchAgent xyz.orgfy.esteira-minima grava a cada ciclo (ORGFY_STATE_DIR).
+// O .esteira/estado/ do checkout é resto antigo (sem board_snapshot, aceites defasados) — só fallback.
+export const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
+export const ORGFY_ESTADO_REPO_DIR = joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
 export const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
 export const ORGFY_CARDS_DIR = joinHome(".buzz", "REPOS", "orgfy", "cards");
 export const ORGFY_VAULT_ENV_PATH = joinHome(".buzz", "vault-forense", "sentinela-esteira.env");

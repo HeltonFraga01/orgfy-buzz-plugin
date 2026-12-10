@@ -29,7 +29,8 @@ const BUZZ_ROOT = joinHome(".buzz");
 const SCRATCH_ROOT = joinHome(".buzz", ".scratch");
 const ORGFY_REPO_ROOT = joinHome(".buzz", "REPOS", "orgfy");
 joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
-const ORGFY_ESTADO_DIR = joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
+const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
+joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
 const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
 const ORGFY_CARDS_DIR = joinHome(".buzz", "REPOS", "orgfy", "cards");
 joinHome(".buzz", "vault-forense", "sentinela-esteira.env");
@@ -43,10 +44,25 @@ function getControlePath(tenant) {
   return joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado", `controle-${slug}.json`);
 }
 const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
+const ESTADO_PREFIX = ".esteira/estado/";
+function resolveEstadoVivoPath(relativePath) {
+  const rel = String(relativePath || "").replace(/^\.\//, "");
+  if (!rel.startsWith(ESTADO_PREFIX)) return null;
+  return `${ORGFY_ESTADO_DIR}/${rel.slice(ESTADO_PREFIX.length)}`;
+}
 async function readOrgfyJson(ctx, relativePath, fallback) {
   var _a;
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile)) {
     return fallback;
+  }
+  const vivo = resolveEstadoVivoPath(relativePath);
+  if (vivo) {
+    try {
+      const raw = await ctx.host.readFile(vivo);
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+      return JSON.parse(text);
+    } catch (_eVivo) {
+    }
   }
   try {
     const fullPath = `${ORGFY_ABS_PATH}/${relativePath}`;
@@ -79,6 +95,14 @@ async function readOrgfyText(ctx, relativePath) {
   var _a;
   if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile)) {
     return null;
+  }
+  const vivo = resolveEstadoVivoPath(relativePath);
+  if (vivo) {
+    try {
+      const raw = await ctx.host.readFile(vivo);
+      return typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    } catch (_eVivo) {
+    }
   }
   try {
     const fullPath = `${ORGFY_ABS_PATH}/${relativePath}`;
@@ -17132,8 +17156,12 @@ async function hydrateIssueDetail(ctx, card) {
     }
   }
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] = await Promise.all([
-    fullId ? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`) : Promise.resolve(null),
-    safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`),
+    fullId ? safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
+      (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
+    ) : Promise.resolve(null),
+    safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/esteira-minima-state.json`).then(
+      (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`)
+    ),
     safeReadJson(ctx, `${SCRATCH_ROOT}/orgfy-locks.json`),
     safeReadJson(ctx, `${ORGFY_REPO_ROOT}/empresas/${empresa}.json`),
     safeReadJson(ctx, `${BUZZ_AGENTS_DIR}/identities.json`),
@@ -77362,6 +77390,7 @@ export {
   exportAutomationToBuzzWorkflowYaml,
   extractDocAddressesFromMetadata,
   fetchFactoryStatus,
+  fetchLiveKanbanCards,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
   findBroadWriteSetPaths,

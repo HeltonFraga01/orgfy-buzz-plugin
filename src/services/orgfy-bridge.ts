@@ -12,15 +12,34 @@ import type {
   PipelineCard,
 } from "../types/orgfy";
 
-import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH } from "../config";
+import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR } from "../config";
 export const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 
 /**
  * Lê e decodifica arquivo JSON de forma segura com fallback resiliente.
  */
+const ESTADO_PREFIX = ".esteira/estado/";
+
+/** `.esteira/estado/X` → caminho no diretório vivo da esteira; null para outros caminhos. */
+export function resolveEstadoVivoPath(relativePath: string): string | null {
+  const rel = String(relativePath || "").replace(/^\.\//, "");
+  if (!rel.startsWith(ESTADO_PREFIX)) return null;
+  return `${ORGFY_ESTADO_DIR}/${rel.slice(ESTADO_PREFIX.length)}`;
+}
+
 export async function readOrgfyJson<T>(ctx: any, relativePath: string, fallback: T): Promise<T> {
   if (!ctx?.host?.readFile) {
     return fallback;
+  }
+  const vivo = resolveEstadoVivoPath(relativePath);
+  if (vivo) {
+    try {
+      const raw = await ctx.host.readFile(vivo);
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+      return JSON.parse(text) as T;
+    } catch (_eVivo) {
+      // cai para o checkout (legado)
+    }
   }
   try {
     const fullPath = `${ORGFY_ABS_PATH}/${relativePath}`;
@@ -52,6 +71,13 @@ export async function readOrgfyJson<T>(ctx: any, relativePath: string, fallback:
 export async function readOrgfyText(ctx: any, relativePath: string): Promise<string | null> {
   if (!ctx?.host?.readFile) {
     return null;
+  }
+  const vivo = resolveEstadoVivoPath(relativePath);
+  if (vivo) {
+    try {
+      const raw = await ctx.host.readFile(vivo);
+      return typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+    } catch (_eVivo) {}
   }
   try {
     const fullPath = `${ORGFY_ABS_PATH}/${relativePath}`;
