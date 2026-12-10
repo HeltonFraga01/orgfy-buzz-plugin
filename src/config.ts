@@ -54,7 +54,8 @@ export const FABRICA_STATUS_SCRIPT_PATH = joinHome(".buzz", "REPOS", "orgfy", "f
 
 export function getControlePath(tenant: string): string {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
-  return joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado", `controle-${slug}.json`);
+  // Controle VIVO (o mesmo que a esteira lê/escreve); o .esteira/estado do checkout é resto antigo.
+  return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
 
 export function compactHomeDisplay(rawPath: string): string {

@@ -3096,6 +3096,21 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.deepEqual(cards.map((c) => c.stage).sort(), ["execucao", "revisao", "triagem"]);
   });
 
+  test("Kill Switch vem do controle VIVO da esteira (~/.local/state/orgfy/estado/orgfy/controle-orgfy.json)", async () => {
+    const vivo = { tenant: "orgfy", mode: "dark_factory", killSwitch: false, drain: false, limits: { prsAbertos: 40 } };
+    const ctx = {
+      host: {
+        readFile: async (p) => {
+          if (p.endsWith("/.local/state/orgfy/estado/orgfy/controle-orgfy.json")) return JSON.stringify(vivo);
+          if (p.endsWith("/REPOS/orgfy/.esteira/estado/controle-orgfy.json")) return JSON.stringify({ killSwitch: true });
+          throw new Error("ENOENT " + p);
+        },
+      },
+    };
+    const r = await orgfyMod.fetchFactoryStatus(ctx, "orgfy");
+    assert.equal(r.status.killSwitch, false, "killSwitch deveria vir do controle vivo (false)");
+  });
+
   test("sem aceite e sem marcadores -> execucao (default neutro, fail-safe)", () => {
     const r = orgfyMod.resolveKanbanStage({});
     assert.equal(r.stage, "execucao", JSON.stringify(r));

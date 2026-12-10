@@ -2,6 +2,7 @@
 // Shell nativo do Buzz para a OrgFy Factory: Sidebar global (CEO Master via mainAgent, Conselho, Inbox, Uso & Custos, Automações, Empresas com unread real) + Menu Superior com abas por Empresa + Telemetria ao vivo (session.agentActivity) + Painel lateral nativo (ctx.conversation.ui.Tabs).
 
 import type { Context } from "@buzz/author";
+import { ORGFY_ESTADO_DIR } from "../config";
 import { PT_BR } from "../i18n/pt-BR";
 import {
   buildEmptyFactoryStatus,
@@ -1913,7 +1914,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           if (typeof host?.runCommand === "function") {
             await host.runCommand("orgfy-controle-write", JSON.stringify({ kind: "automacoes", tenant, automations: list }));
           } else if (typeof host?.writeFile === "function") {
-            const targetPath = `/Users/heltonfraga/.buzz/REPOS/orgfy/.esteira/estado/automacoes-${tenant}.json`;
+            const targetPath = `${ORGFY_ESTADO_DIR}/automacoes-${tenant}.json`;
             await host.writeFile(targetPath, JSON.stringify({ tenant, updatedAt: new Date().toISOString(), automations: list }, null, 2));
           }
         } catch {}

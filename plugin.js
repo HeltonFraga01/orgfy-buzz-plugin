@@ -41,7 +41,7 @@ const GOOSE_LOOP_RADAR_SNAPSHOT_PATH = joinHome(".buzz", ".scratch", "goose-loop
 const FABRICA_STATUS_SCRIPT_PATH = joinHome(".buzz", "REPOS", "orgfy", "ferramentas", "esteira", "fabrica_status.py");
 function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
-  return joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado", `controle-${slug}.json`);
+  return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
 const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 const ESTADO_PREFIX = ".esteira/estado/";
@@ -72845,7 +72845,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "a4bb748189975e0d3022b8205b2e5fb27564fb76ba948d99899688b69fe05a43"
+    sha256: "d2a169a33e528c5079e04eaadcbbee03e2b5ee9ec983354d87f17218b71ba1db"
   },
   {
     id: "orgfy-controle-write",
@@ -75259,7 +75259,7 @@ Audite o workspace atual contra o Canvas/Visão de ${((_d2 = status.tenantManife
           if (typeof (host == null ? void 0 : host.runCommand) === "function") {
             await host.runCommand("orgfy-controle-write", JSON.stringify({ kind: "automacoes", tenant, automations: list }));
           } else if (typeof (host == null ? void 0 : host.writeFile) === "function") {
-            const targetPath = `/Users/heltonfraga/.buzz/REPOS/orgfy/.esteira/estado/automacoes-${tenant}.json`;
+            const targetPath = `${ORGFY_ESTADO_DIR}/automacoes-${tenant}.json`;
             await host.writeFile(targetPath, JSON.stringify({ tenant, updatedAt: (/* @__PURE__ */ new Date()).toISOString(), automations: list }, null, 2));
           }
         } catch {
