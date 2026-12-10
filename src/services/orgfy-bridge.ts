@@ -194,6 +194,58 @@ export interface LiveKanbanSnapshot {
  * 1. .scratch/canvas_atual.md (tabelas de 4 colunas em ## Fila e 6 colunas em ## Em execução / ## Feito hoje)
  * 2. .esteira/estado/esteira-minima-state.json (aceites congelados, aceite_cache, CI e merged)
  */
+/** Snapshot mais velho que isso não é autoridade (esteira parada): cai no caminho antigo. */
+export const BOARD_SNAPSHOT_MAX_AGE_MS = 30 * 60 * 1000;
+
+/**
+ * Converte board_snapshot (open_issues/open_prs da esteira) em cards do quadro.
+ * Retorna null se ausente ou velho. Estágio: PR aberto → revisao; atribuída → execucao; livre → triagem.
+ */
+export function buildCardsFromBoardSnapshot(
+  snap: any,
+  opts: { empresa: string; resolveAgent: (pubkey: string) => string; nowMs?: number }
+): PipelineCard[] | null {
+  if (!snap || typeof snap !== "object" || !Array.isArray(snap.open_issues)) return null;
+  const raw = Number(snap.atualizado_em || 0);
+  const updatedMs = raw < 1e12 ? raw * 1000 : raw;
+  const now = opts.nowMs ?? Date.now();
+  if (!updatedMs || now - updatedMs > BOARD_SNAPSHOT_MAX_AGE_MS) return null;
+  const prByIssue = new Map<string, any>();
+  for (const pr of Array.isArray(snap.open_prs) ? snap.open_prs : []) {
+    const iid = String(pr?.issue_id || "").toLowerCase();
+    if (iid) prByIssue.set(iid, pr);
+  }
+  const cards: PipelineCard[] = [];
+  for (const oi of snap.open_issues) {
+    const fullId = String(oi?.id || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(fullId)) continue;
+    const pr = prByIssue.get(fullId);
+    const stage: PipelineCard["stage"] = pr || oi.has_pr ? "revisao" : oi.assigned ? "execucao" : "triagem";
+    const exec = Array.isArray(oi.executors) && oi.executors[0] ? opts.resolveAgent(String(oi.executors[0])) : "A definir";
+    const createdMs = Number(oi.created_at || 0) * 1000;
+    cards.push({
+      id: `snap-${fullId.slice(0, 8)}`,
+      issueId: fullId.slice(0, 8),
+      fullIssueId: fullId,
+      owner: typeof oi.author === "string" ? oi.author : undefined,
+      prId: pr?.id ? String(pr.id) : undefined,
+      title: String(oi.title || `Card ${fullId.slice(0, 8)}`),
+      priority: "P1",
+      empresa: opts.empresa,
+      executor: exec,
+      revisor: "A definir",
+      tier: "tier_1_exec_barato",
+      stage,
+      commitSha: pr?.commit ? String(pr.commit).slice(0, 7) : undefined,
+      branch: pr?.branch ? String(pr.branch) : undefined,
+      createdAt: createdMs || undefined,
+      updatedAt: updatedMs,
+      elapsedTime: oi.stalled && oi.stalled_minutes ? `parado há ${oi.stalled_minutes}m` : undefined,
+    });
+  }
+  return cards;
+}
+
 export async function fetchLiveKanbanSnapshot(
   ctx: any,
   filter?: { stage?: string; empresa?: string; skipWorktreeScan?: boolean }
@@ -309,8 +361,17 @@ export async function fetchLiveKanbanSnapshot(
     // Arquivo esteira-transicoes.jsonl opcional
   }
 
-  // 1. Extrai cards reais do canvas_atual.md (suporta tabelas de 4, 5 ou 6+ colunas)
-  if (hasCanvas && canvasText) {
+  // 0. Fonte autoritativa: board_snapshot da esteira viva (issues/PRs abertos no relay, regravado a cada ciclo).
+  //    Quando está fresco, o quadro mostra SÓ o que está aberto de verdade; canvas_atual.md (lista manual,
+  //    pode estar semanas velha) e aceites históricos deixam de criar cards — só enriquecem.
+  const snapshotCards = buildCardsFromBoardSnapshot(esteiraStateRaw.board_snapshot, {
+    empresa: filter?.empresa && filter.empresa !== "all" ? filter.empresa : "orgfy",
+    resolveAgent: (pk) => resolveAgentDisplay(pk, "A definir"),
+  });
+  const snapshotAuthoritative = snapshotCards !== null;
+
+  // 1. Extrai cards reais do canvas_atual.md (suporta tabelas de 4, 5 ou 6+ colunas) — só sem snapshot vivo
+  if (!snapshotAuthoritative && hasCanvas && canvasText) {
     const linkPattern = /\[([^\]]+)\]\(buzz:\/\/issue\?id=([0-9a-fA-F]{64})&owner=([0-9a-fA-F]{64})&d=([^)]+)\)/;
     const lines = canvasText.split("\n");
     let section: "execucao" | "fila" | "feito" | "other" = "other";
@@ -448,7 +509,7 @@ export async function fetchLiveKanbanSnapshot(
   }
 
   // 2. Se o canvas não trouxe cards, deriva diretamente dos aceites reais de esteira-minima-state.json
-  if (cardMap.size === 0 && hasEsteiraState && aceites) {
+  if (!snapshotAuthoritative && cardMap.size === 0 && hasEsteiraState && aceites) {
     for (const [fullId, item] of Object.entries(aceites)) {
       if (!item || typeof item !== "object") continue;
       const shortId = fullId.slice(0, 8);
@@ -890,6 +951,17 @@ export async function fetchLiveKanbanSnapshot(
     }
   } catch {
     // Índice orgfy-cards-index.json opcional
+  }
+
+  if (snapshotCards) {
+    // Snapshot vence: mantém só issues abertas; locks/worktrees/índice apenas enriquecem campos.
+    const enriched = new Map<string, PipelineCard>();
+    for (const snap of snapshotCards) {
+      const extra = cardMap.get(snap.issueId);
+      enriched.set(snap.issueId, extra ? { ...extra, ...snap, executor: snap.executor !== "A definir" ? snap.executor : extra.executor } : snap);
+    }
+    cardMap.clear();
+    for (const [k, v] of enriched) cardMap.set(k, v);
   }
 
   let result = Array.from(cardMap.values());

@@ -3038,6 +3038,30 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(r.divergencia, false, JSON.stringify(r));
   });
 
+  test("board_snapshot fresco vira o quadro: PR→revisao, atribuída→execucao, livre→triagem", () => {
+    const now = Date.now();
+    const H = (c) => c.repeat(64);
+    const snap = {
+      atualizado_em: now / 1000,
+      open_issues: [
+        { id: H("a"), assigned: true, has_pr: false, executors: [H("e")], title: "exec" },
+        { id: H("b"), assigned: true, has_pr: true, title: "rev" },
+        { id: H("c"), assigned: false, has_pr: false, title: "livre" },
+      ],
+      open_prs: [{ id: H("f"), issue_id: H("b"), commit: "1234567890", branch: "feat/x" }],
+    };
+    const cards = orgfyMod.buildCardsFromBoardSnapshot(snap, { empresa: "orgfy", resolveAgent: () => "Otto", nowMs: now });
+    assert.deepEqual(cards.map((c) => c.stage), ["execucao", "revisao", "triagem"]);
+    assert.equal(cards[0].executor, "Otto");
+    assert.equal(cards[1].prId, H("f"));
+  });
+
+  test("board_snapshot velho (>30 min) ou ausente não é autoridade", () => {
+    const now = Date.now();
+    assert.equal(orgfyMod.buildCardsFromBoardSnapshot({ atualizado_em: now / 1000 - 3600, open_issues: [] }, { empresa: "orgfy", resolveAgent: () => "", nowMs: now }), null);
+    assert.equal(orgfyMod.buildCardsFromBoardSnapshot(null, { empresa: "orgfy", resolveAgent: () => "" }), null);
+  });
+
   test("sem aceite e sem marcadores -> execucao (default neutro, fail-safe)", () => {
     const r = orgfyMod.resolveKanbanStage({});
     assert.equal(r.stage, "execucao", JSON.stringify(r));
