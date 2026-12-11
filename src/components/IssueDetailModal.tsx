@@ -45,7 +45,7 @@ export function renderIssueDetailModal(p: any) {
               },
               onClick: (e: any) => e.stopPropagation(),
             },
-            // ── HEADER DO MODAL (ESTILO HERMES / LINEAR) ──
+            // ── HEADER DO MODAL (ESTILO BUZZ / LINEAR) ──
             h(
               "div",
               {
@@ -234,7 +234,7 @@ export function renderIssueDetailModal(p: any) {
                   gap: "18px",
                 },
               },
-              // ── COLUNA ESQUERDA: ESPECIFICAÇÃO TÉCNICA E GOVERNANÇA (CARD HERMES V3) ──
+              // ── COLUNA ESQUERDA: ESPECIFICAÇÃO TÉCNICA E GOVERNANÇA (CARD BUZZ V3) ──
               h(
                 "div",
                 { style: { display: "flex", flexDirection: "column", gap: "12px" } },

@@ -1279,7 +1279,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   const validZ3 = await orgfyMod.createCanonicalCard({}, {
     slug: "z3-com-spec",
     titulo: "Implementar entrega Z3 com spec.md e TDD",
-    autoridade: "specs/completed/0009-saneamento-hermes/spec.md + DECIDIDO Iris",
+    autoridade: "specs/completed/0007-padronizacao-esteira/spec.md + DECIDIDO Iris",
     decisao: "Aprovado",
     executor: "OrgFy Otto",
     revisor: "OrgFy Teo",
@@ -1287,7 +1287,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     feito_quando: "pytest exit 0",
     acceptance_command: "pytest -q",
     effort: 5,
-    spec_path: "specs/completed/0009-saneamento-hermes/spec.md",
+    spec_path: "specs/completed/0007-padronizacao-esteira/spec.md",
   });
   assert.equal(validZ3.ok, true);
   assert.equal(validZ3.effort, 5);
@@ -1295,7 +1295,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   assert.ok(validZ3.markdown.includes("specsfy-06-implement"), "deve injetar skill Specsfy real do Ato III (v0.41.4)");
   assert.ok(!validZ3.markdown.includes("specsfy-07-implement"), "skill inexistente specsfy-07-implement não pode ser sugerida");
   assert.ok(validZ3.markdown.includes("- **Effort:** 5/10"), "deve registrar Effort no card");
-  assert.ok(validZ3.markdown.includes("- **Spec:** specs/completed/0009-saneamento-hermes/spec.md"), "deve registrar Spec no card");
+  assert.ok(validZ3.markdown.includes("- **Spec:** specs/completed/0007-padronizacao-esteira/spec.md"), "deve registrar Spec no card");
   assert.ok(validZ3.markdown.includes("RED"), "passos padrão devem exigir ciclo TDD RED->GREEN");
   assert.ok(validZ3.publishCommand.includes("--gate gate:implementacao"), "execucao não pode mais emitir --gate gate:qa");
   console.log("[SPECSFY CARD-CREATOR ENFORCEMENT OK]", JSON.stringify({ effort: validZ3.effort, ato: validZ3.ato, gate: "gate:implementacao" }));
