@@ -59,7 +59,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "86a7ffb4ec0ca09e3864e17b856e488a99c542273c2439c9c901a871c3a037d9",
+    sha256: "91a8906e47861575414a1295e0ba666bf09580768e37e46ec40c1d2ace7ae6fb",
   },
   {
     id: "orgfy-holding-scaffold",
