@@ -1071,7 +1071,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                           className: "of-btn",
                           "data-variant": "ghost",
                           style: { padding: "2px 6px", fontSize: "10.5px", display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 },
-                          onClick: () => onSelectItem(w),
+                          disabled: true,
+                          title: "em breve (X6)",
+                          "aria-label": "em breve (X6)",
                         },
                         ico(["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"], 11),
                         "Refazer"
@@ -1094,23 +1096,36 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             ),
 
             // 1. Acordeão Spot-checks (1:1 CodeDen)
-            h(
-              "details",
-              { className: "of-surface", "data-codeden-spot-checks": "true" },
-              h(
-                "summary",
-                { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" } },
-                ico(["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"], 14, "var(--muted-foreground)"),
-                h("strong", null, "Spot-checks"),
-                h("span", { className: "of-muted", style: { fontWeight: 400 } }, "· 10% dos merges automáticos, além de entregas de autores não confiáveis e mudanças grandes"),
-                h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, "0 para checar")
-              ),
-              h(
-                "div",
-                { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px" } },
-                "Nenhum merge automático pendente de auditoria amostral no momento."
-              )
-            ),
+            (() => {
+              const scItems = status.spotChecks?.items || [];
+              const scPending = scItems.filter((s) => s.status === "pending_iris").length;
+              return h(
+                "details",
+                { className: "of-surface", "data-codeden-spot-checks": "true" },
+                h(
+                  "summary",
+                  { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" } },
+                  ico(["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"], 14, "var(--muted-foreground)"),
+                  h("strong", null, "Spot-checks"),
+                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "· 10% dos merges automáticos, além de entregas de autores não confiáveis e mudanças grandes"),
+                  h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, scPending > 0 ? `${scPending} para checar` : "nenhum pendente")
+                ),
+                h(
+                  "div",
+                  { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px" } },
+                  scItems.length === 0
+                    ? "Nenhum merge automático pendente de auditoria amostral no momento."
+                    : scItems.slice(0, 5).map((s) =>
+                        h("div", { key: s.id, style: { padding: "4px 0", borderBottom: "1px solid var(--border)" } },
+                          h("span", { className: "of-mono" }, `#${(s.pr_id || "").slice(0, 8)}`),
+                          " · ",
+                          h("span", { className: s.status === "pending_iris" ? "" : "of-muted" }, s.status === "pending_iris" ? "aguardando Iris" : `avaliado (${s.score ?? "?"}/10)`),
+                          s.verdict === "problem" ? h("span", { style: { color: "var(--status-failed)" } }, " · problema") : null
+                        )
+                      )
+                )
+              );
+            })(),
 
             // 2. Acordeão Lições (1:1 CodeDen LessonsCard)
             h(
@@ -1804,27 +1819,38 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             ),
 
             // 4. Barra Digest colapsável (1:1 CodeDen)
-            h(
-              "details",
-              { className: "of-surface", style: { borderColor: "var(--primary-border)" }, "data-codeden-digest": "true" },
-              h(
-                "summary",
-                { style: { cursor: "pointer", padding: "8px 12px", fontSize: "11.5px", color: "var(--muted-foreground)" } },
-                `Digest ${todayIso}: ${status.mergesToday} integrados, ${status.stats.failedToday} recusados, ${waitingFounder} aguardando você`
-              ),
-              h(
-                "div",
-                { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px", lineHeight: 1.55 } },
-                `Resumo diário de ${tenant}: ${status.mergesToday} merges hoje (${status.stats.merged7d} nos últimos 7d) · FPY ${typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "—"} · ${status.wip.openPrs} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.`
-              )
-            ),
+            (() => {
+              const dig = status.lastDigest as Record<string, any> | null;
+              const digAutoRebases = dig?.autoRebasesTotal ?? null;
+              const digMerges = dig?.mergesToday ?? status.mergesToday;
+              const digFailures = dig?.failuresToday ?? status.stats.failedToday;
+              return h(
+                "details",
+                { className: "of-surface", style: { borderColor: "var(--primary-border)" }, "data-codeden-digest": "true" },
+                h(
+                  "summary",
+                  { style: { cursor: "pointer", padding: "8px 12px", fontSize: "11.5px", color: "var(--muted-foreground)" } },
+                  `Digest ${dig?.date || todayIso}: ${digMerges} integrados, ${digFailures} recusados, ${waitingFounder} aguardando você${digAutoRebases !== null ? ` · ${digAutoRebases} auto-rebases` : ""}`
+                ),
+                h(
+                  "div",
+                  { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px", lineHeight: 1.55 } },
+                  `Resumo diário de ${tenant}: ${digMerges} merges hoje (${dig?.merges7d ?? status.stats.merged7d} nos últimos 7d) · FPY ${typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "—"} · ${status.wip.openPrs} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.${digAutoRebases !== null ? ` Auto-rebases: ${digAutoRebases}.` : ""}`
+                )
+              );
+            })(),
 
             // 5. Rodapé de status completo 1:1 CodeDen
-            h(
-              "div",
-              { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.5, paddingTop: "2px" } },
-              `${Number(status.spendToday?.tokens ?? 0).toLocaleString("pt-BR")} tokens hoje · confiáveis: @HeltonFraga01 · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: da visão · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
-            )
+            (() => {
+              const papeis = status.orgfyVision?.papeis || {};
+              const confiaveis = Object.values(papeis).filter(Boolean).join(", ") || "sem dado";
+              const protegidos = status.orgfyVision?.invariantes?.length ? "da visão" : "sem dado";
+              return h(
+                "div",
+                { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.5, paddingTop: "2px" } },
+                `${Number(status.spendToday?.tokens ?? 0).toLocaleString("pt-BR")} tokens hoje · confiáveis: ${confiaveis} · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: ${protegidos} · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
+              );
+            })(),
           );
         })()
       )

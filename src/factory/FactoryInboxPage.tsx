@@ -799,11 +799,9 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
                     type: "button",
                     className: "of-btn",
                     "data-variant": "primary",
-                    onClick: () => {
-                      if (entry.isFactoryPaused && onResumeFactory) onResumeFactory();
-                      else if (entry.workItem && onRetryItem) onRetryItem(entry.workItem);
-                      else if (entry.workItem) onSelectItem(entry.workItem);
-                    },
+                    ...(entry.isFactoryPaused
+                      ? { onClick: () => onResumeFactory?.() }
+                      : { disabled: true, title: "em breve (X6)", "aria-label": "em breve (X6)" }),
                   },
                   ICONS.rotateCcw(h, 13),
                   entry.isFactoryPaused ? "Autorizar Retomada" : "Refazer"
