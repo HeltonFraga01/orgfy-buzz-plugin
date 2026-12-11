@@ -4242,4 +4242,246 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       "@OrgFy Val lock de `src/services/presence-dispatcher.ts` liberado (vencido às 16:05); pode adquirir e seguir"
     );
   });
+
+  // SPECSFY: CODEDEN-X1 — painel ligado ao backend que JÁ existe
+  test("T160: CODEDEN-X1 — spot-checks reais, digest com autoRebasesTotal, Refazer desabilitado e rodapé dinâmico", async () => {
+    // ── REQUISITO ESTÁTICO ──
+    // "0 para checar" nunca deve aparecer hardcoded no fonte; a contagem é calculada de status.spotChecks
+    const panelSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryOverviewPanel.tsx"), "utf8");
+    assert.ok(!panelSrc.includes('"0 para checar"'), 'FactoryOverviewPanel.tsx não deve conter "0 para checar" hardcoded (CODEDEN-X1)');
+
+    const orgfyMod = await import("./plugin.js");
+
+    // ── HELPERS ──
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const findByAttr = (node, attr) => {
+      if (!node || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const item of node) { const hit = findByAttr(item, attr); if (hit) return hit; }
+        return null;
+      }
+      if (node.props && attr in node.props) return node;
+      if (Array.isArray(node.children)) return findByAttr(node.children, attr);
+      return null;
+    };
+    const findAllByAttr = (node, attr) => {
+      const results = [];
+      const walk = (n) => {
+        if (!n || typeof n !== "object") return;
+        if (Array.isArray(n)) { n.forEach(walk); return; }
+        if (n.props && attr in n.props) results.push(n);
+        if (Array.isArray(n.children)) n.children.forEach(walk);
+      };
+      walk(node);
+      return results;
+    };
+
+    // ── FIXTURE BASE ──
+    const baseStatus = orgfyMod.buildEmptyFactoryStatus("orgfy");
+
+    // ── TESTE 1: 2 spot-checks pending_iris mostram "2 para checar" ──
+    const statusComSpotChecks = {
+      ...baseStatus,
+      spotChecks: {
+        tenant: "orgfy",
+        auditor: "OrgFy Iris",
+        percent: 10,
+        items: [
+          { id: "sc-aaa1", pr_id: "pr-aaaabbbb1111", issue_id: "iss-1", sha: "abc001", status: "pending_iris", score: null, verdict: null },
+          { id: "sc-aaa2", pr_id: "pr-aaaabbbb2222", issue_id: "iss-2", sha: "abc002", status: "pending_iris", score: null, verdict: null },
+          { id: "sc-aaa3", pr_id: "pr-aaaabbbb3333", issue_id: "iss-3", sha: "abc003", status: "evaluated", score: 8, verdict: "looks_good" },
+        ],
+      },
+    };
+    const treeSpotChecks = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status: statusComSpotChecks,
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    const scNode = findByAttr(treeSpotChecks, "data-codeden-spot-checks");
+    assert.ok(scNode, "Acordeão spot-checks deve ser renderizado (CODEDEN-X1)");
+    const scTxt = collectText(scNode);
+    assert.ok(scTxt.includes("2 para checar"), `Spot-checks pendentes devem mostrar "2 para checar", got: ${scTxt.slice(0, 200)}`);
+    assert.ok(!scTxt.includes("0 para checar"), 'Spot-checks não deve mostrar "0 para checar" hardcoded (CODEDEN-X1)');
+    // os 2 pending_iris devem aparecer listados
+    assert.ok(scTxt.includes("pr-aaaa"), "IDs dos PRs pendentes devem aparecer na lista (CODEDEN-X1)");
+
+    // ── TESTE 2: digest com autoRebasesTotal=3 aparece no painel ──
+    const statusComDigest = {
+      ...baseStatus,
+      lastDigest: {
+        schema_version: "1.0.0",
+        tenant: "orgfy",
+        date: "2026-12-10",
+        mergesToday: 5,
+        merges7d: 10,
+        failuresToday: 1,
+        revertsToday: 0,
+        autoRebasesTotal: 3,
+        spotChecks: { auditor: "OrgFy Iris", total: 2, pendingIris: 0, evaluated: 2, avgScore: 8.5, problemsFound: 0 },
+        lessons: { totalActive: 2, newToday: 0, highlights: [] },
+        escalations: { l1Bento: 0, l2Conselho: 0, l3Iris: 0 },
+        waitingOnFounder: 0,
+      },
+    };
+    const treeDigest = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status: statusComDigest,
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    const digNode = findByAttr(treeDigest, "data-codeden-digest");
+    assert.ok(digNode, "Acordeão digest deve ser renderizado (CODEDEN-X1)");
+    const digTxt = collectText(digNode);
+    assert.ok(digTxt.includes("3 auto-rebases"), `Digest deve exibir autoRebasesTotal=3, got: ${digTxt.slice(0, 300)}`);
+    assert.ok(digTxt.includes("5 integrados"), `Digest deve exibir mergesToday=5, got: ${digTxt.slice(0, 300)}`);
+
+    // ── TESTE 3: botão "Refazer" desabilitado com tooltip "em breve (X6)" ──
+    const statusComFalha = {
+      ...baseStatus,
+      inProgress: [
+        { id: "wip-fail-001", title: "Card com falha de merge", stage: "failed", updatedAt: Date.now() / 1000 - 3600 },
+      ],
+    };
+    const treeFalha = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status: statusComFalha,
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    // Encontrar todos os botões "Refazer"
+    const allButtons = findAllByAttr(treeFalha, "data-variant");
+    const refazerButtons = allButtons.filter((b) => b.children && collectText(b).includes("Refazer"));
+    assert.ok(refazerButtons.length > 0, "Deve haver pelo menos um botão Refazer quando há card com falha (CODEDEN-X1)");
+    for (const btn of refazerButtons) {
+      assert.strictEqual(btn.props.disabled, true, 'Botão "Refazer" deve estar disabled=true (CODEDEN-X1)');
+      assert.ok(
+        (btn.props.title || "").includes("em breve") && (btn.props.title || "").includes("X6"),
+        `Botão "Refazer" deve ter title contendo "em breve" e "X6", got: ${btn.props.title}`
+      );
+    }
+
+    // ── TESTE 4: rodapé lê papeis do manifesto ou mostra "sem dado" ──
+    // Com orgfyVision.papeis populado
+    const statusComPapeis = {
+      ...baseStatus,
+      orgfyVision: {
+        papeis: { coo: "OrgFy Bento", revisor_codigo: "OrgFy Teo" },
+        invariantes: ["ferramentas/esteira/"],
+      },
+    };
+    const treePapeis = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status: statusComPapeis,
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    const footerTxtComPapeis = collectText(treePapeis);
+    assert.ok(!footerTxtComPapeis.includes("@HeltonFraga01"), 'Rodapé não deve hardcodar "@HeltonFraga01" (CODEDEN-X1)');
+    assert.ok(footerTxtComPapeis.includes("OrgFy Bento") || footerTxtComPapeis.includes("OrgFy Teo"), "Rodapé deve exibir papeis do manifesto (CODEDEN-X1)");
+
+    // Com orgfyVision ausente → "sem dado"
+    const treeSemdado = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status: { ...baseStatus, orgfyVision: null },
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    const footerTxtSemDado = collectText(treeSemdado);
+    assert.ok(!footerTxtSemDado.includes("@HeltonFraga01"), 'Rodapé sem manifesto não deve hardcodar "@HeltonFraga01" (CODEDEN-X1)');
+    assert.ok(footerTxtSemDado.includes("sem dado"), 'Rodapé sem manifesto deve mostrar "sem dado" (CODEDEN-X1)');
+
+    // ── VERIFICAÇÃO NO BUNDLE COMPILADO ──
+    const bundle = fs.readFileSync(path.join(process.cwd(), "plugin.js"), "utf8");
+    assert.ok(!bundle.includes('"0 para checar"'), 'plugin.js compilado não deve conter "0 para checar" hardcoded (CODEDEN-X1)');
+    assert.ok(bundle.includes("data-codeden-spot-checks"), "plugin.js deve conter marcador data-codeden-spot-checks (CODEDEN-X1)");
+    assert.ok(bundle.includes("data-codeden-digest"), "plugin.js deve conter marcador data-codeden-digest (CODEDEN-X1)");
+    assert.ok(bundle.includes("em breve (X6)"), 'plugin.js deve conter tooltip "em breve (X6)" no Refazer (CODEDEN-X1)');
+    assert.ok(bundle.includes("autoRebasesTotal"), "plugin.js deve referenciar autoRebasesTotal (CODEDEN-X1)");
+
+    console.log("[CODEDEN-X1 OK] Spot-checks reais, digest com autoRebasesTotal, Refazer desabilitado, rodapé dinâmico.");
+  });
 }
