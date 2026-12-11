@@ -21332,7 +21332,7 @@ function renderFactoryOverviewPanel(props) {
         ),
         // 3 Colunas 1:1 CodeDen (Checks de merge com 8 pílulas | Merges & reversões recentes com Refazer | Ignoradas)
         (() => {
-          var _a2, _b2, _c2;
+          var _a2, _b2;
           const ico = (paths, size = 11, color) => h(
             "svg",
             {
@@ -21537,7 +21537,9 @@ function renderFactoryOverviewPanel(props) {
                         className: "of-btn",
                         "data-variant": "ghost",
                         style: { padding: "2px 6px", fontSize: "10.5px", display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 },
-                        onClick: () => onSelectItem(w)
+                        disabled: true,
+                        title: "em breve (X6)",
+                        "aria-label": "em breve (X6)"
                       },
                       ico(["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5"], 11),
                       "Refazer"
@@ -21559,23 +21561,37 @@ function renderFactoryOverviewPanel(props) {
               )
             ),
             // 1. Acordeão Spot-checks (1:1 CodeDen)
-            h(
-              "details",
-              { className: "of-surface", "data-codeden-spot-checks": "true" },
-              h(
-                "summary",
-                { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" } },
-                ico(["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"], 14, "var(--muted-foreground)"),
-                h("strong", null, "Spot-checks"),
-                h("span", { className: "of-muted", style: { fontWeight: 400 } }, "· 10% dos merges automáticos, além de entregas de autores não confiáveis e mudanças grandes"),
-                h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, "0 para checar")
-              ),
-              h(
-                "div",
-                { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px" } },
-                "Nenhum merge automático pendente de auditoria amostral no momento."
-              )
-            ),
+            (() => {
+              var _a3;
+              const scItems = ((_a3 = status.spotChecks) == null ? void 0 : _a3.items) || [];
+              const scPending = scItems.filter((s) => s.status === "pending_iris").length;
+              return h(
+                "details",
+                { className: "of-surface", "data-codeden-spot-checks": "true" },
+                h(
+                  "summary",
+                  { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px" } },
+                  ico(["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"], 14, "var(--muted-foreground)"),
+                  h("strong", null, "Spot-checks"),
+                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "· 10% dos merges automáticos, além de entregas de autores não confiáveis e mudanças grandes"),
+                  h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, scPending > 0 ? `${scPending} para checar` : "nenhum pendente")
+                ),
+                h(
+                  "div",
+                  { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px" } },
+                  scItems.length === 0 ? "Nenhum merge automático pendente de auditoria amostral no momento." : scItems.slice(0, 5).map(
+                    (s) => h(
+                      "div",
+                      { key: s.id, style: { padding: "4px 0", borderBottom: "1px solid var(--border)" } },
+                      h("span", { className: "of-mono" }, `#${(s.pr_id || "").slice(0, 8)}`),
+                      " · ",
+                      h("span", { className: s.status === "pending_iris" ? "" : "of-muted" }, s.status === "pending_iris" ? "aguardando Iris" : `avaliado (${s.score ?? "?"}/10)`),
+                      s.verdict === "problem" ? h("span", { style: { color: "var(--status-failed)" } }, " · problema") : null
+                    )
+                  )
+                )
+              );
+            })(),
             // 2. Acordeão Lições (1:1 CodeDen LessonsCard)
             h(
               "details",
@@ -21751,7 +21767,7 @@ function renderFactoryOverviewPanel(props) {
             ),
             // 2b2. Cartão Adesão ao GATE (T87): 7d e 30d com classes e destaque para merge_sem_gate > 0
             (() => {
-              var _a3, _b3, _c3, _d2, _e2, _f3;
+              var _a3, _b3, _c2, _d2, _e2, _f3;
               const ag = (painel == null ? void 0 : painel.adesao_gate) || null;
               const j7 = ((_a3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _a3["7"]) || null;
               const j30 = ((_b3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _b3["30"]) || null;
@@ -21771,7 +21787,7 @@ function renderFactoryOverviewPanel(props) {
                 }
               }
               const violacoes = Array.from(violacoesMap.values());
-              const totalViolacoes = (((_c3 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _c3.merge_sem_gate) ?? 0) + (((_d2 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _d2.merge_sem_gate) ?? 0);
+              const totalViolacoes = (((_c2 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _c2.merge_sem_gate) ?? 0) + (((_d2 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _d2.merge_sem_gate) ?? 0);
               return h(
                 "div",
                 {
@@ -22000,7 +22016,7 @@ function renderFactoryOverviewPanel(props) {
                   )
                 ),
                 (() => {
-                  var _a3, _b3, _c3;
+                  var _a3, _b3, _c2;
                   const crewList = props.liveCrew || [];
                   const modelEvalByName = new Map(modelos.map((m) => [m.agente.toLowerCase(), m]));
                   const costByModel = /* @__PURE__ */ new Map();
@@ -22030,7 +22046,7 @@ function renderFactoryOverviewPanel(props) {
                   if (filteredAgents.length === 0) {
                     return h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum agente nesta categoria.");
                   }
-                  const metaCiGateS = (((_c3 = painel == null ? void 0 : painel.fluxo) == null ? void 0 : _c3.meta_ci_verde_gate_min) ?? 10) * 60;
+                  const metaCiGateS = (((_c2 = painel == null ? void 0 : painel.fluxo) == null ? void 0 : _c2.meta_ci_verde_gate_min) ?? 10) * 60;
                   return h(
                     "div",
                     { style: { display: "flex", flexDirection: "column", gap: "8px" } },
@@ -22231,26 +22247,38 @@ function renderFactoryOverviewPanel(props) {
               )
             ),
             // 4. Barra Digest colapsável (1:1 CodeDen)
-            h(
-              "details",
-              { className: "of-surface", style: { borderColor: "var(--primary-border)" }, "data-codeden-digest": "true" },
-              h(
-                "summary",
-                { style: { cursor: "pointer", padding: "8px 12px", fontSize: "11.5px", color: "var(--muted-foreground)" } },
-                `Digest ${todayIso}: ${status.mergesToday} integrados, ${status.stats.failedToday} recusados, ${waitingFounder} aguardando você`
-              ),
-              h(
-                "div",
-                { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px", lineHeight: 1.55 } },
-                `Resumo diário de ${tenant}: ${status.mergesToday} merges hoje (${status.stats.merged7d} nos últimos 7d) · FPY ${typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "—"} · ${status.wip.openPrs} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.`
-              )
-            ),
+            (() => {
+              const dig = status.lastDigest;
+              const digAutoRebases = (dig == null ? void 0 : dig.autoRebasesTotal) ?? null;
+              const digMerges = (dig == null ? void 0 : dig.mergesToday) ?? status.mergesToday;
+              const digFailures = (dig == null ? void 0 : dig.failuresToday) ?? status.stats.failedToday;
+              return h(
+                "details",
+                { className: "of-surface", style: { borderColor: "var(--primary-border)" }, "data-codeden-digest": "true" },
+                h(
+                  "summary",
+                  { style: { cursor: "pointer", padding: "8px 12px", fontSize: "11.5px", color: "var(--muted-foreground)" } },
+                  `Digest ${(dig == null ? void 0 : dig.date) || todayIso}: ${digMerges} integrados, ${digFailures} recusados, ${waitingFounder} aguardando você${digAutoRebases !== null ? ` · ${digAutoRebases} auto-rebases` : ""}`
+                ),
+                h(
+                  "div",
+                  { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px", lineHeight: 1.55 } },
+                  `Resumo diário de ${tenant}: ${digMerges} merges hoje (${(dig == null ? void 0 : dig.merges7d) ?? status.stats.merged7d} nos últimos 7d) · FPY ${typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "—"} · ${status.wip.openPrs} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.${digAutoRebases !== null ? ` Auto-rebases: ${digAutoRebases}.` : ""}`
+                )
+              );
+            })(),
             // 5. Rodapé de status completo 1:1 CodeDen
-            h(
-              "div",
-              { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.5, paddingTop: "2px" } },
-              `${Number(((_c2 = status.spendToday) == null ? void 0 : _c2.tokens) ?? 0).toLocaleString("pt-BR")} tokens hoje · confiáveis: @HeltonFraga01 · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: da visão · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
-            )
+            (() => {
+              var _a3, _b3, _c2, _d2;
+              const papeis = ((_a3 = status.orgfyVision) == null ? void 0 : _a3.papeis) || {};
+              const confiaveis = Object.values(papeis).filter(Boolean).join(", ") || "sem dado";
+              const protegidos = ((_c2 = (_b3 = status.orgfyVision) == null ? void 0 : _b3.invariantes) == null ? void 0 : _c2.length) ? "da visão" : "sem dado";
+              return h(
+                "div",
+                { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.5, paddingTop: "2px" } },
+                `${Number(((_d2 = status.spendToday) == null ? void 0 : _d2.tokens) ?? 0).toLocaleString("pt-BR")} tokens hoje · confiáveis: ${confiaveis} · auto-merge ${status.limits.autoMerge ? "ligado" : "desligado"} · protegidos: ${protegidos} · deploys desligados · CI ${status.limits.mergePolicy === "strict" ? "obrigatório" : "opcional"} · quarentena: ${status.quarentenaCount ?? 0} · última checagem ${fmtAge(status.lastTickAt)}`
+              );
+            })()
           );
         })()
       )
@@ -68450,11 +68478,7 @@ function renderFactoryInboxPage(props) {
               type: "button",
               className: "of-btn",
               "data-variant": "primary",
-              onClick: () => {
-                if (entry.isFactoryPaused && onResumeFactory) onResumeFactory();
-                else if (entry.workItem && onRetryItem) onRetryItem(entry.workItem);
-                else if (entry.workItem) onSelectItem(entry.workItem);
-              }
+              ...entry.isFactoryPaused ? { onClick: () => onResumeFactory == null ? void 0 : onResumeFactory() } : { disabled: true, title: "em breve (X6)", "aria-label": "em breve (X6)" }
             },
             ICONS$1.rotateCcw(h, 13),
             entry.isFactoryPaused ? "Autorizar Retomada" : "Refazer"
