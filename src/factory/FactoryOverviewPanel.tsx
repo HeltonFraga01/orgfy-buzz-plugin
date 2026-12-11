@@ -1080,15 +1080,33 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 })
               ),
               renderColumn(
-                "Ignoradas · autores não confiáveis",
+                "Ignoradas",
                 status.ignored.length,
                 status.ignored.slice(0, 6).map((w) =>
                   h(
                     "div",
-                    { key: w.id, style: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px", fontSize: "11.5px" } },
-                    h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
-                    h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.title)
+                    { key: w.id, "data-ignored-row": w.id, style: { display: "flex", flexDirection: "column", gap: "2px", padding: "6px 8px", fontSize: "11.5px" } },
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                      h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                      h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 } }, w.title)
+                    ),
+                    w.reason && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, w.reason)
                   )
+                )
+              )
+            ),
+            renderColumn(
+              "Em espera",
+              status.held.length,
+              status.held.slice(0, 6).map((w) =>
+                h(
+                  "div",
+                  { key: w.id, "data-held-row": w.id, style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", fontSize: "11.5px" } },
+                  h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                  h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 } }, w.title),
+                  w.reason && h("span", { className: "of-pill", "data-tone": "waiting", style: { fontSize: "10px", padding: "0 6px" } }, w.reason)
                 )
               )
             ),
@@ -1580,6 +1598,46 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               }
               const janelaPainel = painel?.scorecard?.janelas?.[String(scorecardDays)] || null;
               const painelAgentes = Array.isArray(janelaPainel?.agentes) ? janelaPainel.agentes : [];
+              const painelPares = Array.isArray(janelaPainel?.pares) ? janelaPainel.pares : [];
+              if (scorecardView === "pairs") {
+                if (painelPares.length === 0) {
+                  return h("div", { className: "of-muted", "data-scorecard-pairs-empty": "true", style: { fontSize: "12px" } }, "Nenhum par executor × revisor registrado nesta janela.");
+                }
+                return h(
+                  "table",
+                  { className: "of-table", "data-scorecard-pairs": "true" },
+                  h(
+                    "thead",
+                    null,
+                    h(
+                      "tr",
+                      null,
+                      h("th", null, "Executor"),
+                      h("th", null, "Revisor"),
+                      h("th", null, "Cards"),
+                      h("th", null, "FPY"),
+                      h("th", null, "Recusas"),
+                      h("th", null, "Reverts")
+                    )
+                  ),
+                  h(
+                    "tbody",
+                    null,
+                    painelPares.map((par) =>
+                      h(
+                        "tr",
+                        { key: `${par.executor}::${par.revisor}` },
+                        h("td", { style: { fontWeight: 600 } }, par.executor),
+                        h("td", null, par.revisor),
+                        h("td", { className: "of-mono of-num" }, par.cards_entregues != null ? String(par.cards_entregues) : "—"),
+                        h("td", { className: "of-mono of-num" }, fmtPct(par.fpy_pct)),
+                        h("td", { className: "of-mono of-num" }, par.recusas != null ? String(par.recusas) : "—"),
+                        h("td", { className: "of-mono of-num" }, par.reverts != null ? String(par.reverts) : "—")
+                      )
+                    )
+                  )
+                );
+              }
               const normNome = (s: string) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
               const findPainelAgente = (name: string, pubkey?: string | null) => {
                 const pk = (pubkey || "").toLowerCase();

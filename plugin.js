@@ -9869,6 +9869,38 @@ function buildEmptyFactoryStatus(tenant, reason) {
     indisponivel: ["lastDigest", "lessons", "mergeChecks", "pullRequests", "scout", "spotChecks"]
   };
 }
+function extractIgnoredAndHeldFromState(esteiraState) {
+  const toEntries = (raw) => {
+    if (Array.isArray(raw)) return raw.map((v2, i) => [String((v2 == null ? void 0 : v2.id) || (v2 == null ? void 0 : v2.rel_path) || i), v2]);
+    if (raw && typeof raw === "object") return Object.entries(raw);
+    return [];
+  };
+  const mapList = (raw, kind) => toEntries(raw).filter(([, v2]) => v2 && typeof v2 === "object").map(([k, v2]) => {
+    const id = String(v2.id || v2.rel_path || k);
+    const title = String(v2.titulo || v2.title || v2.rel_path || id);
+    const reason = String(v2.motivo || v2.reason || (kind === "ignored" ? "ignorada" : "em espera"));
+    const rawTs = Number(v2.ts ?? v2.updatedAt ?? 0);
+    const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? rawTs < 1e12 ? rawTs * 1e3 : rawTs : Date.now();
+    return {
+      id,
+      title,
+      workKey: `${kind}:${id.slice(0, 24)}`,
+      stage: kind === "ignored" ? "ignored" : "backlog",
+      step: kind,
+      type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
+      attempts: 0,
+      sessionId: null,
+      activeSessionId: null,
+      reason,
+      note: v2.categoria ? String(v2.categoria) : null,
+      updatedAt
+    };
+  });
+  return {
+    ignored: mapList(esteiraState == null ? void 0 : esteiraState.issues_ignoradas, "ignored"),
+    held: mapList(esteiraState == null ? void 0 : esteiraState.issues_seguradas, "held")
+  };
+}
 const VERIFIED_R51_BASELINE = {
   "claude-sonnet-4-6": { score: "10/10", scoreNum: 10, abaixo: false, latencyMs: 4064, costUsd: "$0.0815", provider: "nexusmind_anthropic", model: "claude-sonnet-4-6" },
   "gemini-2.5-flash": { score: "10/10", scoreNum: 10, abaixo: false, latencyMs: 2045, costUsd: "$0.0022", provider: "nexusmind_antigravity", model: "gemini-2.5-flash" },
@@ -10496,6 +10528,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     inProgress,
     recent,
     viewRecent: recent,
+    ...extractIgnoredAndHeldFromState(esteiraState),
     visionExists: Boolean(projectMd || boardJson || empresaJson),
     tenantManifest,
     alcadasPolitica: alcadasJson ? {
@@ -21546,15 +21579,33 @@ function renderFactoryOverviewPanel(props) {
                 })
               ),
               renderColumn(
-                "Ignoradas · autores não confiáveis",
+                "Ignoradas",
                 status.ignored.length,
                 status.ignored.slice(0, 6).map(
                   (w) => h(
                     "div",
-                    { key: w.id, style: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px", fontSize: "11.5px" } },
-                    h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
-                    h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.title)
+                    { key: w.id, "data-ignored-row": w.id, style: { display: "flex", flexDirection: "column", gap: "2px", padding: "6px 8px", fontSize: "11.5px" } },
+                    h(
+                      "div",
+                      { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                      h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                      h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 } }, w.title)
+                    ),
+                    w.reason && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, w.reason)
                   )
+                )
+              )
+            ),
+            renderColumn(
+              "Em espera",
+              status.held.length,
+              status.held.slice(0, 6).map(
+                (w) => h(
+                  "div",
+                  { key: w.id, "data-held-row": w.id, style: { display: "flex", alignItems: "center", gap: "8px", padding: "6px 8px", fontSize: "11.5px" } },
+                  h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                  h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 } }, w.title),
+                  w.reason && h("span", { className: "of-pill", "data-tone": "waiting", style: { fontSize: "10px", padding: "0 6px" } }, w.reason)
                 )
               )
             ),
@@ -22014,6 +22065,46 @@ function renderFactoryOverviewPanel(props) {
                   }
                   const janelaPainel = ((_b3 = (_a3 = painel == null ? void 0 : painel.scorecard) == null ? void 0 : _a3.janelas) == null ? void 0 : _b3[String(scorecardDays)]) || null;
                   const painelAgentes = Array.isArray(janelaPainel == null ? void 0 : janelaPainel.agentes) ? janelaPainel.agentes : [];
+                  const painelPares = Array.isArray(janelaPainel == null ? void 0 : janelaPainel.pares) ? janelaPainel.pares : [];
+                  if (scorecardView === "pairs") {
+                    if (painelPares.length === 0) {
+                      return h("div", { className: "of-muted", "data-scorecard-pairs-empty": "true", style: { fontSize: "12px" } }, "Nenhum par executor × revisor registrado nesta janela.");
+                    }
+                    return h(
+                      "table",
+                      { className: "of-table", "data-scorecard-pairs": "true" },
+                      h(
+                        "thead",
+                        null,
+                        h(
+                          "tr",
+                          null,
+                          h("th", null, "Executor"),
+                          h("th", null, "Revisor"),
+                          h("th", null, "Cards"),
+                          h("th", null, "FPY"),
+                          h("th", null, "Recusas"),
+                          h("th", null, "Reverts")
+                        )
+                      ),
+                      h(
+                        "tbody",
+                        null,
+                        painelPares.map(
+                          (par) => h(
+                            "tr",
+                            { key: `${par.executor}::${par.revisor}` },
+                            h("td", { style: { fontWeight: 600 } }, par.executor),
+                            h("td", null, par.revisor),
+                            h("td", { className: "of-mono of-num" }, par.cards_entregues != null ? String(par.cards_entregues) : "—"),
+                            h("td", { className: "of-mono of-num" }, fmtPct(par.fpy_pct)),
+                            h("td", { className: "of-mono of-num" }, par.recusas != null ? String(par.recusas) : "—"),
+                            h("td", { className: "of-mono of-num" }, par.reverts != null ? String(par.reverts) : "—")
+                          )
+                        )
+                      )
+                    );
+                  }
                   const normNome = (s) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
                   const findPainelAgente = (name, pubkey) => {
                     const pk = (pubkey || "").toLowerCase();
@@ -77389,6 +77480,7 @@ export {
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
   extractDocAddressesFromMetadata,
+  extractIgnoredAndHeldFromState,
   fetchFactoryStatus,
   fetchLiveKanbanCards,
   filterBuzzDocsForTenant,

@@ -324,13 +324,25 @@ export interface PainelScorecardAgente {
   };
 }
 
+export interface PainelScorecardPar {
+  executor: string;
+  revisor: string;
+  cards_entregues?: number | null;
+  total_prs?: number | null;
+  fpy_pct?: number | null;
+  recusas?: number | null;
+  recusas_por_card?: number | null;
+  reverts?: number | null;
+  motivos?: Record<string, string>;
+}
+
 export interface PainelOrgfyPayload {
   schema_version: number;
   empresa: string;
   gerado_em: string | number;
   gerado_em_ts?: number;
   scorecard: {
-    janelas: Record<string, { dias: number; agentes: PainelScorecardAgente[] }>;
+    janelas: Record<string, { dias: number; agentes: PainelScorecardAgente[]; pares?: PainelScorecardPar[] }>;
     motivo: string | null;
   };
   fluxo: {
@@ -473,7 +485,7 @@ export interface FactoryStatusPayload {
   recent: FactoryWorkItem[];
   viewRecent: FactoryWorkItem[];
   ignored: FactoryWorkItem[];
-  held: unknown[];
+  held: FactoryWorkItem[];
   visionExists: boolean;
   lessons: unknown[];
   lastDigest: unknown | null;
@@ -697,6 +709,45 @@ export function buildEmptyFactoryStatus(tenant: string, reason?: string): Factor
     coordenador: "parado",
     modelos: [],
     indisponivel: ["lastDigest", "lessons", "mergeChecks", "pullRequests", "scout", "spotChecks"],
+  };
+}
+
+export function extractIgnoredAndHeldFromState(esteiraState: Record<string, any> | null | undefined): {
+  ignored: FactoryWorkItem[];
+  held: FactoryWorkItem[];
+} {
+  const toEntries = (raw: unknown): Array<[string, any]> => {
+    if (Array.isArray(raw)) return raw.map((v, i) => [String((v as any)?.id || (v as any)?.rel_path || i), v]);
+    if (raw && typeof raw === "object") return Object.entries(raw as Record<string, any>);
+    return [];
+  };
+  const mapList = (raw: unknown, kind: "ignored" | "held"): FactoryWorkItem[] =>
+    toEntries(raw)
+      .filter(([, v]) => v && typeof v === "object")
+      .map(([k, v]) => {
+        const id = String(v.id || v.rel_path || k);
+        const title = String(v.titulo || v.title || v.rel_path || id);
+        const reason = String(v.motivo || v.reason || (kind === "ignored" ? "ignorada" : "em espera"));
+        const rawTs = Number(v.ts ?? v.updatedAt ?? 0);
+        const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? (rawTs < 1e12 ? rawTs * 1000 : rawTs) : Date.now();
+        return {
+          id,
+          title,
+          workKey: `${kind}:${id.slice(0, 24)}`,
+          stage: kind === "ignored" ? "ignored" : "backlog",
+          step: kind,
+          type: /fix|bug|hotfix/i.test(title) ? "bug" : /doc|readme|prd/i.test(title) ? "docs" : "feature",
+          attempts: 0,
+          sessionId: null,
+          activeSessionId: null,
+          reason,
+          note: v.categoria ? String(v.categoria) : null,
+          updatedAt,
+        };
+      });
+  return {
+    ignored: mapList(esteiraState?.issues_ignoradas, "ignored"),
+    held: mapList(esteiraState?.issues_seguradas, "held"),
   };
 }
 
@@ -1511,6 +1562,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     inProgress,
     recent,
     viewRecent: recent,
+    ...extractIgnoredAndHeldFromState(esteiraState),
     visionExists: Boolean(projectMd || boardJson || empresaJson),
     tenantManifest,
     alcadasPolitica: alcadasJson
