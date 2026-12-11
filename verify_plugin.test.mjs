@@ -4242,4 +4242,65 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       "@OrgFy Val lock de `src/services/presence-dispatcher.ts` liberado (vencido às 16:05); pode adquirir e seguir"
     );
   });
+
+  test("K1: fallback de Checks de merge sem dado da esteira e honesto (pending, nunca pass)", async () => {
+    const orgfyMod = await import("./plugin.js");
+    const miniH = (tag, props, ...children) => ({ tag, props: props || {}, children: children.flat(Infinity) });
+    const collectText = (node) => {
+      if (node == null || typeof node === "boolean") return "";
+      if (typeof node === "string" || typeof node === "number") return String(node);
+      if (Array.isArray(node)) return node.map(collectText).join(" ");
+      if (typeof node === "object" && Array.isArray(node.children)) return node.children.map(collectText).join(" ");
+      return "";
+    };
+    const findAllByAttr = (node, attr, acc = []) => {
+      if (!node || typeof node !== "object") return acc;
+      if (Array.isArray(node)) {
+        for (const item of node) findAllByAttr(item, attr, acc);
+        return acc;
+      }
+      if (node.props && attr in node.props) acc.push(node);
+      if (Array.isArray(node.children)) findAllByAttr(node.children, attr, acc);
+      return acc;
+    };
+    const status = {
+      ...orgfyMod.buildEmptyFactoryStatus("orgfy"),
+      mergeChecks: [],
+      pullRequests: [{ id: "f".repeat(64), title: "PR K1", branch: "feat/k1", quarentena: false }],
+      inProgress: [],
+      recent: [],
+    };
+    const tree = orgfyMod.renderFactoryOverviewPanel({
+      h: miniH,
+      tenant: "orgfy",
+      status,
+      loading: false,
+      confirmKill: false,
+      setConfirmKill: () => {},
+      activeHelpKey: null,
+      onToggleHelp: () => {},
+      onSelectItem: () => {},
+      onRefresh: () => {},
+      onOpenBoard: () => {},
+      onOpenSettings: () => {},
+      onOpenVision: () => {},
+      onToggleDrain: () => {},
+      onToggleKillSwitch: () => {},
+      scorecardView: "builders",
+      setScorecardView: () => {},
+      scorecardDays: 7,
+      setScorecardDays: () => {},
+    });
+    const pills = findAllByAttr(tree, "data-merge-check-pill");
+    const porLabel = new Map(pills.map((p) => [p.props["data-merge-check-pill"], p]));
+    for (const label of ["Áreas protegidas", "Tamanho", "CI", "Revisão", "Testes", "Resultados", "Segurança"]) {
+      const pill = porLabel.get(label);
+      assert.ok(pill, `pílula ${label} deve existir no fallback`);
+      assert.equal(pill.props.style.color, "var(--muted-foreground)", `${label} sem dado deve ser pending, nao pass`);
+    }
+    const capturas = porLabel.get("Capturas");
+    assert.ok(capturas, "pílula Capturas deve existir no fallback");
+    assert.equal(capturas.props.style.color, "rgba(156,163,175,0.65)", "Capturas sem dado deve ser skipped");
+    assert.ok(collectText(tree).includes("sem dado da esteira"), "fallback deve dizer sem dado da esteira");
+  });
 }

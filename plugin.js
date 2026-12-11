@@ -21399,7 +21399,7 @@ function renderFactoryOverviewPanel(props) {
               prNum: pid.slice(0, 6),
               title: String(pr.title || pr.branch || `PR #${pid.slice(0, 6)}`),
               reviewer: revName,
-              note: isQ ? "em quarentena · revisar conflito/CI" : "aguardando GATE L-01",
+              note: isQ ? "em quarentena · revisar conflito/CI" : "sem dado da esteira",
               item: matched || {
                 id: pid,
                 title: String(pr.title || `PR #${pid.slice(0, 6)}`),
@@ -21415,12 +21415,12 @@ function renderFactoryOverviewPanel(props) {
                 updatedAt: Date.now()
               },
               checks: [
-                { label: "Áreas protegidas", state: "pass" },
-                { label: "Tamanho", state: "pass" },
+                { label: "Áreas protegidas", state: "pending" },
+                { label: "Tamanho", state: "pending" },
                 { label: "CI", state: isQ ? "fail" : "pending" },
                 { label: "Revisão", state: "pending" },
-                { label: "Testes", state: isQ ? "fail" : "pass" },
-                { label: "Resultados", state: "pass" },
+                { label: "Testes", state: isQ ? "fail" : "pending" },
+                { label: "Resultados", state: "pending" },
                 { label: "Segurança", state: "pending" },
                 { label: "Capturas", state: "skipped" }
               ]
@@ -72845,7 +72845,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-kpis",
     scriptPath: "ferramentas/esteira/gerar_kpis_esteira.py",
-    sha256: "d2a169a33e528c5079e04eaadcbbee03e2b5ee9ec983354d87f17218b71ba1db"
+    sha256: "88c5a720d535763324ca19e7b25f4a15ade07cc55fd65311e2529ab5def20f38"
   },
   {
     id: "orgfy-controle-write",
