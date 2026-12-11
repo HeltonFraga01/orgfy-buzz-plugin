@@ -207,7 +207,7 @@ export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[],
                     },
                     c.title
                   ),
-                  // Informações Hermes: L-22 Aceite + Worktree Chips
+                  // Informações Buzz: L-22 Aceite + Worktree Chips
                   h(
                     "div",
                     { style: { display: "flex", flexDirection: "column", gap: "4px", fontSize: "10px" } },
