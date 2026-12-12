@@ -72864,7 +72864,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "4265c746bd5dd4205d3befb07b250dfa6f36c521dbe4c57e447d53f7b9b974b0"
+    sha256: "b0106f5cdebbe02050adf0629c39448a8031676e0f9e7b09363171cfca229bfa"
   },
   {
     id: "orgfy-kpis",
