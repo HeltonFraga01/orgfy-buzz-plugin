@@ -186,7 +186,7 @@ export async function verifyHostCommandIntegrity(
       detail: "Comando não listado na tabela de pinagem SHA-256.",
     };
   }
-  const readFile = ctx?.host?.readFile;
+  const readFile = ctx?.host?.readFile?.bind(ctx.host);
   if (typeof readFile !== "function") {
     return {
       id: spec.id,

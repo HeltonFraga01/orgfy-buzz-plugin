@@ -73051,7 +73051,7 @@ function decodeReadFileResult(raw) {
   return null;
 }
 async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_ROOT) {
-  var _a;
+  var _a, _b;
   const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
   if (!spec) {
     return {
@@ -73062,7 +73062,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
       detail: "Comando não listado na tabela de pinagem SHA-256."
     };
   }
-  const readFile = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile;
+  const readFile = (_b = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) == null ? void 0 : _b.bind(ctx.host);
   if (typeof readFile !== "function") {
     return {
       id: spec.id,
@@ -73948,8 +73948,8 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const expectedDtag = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.repoId) || tenant;
       const matchedRepoDtag = (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === expectedDtag.toLowerCase() ? liveRepo.dtag : expectedDtag;
       const readLocalCardFallback = async () => {
-        var _a3;
-        const readFile = (_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile;
+        var _a3, _b2;
+        const readFile = (_b2 = (_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile) == null ? void 0 : _b2.bind(ctx.host);
         if (typeof readFile !== "function") return null;
         const decode = (raw) => raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
         const repoRoot = `/Users/heltonfraga/.buzz/REPOS/${expectedDtag}`;
@@ -74766,9 +74766,9 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return out;
     }, []);
     React.useEffect(() => {
-      var _a2;
+      var _a2, _b2;
       if (tab !== "agents") return;
-      const readFile = (_a2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a2.readFile;
+      const readFile = (_b2 = (_a2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a2.readFile) == null ? void 0 : _b2.bind(ctx.host);
       if (typeof readFile !== "function" || tenantAgents.length === 0) return;
       let cancelled = false;
       const decodeText2 = (raw) => {

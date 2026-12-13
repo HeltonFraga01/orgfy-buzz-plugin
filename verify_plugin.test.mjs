@@ -2532,6 +2532,19 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(auditDrift.total, 8);
     assert.equal(auditDrift.mismatches, 8);
     assert.equal(auditDrift.unreadable, 0);
+    const receiverBoundHost = {
+      tenant: "orgfy",
+      async readFile(p) {
+        if (this.tenant !== "orgfy") throw new Error("readFile perdeu o receiver do host");
+        return hermeticReadFileSync(p);
+      },
+    };
+    const auditReceiverBound = await orgfyMod.verifyHostCommandIntegrity(
+      { host: receiverBoundHost },
+      "orgfy-status",
+    );
+    assert.equal(auditReceiverBound.status, "mismatch");
+    assert.equal(auditReceiverBound.actualSha256, await orgfyMod.computeUtf8Sha256("# fixture orgfy-status\n"));
 
     // 6. CRDT Conselho & Locks Distribuídos
     const store = orgfyMod.getOrgfyCrdtStore(null);
