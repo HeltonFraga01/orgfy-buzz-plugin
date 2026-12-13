@@ -72874,7 +72874,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "fa30429712872319fd35595a17951f18168956ebdf608fb542fdf1117fea8417"
+    sha256: "7f05849b726077fb2b939b562bbbc49ae1cf1032cef9bbc63a9c54fd3e5f4f64"
   },
   {
     id: "orgfy-holdout",
