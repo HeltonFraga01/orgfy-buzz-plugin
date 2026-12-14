@@ -50,7 +50,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "87ef40fd38a269f5c0e324ee09e5d447fcffecc7f2488f3720ddc6884c418830",
+    sha256: "d166eb98d38cf862059817cef27b4b7a55f88b7a1832836c0af26a5679b42ff5",
   },
   {
     id: "orgfy-kpis",
@@ -60,7 +60,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "5ce6d762498852f81bfd401981d8e1707e68a5db93e37e3e507ba972e72b3f53",
+    sha256: "60af344f0b78e9dadabd0bbb022fd3c44dc1f70544474ff552cc669c4ccb1b7f",
   },
   {
     id: "orgfy-holdout",
@@ -70,7 +70,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "91a8906e47861575414a1295e0ba666bf09580768e37e46ec40c1d2ace7ae6fb",
+    sha256: "474eac62352561ff04be033bbe9f39974a0a4b79899072a35dba9dabafdfe3b6",
   },
   {
     id: "orgfy-holding-scaffold",
