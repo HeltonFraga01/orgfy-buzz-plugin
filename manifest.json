@@ -49,7 +49,7 @@
         "id": "orgfy-loop-radar",
         "program": "python3",
         "args": [
-          "ferramentas/esteira/goose_loop_radar.py"
+          "scripts/goose_loop_radar.py"
         ]
       },
       {
@@ -64,13 +64,6 @@
         "program": "python3",
         "args": [
           "ferramentas/esteira/gate"
-        ]
-      },
-      {
-        "id": "orgfy-porteiro",
-        "program": "python3",
-        "args": [
-          "ferramentas/esteira/porteiro.py"
         ]
       }
     ],
@@ -107,7 +100,7 @@
         "program": "python3",
         "args": [
           "-c",
-          "import os,runpy,sys; r=os.path.expanduser('~/.buzz/REPOS/orgfy'); sys.path.insert(0,r); sys.argv=[r+'/ferramentas/esteira/goose_loop_radar.py']; runpy.run_path(sys.argv[0],run_name='__main__')"
+          "import os,runpy,sys; p=os.path.expanduser('~/.buzz/REPOS/orgfy-buzz-plugin/scripts/goose_loop_radar.py'); sys.argv=[p]; runpy.run_path(p,run_name='__main__')"
         ],
         "maxOutputBytes": 131072
       },

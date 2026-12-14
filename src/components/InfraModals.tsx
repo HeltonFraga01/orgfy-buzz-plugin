@@ -402,10 +402,6 @@ h(React.Fragment, null,
                   desc: "Decisão oficial de Gate Caixa-Preta (aceito/recusado) com holdout verification e alerta DSAP.",
                 },
                 {
-                  name: "orgfy_porteiro_sync",
-                  desc: "Disparo pontual do ciclo determinístico do Porteiro Nostr para reconciliar filas de PR e main.",
-                },
-                {
                   name: "orgfy_loop_radar",
                   desc: "Radar Live do Goose (mode=ro): detecta LOOP_SUSPEITO, STALLED_THINKING e SESSAO_DUPLICADA com channel_id/thread_root e acao_sugerida.",
                 },

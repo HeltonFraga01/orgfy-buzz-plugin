@@ -28,7 +28,7 @@ function joinHome(...parts) {
 const BUZZ_ROOT = joinHome(".buzz");
 const SCRATCH_ROOT = joinHome(".buzz", ".scratch");
 const ORGFY_REPO_ROOT = joinHome(".buzz", "REPOS", "orgfy");
-joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
+const ORGFY_PLUGIN_ROOT = joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
 const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
 joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
 const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
@@ -1061,73 +1061,6 @@ async function executeGate(ctx, options) {
     return { code: 1, output: combinedOutput };
   }
 }
-async function executePorteiroSync(ctx, options) {
-  var _a;
-  let combinedOutput = "";
-  const appendChunk = (chunk) => {
-    combinedOutput += chunk;
-    if (options.onOutput) options.onOutput(chunk);
-  };
-  const pyArgs = [
-    "--empresa",
-    options.empresa,
-    "--uma-vez"
-  ];
-  if (options.somenteLeitura) {
-    pyArgs.push("--dry-run");
-  }
-  appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}
-`);
-  if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn)) {
-    appendChunk("[ERRO] ctx.host.spawn indisponível para sincronizar Porteiro.\n");
-    return { code: 1, output: combinedOutput };
-  }
-  try {
-    let rawStdout = "";
-    const proc = await ctx.host.spawn("orgfy-porteiro", {
-      args: pyArgs,
-      cwd: ORGFY_ABS_PATH,
-      onStdout: (chunk) => {
-        rawStdout += chunk;
-        appendChunk(chunk);
-      },
-      onStderr: appendChunk
-    });
-    const code = await proc.exited;
-    let evento;
-    if (code === 0) {
-      for (const ln of rawStdout.split(/\r?\n/).reverse()) {
-        const trimmed = ln.trim();
-        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-          try {
-            const parsed = JSON.parse(trimmed);
-            if ((parsed == null ? void 0 : parsed.evento) && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
-              evento = parsed.evento;
-              break;
-            }
-          } catch {
-          }
-        }
-      }
-    }
-    if (code !== 0 && /(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(combinedOutput)) {
-      appendChunk(
-        `
-[DICA] rode \`python3 ferramentas/esteira/porteiro.py --empresa ${options.empresa} --uma-vez\` no seu shell: ele já tem a sua credencial.
-`
-      );
-    }
-    appendChunk(`
-[PORTEIRO FINALIZADO] Código: ${code}
-`);
-    return { code, output: combinedOutput, evento };
-  } catch (err) {
-    appendChunk(`
-[ERRO NO PORTEIRO] ${(err == null ? void 0 : err.message) || String(err)}
-`);
-    return { code: 1, output: combinedOutput };
-  }
-}
 function isValidNostrIssueId(id) {
   return /^[0-9a-f]{64}$/i.test(String(id || "").replace(/^#/, "").trim());
 }
@@ -1383,7 +1316,7 @@ async function fetchGooseLoopRadar(ctx) {
   };
   try {
     if (host == null ? void 0 : host.spawn) {
-      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_REPO_ROOT });
+      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_PLUGIN_ROOT });
       if (proc == null ? void 0 : proc.exited) {
         await proc.exited;
       }
@@ -8256,16 +8189,6 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
       }
     },
     {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada única do demônio Porteiro para reconciliar fila de PRs e issues.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (padrão: orgfy)" }
-        }
-      }
-    },
-    {
       name: "orgfy_kanban_read",
       description: "Lê a matriz Kanban real da esteira OrgFy v10 categorizada pelas 5 raias determinísticas (triagem, despachado, execucao, revisao, feito) sem fallback mockado.",
       inputSchema: {
@@ -8528,17 +8451,6 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
             `OrgFy: Gate ${acao.toUpperCase()}`,
             `PR #${prId} ${acao === "aceito" ? "homologado e integrado na main" : "recusado para correções"}`
           );
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: res.output }],
-              isError: res.code !== 0
-            }
-          };
-        }
-        if (name === "orgfy_porteiro_sync") {
-          const res = await executePorteiroSync(ctx, { empresa: (args == null ? void 0 : args.empresa) || "orgfy" });
           return {
             jsonrpc: "2.0",
             id,
@@ -11100,50 +11012,6 @@ function buildUnifiedOrgfyTools(ctx) {
               attentionCleanup,
               output: res.output
             },
-            null,
-            2
-          ),
-          isError: res.code !== 0
-        };
-      }
-    },
-    {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada determinística do Porteiro (porteiro.py --uma-vez) sem publicar fora da identidade do agente chamador.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (default: 'orgfy')" }
-        }
-      },
-      execute: async (args, meta) => {
-        const client = meta == null ? void 0 : meta.client;
-        const signerPubkey = typeof (client == null ? void 0 : client.pubkey) === "string" ? client.pubkey.trim().toLowerCase() : "";
-        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
-          return {
-            text: JSON.stringify(
-              {
-                status: "error",
-                code: "CLIENT_REQUIRED",
-                error: `client BuzzClient do agente chamador ausente para orgfy_porteiro_sync: rode \`python3 ferramentas/esteira/porteiro.py --empresa ${(args == null ? void 0 : args.empresa) || "orgfy"} --uma-vez\` no seu shell: ele já tem a sua credencial.`
-              },
-              null,
-              2
-            ),
-            isError: true
-          };
-        }
-        const res = await executePorteiroSync(ctx, {
-          empresa: (args == null ? void 0 : args.empresa) || "orgfy",
-          somenteLeitura: true
-        });
-        let publishedEvent = null;
-        if (res.code === 0 && res.evento) {
-          publishedEvent = await client.publish(res.evento);
-        }
-        return {
-          text: JSON.stringify(
-            { status: res.code === 0 ? "ok" : "error", exitCode: res.code, signerPubkey, publishedEvent, output: res.output },
             null,
             2
           ),

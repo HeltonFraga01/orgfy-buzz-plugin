@@ -21,7 +21,6 @@ import type {
 import {
   executeDespachar,
   executeGate,
-  executePorteiroSync,
   fetchLiveEsteiraState,
   fetchLiveKanbanCards,
   fetchLiveKanbanSnapshot,
@@ -1056,27 +1055,17 @@ export function apply(ctx: Context) {
       }
     };
 
-    // 4. Execução sob demanda do Ciclo do Porteiro
+    // 4. Sincronização sob demanda: relê o estado vivo que o coordenador grava a cada ciclo.
+    // AUD-E-C6: porteiro.py foi removido do orgfy; o coordenador único é esteira_minima.py
+    // (LaunchAgent xyz.orgfy.esteira-minima). O plugin não dispara ciclo próprio, só relê o estado.
     const handleSyncPorteiroReal = async () => {
       setIsSyncingPorteiro(true);
-      showNotification("info", "Disparando ciclo determinístico do Porteiro...");
-      appendLiveLog(`\n--- CICLO DETERMINÍSTICO DO PORTEIRO (${new Date().toLocaleTimeString()}) ---\n`);
-
+      appendLiveLog(`\n--- RELEITURA DO ESTADO DO COORDENADOR esteira_minima.py (${new Date().toLocaleTimeString()}) ---\n`);
       try {
-        const res = await executePorteiroSync(ctx, {
-          empresa: selectedTenant === "all" ? "orgfy" : selectedTenant,
-          onOutput: appendLiveLog,
-        });
-
-        if (res.code === 0) {
-          showNotification("success", "Ciclo do Porteiro sincronizado com sucesso!");
-          setPorteiroActive(true);
-        } else {
-          showNotification("warning", `Porteiro retornou aviso (código ${res.code}).`);
-        }
         await loadRealState();
+        showNotification("success", "Estado do coordenador (esteira_minima.py) relido.");
       } catch (err: any) {
-        showNotification("warning", `Erro na execução do Porteiro: ${err?.message || err}`);
+        showNotification("warning", `Falha ao reler o estado do coordenador: ${err?.message || err}`);
       } finally {
         setIsSyncingPorteiro(false);
       }
@@ -1407,7 +1396,7 @@ export function apply(ctx: Context) {
             {
               onClick: handleSyncPorteiroReal,
               disabled: isSyncingPorteiro,
-              title: "Disparar sincronização em tempo real do Porteiro",
+              title: "Reler o estado vivo do coordenador (esteira_minima.py)",
               style: {
                 padding: "5px 8px",
                 backgroundColor: "rgba(255,255,255,0.04)",

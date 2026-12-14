@@ -112,7 +112,7 @@ export interface KpiReadResult {
   history: KpiHistoryPoint[];
 }
 
-import { ORGFY_REPO_ROOT, KPI_SNAPSHOT_PATH, KPI_SCRIPT_PATH, GOOSE_LOOP_RADAR_SCRIPT_PATH, GOOSE_LOOP_RADAR_SNAPSHOT_PATH } from "../config";
+import { ORGFY_REPO_ROOT, ORGFY_PLUGIN_ROOT, KPI_SNAPSHOT_PATH, KPI_SCRIPT_PATH, GOOSE_LOOP_RADAR_SCRIPT_PATH, GOOSE_LOOP_RADAR_SNAPSHOT_PATH } from "../config";
 export { KPI_SNAPSHOT_PATH, KPI_SCRIPT_PATH, GOOSE_LOOP_RADAR_SCRIPT_PATH, GOOSE_LOOP_RADAR_SNAPSHOT_PATH };
 const ARTIFACT_COLLECTION = "orgfy_kpi_history_v1";
 const LOCAL_STORAGE_KEY = "orgfy_kpi_history_v1";
@@ -357,7 +357,8 @@ export async function fetchGooseLoopRadar(ctx: Context): Promise<GooseLoopRadarP
   // 1. Tenta atualizar o snapshot via processo restrito "orgfy-loop-radar" declarado no manifest.json
   try {
     if (host?.spawn) {
-      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_REPO_ROOT });
+      // AUD-E-C6: o radar vive em scripts/ do plugin (não existe em ferramentas/esteira do orgfy).
+      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_PLUGIN_ROOT });
       if (proc?.exited) {
         await proc.exited;
       }
