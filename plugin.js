@@ -72778,12 +72778,12 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-status",
     scriptPath: "ferramentas/esteira/quadro.py",
-    sha256: "36218005402c4d2ade8a47f838f45e0a6a854d0ac7f9c5e20d554d3bb321b544"
+    sha256: "d8001ae907e9f05012ffa95dabc213afa4212f61f2ebb4e7e4a6dff12fa85db1"
   },
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "b0106f5cdebbe02050adf0629c39448a8031676e0f9e7b09363171cfca229bfa"
+    sha256: "87ef40fd38a269f5c0e324ee09e5d447fcffecc7f2488f3720ddc6884c418830"
   },
   {
     id: "orgfy-kpis",
@@ -72814,6 +72814,23 @@ const PINNED_HOST_COMMANDS = Object.freeze([
     id: "orgfy-card-write",
     scriptPath: "ferramentas/esteira/card_write.py",
     sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1"
+  }
+]);
+const PINNED_PLUGIN_COMMANDS = Object.freeze([
+  {
+    id: "orgfy-loop-radar",
+    pluginScriptPath: "scripts/goose_loop_radar.py",
+    sha256: "39f1af8c0dee5b9c4dddc3e857dab2643c05ef0edadebad144baa8d2a13ab32a"
+  },
+  {
+    id: "orgfy-claude-identidade",
+    pluginScriptPath: "scripts/claude_identidade.py",
+    sha256: "ce56b333ceb92de42a1a6009dea7949c1bc6f57fb9bf1e8f552bfbcd0fea4a0d"
+  },
+  {
+    id: "orgfy-mcp-descoberta-write",
+    pluginScriptPath: "scripts/mcp_descoberta_write.py",
+    sha256: "e9c27c0817abbb57406b5e97e5ef0500277520f701a7afb8ae881f9d04817294"
   }
 ]);
 const SHA256_K = new Uint32Array([
@@ -72971,7 +72988,9 @@ function decodeReadFileResult(raw) {
 }
 async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_ROOT) {
   var _a;
-  const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const hostSpec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const pluginSpec = hostSpec ? void 0 : PINNED_PLUGIN_COMMANDS.find((c) => c.id === commandId);
+  const spec = hostSpec || (pluginSpec ? { id: pluginSpec.id, scriptPath: pluginSpec.pluginScriptPath, sha256: pluginSpec.sha256 } : void 0);
   if (!spec) {
     return {
       id: commandId,
@@ -72991,10 +73010,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
       detail: "ctx.host.readFile indisponível neste host."
     };
   }
-  const candidates = [
-    `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`,
-    `~/.buzz/REPOS/orgfy/${spec.scriptPath}`
-  ];
+  const candidates = pluginSpec ? [`${ORGFY_PLUGIN_ROOT.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy-buzz-plugin/${spec.scriptPath}`] : [`${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy/${spec.scriptPath}`];
   let lastErr = "Leitura retornou conteúdo vazio.";
   for (const fullPath of candidates) {
     try {
@@ -73028,7 +73044,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
 }
 async function auditAllHostCommandsIntegrity(ctx, repoRoot = ORGFY_REPO_ROOT) {
   const results = await Promise.all(
-    PINNED_HOST_COMMANDS.map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
+    [...PINNED_HOST_COMMANDS, ...PINNED_PLUGIN_COMMANDS].map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
   );
   return {
     checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -77288,6 +77304,7 @@ export {
   OrgfyCrdtStore,
   PAINEL_AUSENTE_MOTIVO,
   PINNED_HOST_COMMANDS,
+  PINNED_PLUGIN_COMMANDS,
   PT_BR,
   SNAPSHOT_ETAPAS_VALIDAS,
   SNAPSHOT_SCHEMA_VERSION,
