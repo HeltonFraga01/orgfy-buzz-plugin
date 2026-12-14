@@ -72793,7 +72793,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "60af344f0b78e9dadabd0bbb022fd3c44dc1f70544474ff552cc669c4ccb1b7f"
+    sha256: "99a846a7ee3f289e7eccda725d4302dcf8063a5db716683f4bebe98251267c88"
   },
   {
     id: "orgfy-holdout",
@@ -72803,7 +72803,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "474eac62352561ff04be033bbe9f39974a0a4b79899072a35dba9dabafdfe3b6"
+    sha256: "b0c0502ab4b37d87ec896cf2f9d3ceab777c887475e089eb0be66f05c82daa3f"
   },
   {
     id: "orgfy-holding-scaffold",
