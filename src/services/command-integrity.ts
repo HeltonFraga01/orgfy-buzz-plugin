@@ -80,7 +80,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-card-write",
     scriptPath: "ferramentas/esteira/card_write.py",
-    sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1",
+    sha256: "12ba7a735a0432e59b4bca9a412432bc34c83ba6e873d14d698248ceebce10d2",
   },
 ]);
 
