@@ -72803,7 +72803,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "b0c0502ab4b37d87ec896cf2f9d3ceab777c887475e089eb0be66f05c82daa3f"
+    sha256: "bcb972352231dc780111d4f2a60c57d4929e2da070a47abaf7b43df4b7905524"
   },
   {
     id: "orgfy-holding-scaffold",
