@@ -31,7 +31,48 @@ const ORGFY_REPO_ROOT = joinHome(".buzz", "REPOS", "orgfy");
 const ORGFY_PLUGIN_ROOT = joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
 const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
 joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
-const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
+const ORGFY_RUNNER_META_PATH = `${ORGFY_ESTADO_DIR}/runner-promovido.json`;
+const ORGFY_RUNNER_ROOT = `${ORGFY_REPO_ROOT}/.worktrees/_runner_esteira`;
+function decodeHostText(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) return new TextDecoder().decode(raw);
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+  } catch {
+    return null;
+  }
+  if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
+  if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
+  return null;
+}
+async function resolveOrgfyRunnerRoots(readFile) {
+  const roots = [];
+  if (typeof readFile === "function") {
+    try {
+      const meta = JSON.parse(decodeHostText(await readFile(ORGFY_RUNNER_META_PATH)) || "null");
+      const dir = typeof (meta == null ? void 0 : meta.runner_dir) === "string" ? meta.runner_dir.trim().replace(/\/+$/, "") : "";
+      if (dir) roots.push(dir);
+    } catch {
+    }
+  }
+  if (!roots.includes(ORGFY_RUNNER_ROOT)) roots.push(ORGFY_RUNNER_ROOT);
+  return roots;
+}
+async function readOrgfyRunnerText(readFile, rel) {
+  if (typeof readFile !== "function") return null;
+  const clean = String(rel || "").replace(/^\.?\/+/, "");
+  const roots = [...await resolveOrgfyRunnerRoots(readFile), ORGFY_REPO_ROOT];
+  for (const root of roots) {
+    try {
+      const text = decodeHostText(await readFile(`${root}/${clean}`));
+      if (text !== null && text !== "") return text;
+    } catch {
+    }
+  }
+  return null;
+}
 const ORGFY_CARDS_DIR = joinHome(".buzz", "REPOS", "orgfy", "cards");
 joinHome(".buzz", "vault-forense", "sentinela-esteira.env");
 const KPI_SNAPSHOT_PATH = joinHome(".buzz", ".scratch", "kpis-esteira.json");
@@ -62,6 +103,14 @@ async function readOrgfyJson(ctx, relativePath, fallback) {
       const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
       return JSON.parse(text);
     } catch (_eVivo) {
+    }
+  }
+  if (/^(?:\.\/)?empresas\//.test(String(relativePath || ""))) {
+    try {
+      const text = await readOrgfyRunnerText((p) => ctx.host.readFile(p), relativePath);
+      return text === null ? fallback : JSON.parse(text);
+    } catch (_eRunner) {
+      return fallback;
     }
   }
   try {
@@ -5584,8 +5633,9 @@ async function loadEmpresaRoles(ctx, empresa) {
   const host = ctx == null ? void 0 : ctx.host;
   if (!(host == null ? void 0 : host.readFile)) return map;
   try {
-    const raw = await host.readFile(`${ORGFY_EMPRESAS_DIR}/${empresa}.json`);
-    const parsed = JSON.parse(decodeText(raw));
+    const raw = await readOrgfyRunnerText((p) => host.readFile(p), `empresas/${empresa}.json`);
+    if (raw === null) return map;
+    const parsed = JSON.parse(raw);
     if (Array.isArray(parsed == null ? void 0 : parsed.agentes)) {
       for (const a of parsed.agentes) {
         if (a == null ? void 0 : a.nome) map.set(normName(a.nome), String(a.papel || "executor"));
@@ -6591,7 +6641,6 @@ function canTriggerWithCooldown(key, nowMs, commit = true, cooldownMs = DEFAULT_
   return true;
 }
 const DEFAULT_ORGFY_CHANNEL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
-const EMPRESAS_DIR = ORGFY_EMPRESAS_DIR;
 const KNOWN_COMPANY_SLUGS = ["orgfy", "lumen-iptv", "saas-tributario"];
 const radarEscalationCounts = /* @__PURE__ */ new Map();
 function decodeHostBytes$1(raw) {
@@ -6617,8 +6666,9 @@ async function resolveEscalationTargetForChannel(ctx, channelId, loopingAgents =
   if (host == null ? void 0 : host.readFile) {
     for (const slug of KNOWN_COMPANY_SLUGS) {
       try {
-        const raw = await host.readFile(`${EMPRESAS_DIR}/${slug}.json`);
-        const parsed = JSON.parse(decodeHostBytes$1(raw));
+        const raw = await readOrgfyRunnerText((p) => host.readFile(p), `empresas/${slug}.json`);
+        if (raw === null) continue;
+        const parsed = JSON.parse(raw);
         if (slug === "orgfy") defaultManifest = parsed;
         if ((parsed == null ? void 0 : parsed.canal) && String(parsed.canal).trim() === targetChannel) {
           matchedManifest = parsed;
@@ -17031,7 +17081,8 @@ async function hydrateIssueDetail(ctx, card) {
       (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`)
     ),
     safeReadJson(ctx, `${SCRATCH_ROOT}/orgfy-locks.json`),
-    safeReadJson(ctx, `${ORGFY_REPO_ROOT}/empresas/${empresa}.json`),
+    // AUD-E-C8: manifesto lido do runner da esteira (fallback checkout só sem runner).
+    readOrgfyRunnerText((p) => safeReadText(ctx, p), `empresas/${empresa}.json`).then((t) => t ? JSON.parse(t) : null).catch(() => null),
     safeReadJson(ctx, `${BUZZ_AGENTS_DIR}/identities.json`),
     safeReadText(ctx, `${SCRATCH_ROOT}/esteira-transicoes.jsonl`)
   ]);

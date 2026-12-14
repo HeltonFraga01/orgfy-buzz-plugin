@@ -12,7 +12,7 @@ import type {
   PipelineCard,
 } from "../types/orgfy";
 
-import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR } from "../config";
+import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
 export const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 
 /**
@@ -39,6 +39,15 @@ export async function readOrgfyJson<T>(ctx: any, relativePath: string, fallback:
       return JSON.parse(text) as T;
     } catch (_eVivo) {
       // cai para o checkout (legado)
+    }
+  }
+  // AUD-E-C8: manifestos de empresa vêm do runner onde a esteira roda (checkout só sem runner).
+  if (/^(?:\.\/)?empresas\//.test(String(relativePath || ""))) {
+    try {
+      const text = await readOrgfyRunnerText((p: string) => ctx.host.readFile(p), relativePath);
+      return text === null ? fallback : (JSON.parse(text) as T);
+    } catch (_eRunner) {
+      return fallback;
     }
   }
   try {

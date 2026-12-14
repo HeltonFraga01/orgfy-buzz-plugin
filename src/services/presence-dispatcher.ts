@@ -29,7 +29,7 @@ import { isUnsupportedAgentModel } from "./model-failover";
 
 export const DEFAULT_LEASE_MS = 8 * 60 * 1000; // 8 min lease curto renovável
 export const DEFAULT_ORPHAN_GRACE_MS = 3 * 60 * 1000; // 3 min sem sessão ativa => órfão
-import { ORGFY_CARDS_DIR as CARDS_DIR, ORGFY_EMPRESAS_DIR as EMPRESAS_DIR } from "../config";
+import { ORGFY_CARDS_DIR as CARDS_DIR, readOrgfyRunnerText } from "../config";
 
 export type OrgfyPipelineEventType =
   | "lock.orphaned_released"
@@ -334,8 +334,10 @@ async function loadEmpresaRoles(ctx: Context | any, empresa: string): Promise<Ma
   const host = ctx?.host;
   if (!host?.readFile) return map;
   try {
-    const raw = await host.readFile(`${EMPRESAS_DIR}/${empresa}.json`);
-    const parsed = JSON.parse(decodeText(raw));
+    // AUD-E-C8: manifesto lido do runner da esteira (fallback checkout só sem runner).
+    const raw = await readOrgfyRunnerText((p: string) => host.readFile(p), `empresas/${empresa}.json`);
+    if (raw === null) return map;
+    const parsed = JSON.parse(raw);
     if (Array.isArray(parsed?.agentes)) {
       for (const a of parsed.agentes) {
         if (a?.nome) map.set(normName(a.nome), String(a.papel || "executor"));
