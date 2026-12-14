@@ -46,7 +46,7 @@ export interface HydratedIssueDetail {
   progress: CardProgressSummary | null;
 }
 
-import { ORGFY_REPO_ROOT, SCRATCH_ROOT, ORGFY_ESTADO_DIR } from "../config";
+import { ORGFY_REPO_ROOT, SCRATCH_ROOT, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
 const BUZZ_AGENTS_DIR =
   "" /* R4.1: usar ctx.agents.snapshot() */;
 
@@ -154,7 +154,10 @@ export async function hydrateIssueDetail(
         (v) => v ?? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`)
       ),
       safeReadJson<Record<string, any>>(ctx, `${SCRATCH_ROOT}/orgfy-locks.json`),
-      safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/empresas/${empresa}.json`),
+      // AUD-E-C8: manifesto lido do runner da esteira (fallback checkout só sem runner).
+      readOrgfyRunnerText((p: string) => safeReadText(ctx, p), `empresas/${empresa}.json`)
+        .then((t) => (t ? JSON.parse(t) : null))
+        .catch(() => null),
       safeReadJson<any>(ctx, `${BUZZ_AGENTS_DIR}/identities.json`),
       safeReadText(ctx, `${SCRATCH_ROOT}/esteira-transicoes.jsonl`),
     ]);

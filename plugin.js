@@ -28,10 +28,51 @@ function joinHome(...parts) {
 const BUZZ_ROOT = joinHome(".buzz");
 const SCRATCH_ROOT = joinHome(".buzz", ".scratch");
 const ORGFY_REPO_ROOT = joinHome(".buzz", "REPOS", "orgfy");
-joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
+const ORGFY_PLUGIN_ROOT = joinHome(".buzz", "REPOS", "orgfy-buzz-plugin");
 const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
 joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
-const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
+const ORGFY_RUNNER_META_PATH = `${ORGFY_ESTADO_DIR}/runner-promovido.json`;
+const ORGFY_RUNNER_ROOT = `${ORGFY_REPO_ROOT}/.worktrees/_runner_esteira`;
+function decodeHostText(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) return new TextDecoder().decode(raw);
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+  } catch {
+    return null;
+  }
+  if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
+  if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
+  return null;
+}
+async function resolveOrgfyRunnerRoots(readFile) {
+  const roots = [];
+  if (typeof readFile === "function") {
+    try {
+      const meta = JSON.parse(decodeHostText(await readFile(ORGFY_RUNNER_META_PATH)) || "null");
+      const dir = typeof (meta == null ? void 0 : meta.runner_dir) === "string" ? meta.runner_dir.trim().replace(/\/+$/, "") : "";
+      if (dir) roots.push(dir);
+    } catch {
+    }
+  }
+  if (!roots.includes(ORGFY_RUNNER_ROOT)) roots.push(ORGFY_RUNNER_ROOT);
+  return roots;
+}
+async function readOrgfyRunnerText(readFile, rel) {
+  if (typeof readFile !== "function") return null;
+  const clean = String(rel || "").replace(/^\.?\/+/, "");
+  const roots = [...await resolveOrgfyRunnerRoots(readFile), ORGFY_REPO_ROOT];
+  for (const root of roots) {
+    try {
+      const text = decodeHostText(await readFile(`${root}/${clean}`));
+      if (text !== null && text !== "") return text;
+    } catch {
+    }
+  }
+  return null;
+}
 const ORGFY_CARDS_DIR = joinHome(".buzz", "REPOS", "orgfy", "cards");
 joinHome(".buzz", "vault-forense", "sentinela-esteira.env");
 const KPI_SNAPSHOT_PATH = joinHome(".buzz", ".scratch", "kpis-esteira.json");
@@ -62,6 +103,14 @@ async function readOrgfyJson(ctx, relativePath, fallback) {
       const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
       return JSON.parse(text);
     } catch (_eVivo) {
+    }
+  }
+  if (/^(?:\.\/)?empresas\//.test(String(relativePath || ""))) {
+    try {
+      const text = await readOrgfyRunnerText((p) => ctx.host.readFile(p), relativePath);
+      return text === null ? fallback : JSON.parse(text);
+    } catch (_eRunner) {
+      return fallback;
     }
   }
   try {
@@ -1061,73 +1110,6 @@ async function executeGate(ctx, options) {
     return { code: 1, output: combinedOutput };
   }
 }
-async function executePorteiroSync(ctx, options) {
-  var _a;
-  let combinedOutput = "";
-  const appendChunk = (chunk) => {
-    combinedOutput += chunk;
-    if (options.onOutput) options.onOutput(chunk);
-  };
-  const pyArgs = [
-    "--empresa",
-    options.empresa,
-    "--uma-vez"
-  ];
-  if (options.somenteLeitura) {
-    pyArgs.push("--dry-run");
-  }
-  appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}
-`);
-  if (!((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.spawn)) {
-    appendChunk("[ERRO] ctx.host.spawn indisponível para sincronizar Porteiro.\n");
-    return { code: 1, output: combinedOutput };
-  }
-  try {
-    let rawStdout = "";
-    const proc = await ctx.host.spawn("orgfy-porteiro", {
-      args: pyArgs,
-      cwd: ORGFY_ABS_PATH,
-      onStdout: (chunk) => {
-        rawStdout += chunk;
-        appendChunk(chunk);
-      },
-      onStderr: appendChunk
-    });
-    const code = await proc.exited;
-    let evento;
-    if (code === 0) {
-      for (const ln of rawStdout.split(/\r?\n/).reverse()) {
-        const trimmed = ln.trim();
-        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-          try {
-            const parsed = JSON.parse(trimmed);
-            if ((parsed == null ? void 0 : parsed.evento) && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
-              evento = parsed.evento;
-              break;
-            }
-          } catch {
-          }
-        }
-      }
-    }
-    if (code !== 0 && /(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(combinedOutput)) {
-      appendChunk(
-        `
-[DICA] rode \`python3 ferramentas/esteira/porteiro.py --empresa ${options.empresa} --uma-vez\` no seu shell: ele já tem a sua credencial.
-`
-      );
-    }
-    appendChunk(`
-[PORTEIRO FINALIZADO] Código: ${code}
-`);
-    return { code, output: combinedOutput, evento };
-  } catch (err) {
-    appendChunk(`
-[ERRO NO PORTEIRO] ${(err == null ? void 0 : err.message) || String(err)}
-`);
-    return { code: 1, output: combinedOutput };
-  }
-}
 function isValidNostrIssueId(id) {
   return /^[0-9a-f]{64}$/i.test(String(id || "").replace(/^#/, "").trim());
 }
@@ -1383,7 +1365,7 @@ async function fetchGooseLoopRadar(ctx) {
   };
   try {
     if (host == null ? void 0 : host.spawn) {
-      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_REPO_ROOT });
+      const proc = await host.spawn("orgfy-loop-radar", { args: [], cwd: ORGFY_PLUGIN_ROOT });
       if (proc == null ? void 0 : proc.exited) {
         await proc.exited;
       }
@@ -5651,8 +5633,9 @@ async function loadEmpresaRoles(ctx, empresa) {
   const host = ctx == null ? void 0 : ctx.host;
   if (!(host == null ? void 0 : host.readFile)) return map;
   try {
-    const raw = await host.readFile(`${ORGFY_EMPRESAS_DIR}/${empresa}.json`);
-    const parsed = JSON.parse(decodeText(raw));
+    const raw = await readOrgfyRunnerText((p) => host.readFile(p), `empresas/${empresa}.json`);
+    if (raw === null) return map;
+    const parsed = JSON.parse(raw);
     if (Array.isArray(parsed == null ? void 0 : parsed.agentes)) {
       for (const a of parsed.agentes) {
         if (a == null ? void 0 : a.nome) map.set(normName(a.nome), String(a.papel || "executor"));
@@ -6658,7 +6641,6 @@ function canTriggerWithCooldown(key, nowMs, commit = true, cooldownMs = DEFAULT_
   return true;
 }
 const DEFAULT_ORGFY_CHANNEL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
-const EMPRESAS_DIR = ORGFY_EMPRESAS_DIR;
 const KNOWN_COMPANY_SLUGS = ["orgfy", "lumen-iptv", "saas-tributario"];
 const radarEscalationCounts = /* @__PURE__ */ new Map();
 function decodeHostBytes$1(raw) {
@@ -6684,8 +6666,9 @@ async function resolveEscalationTargetForChannel(ctx, channelId, loopingAgents =
   if (host == null ? void 0 : host.readFile) {
     for (const slug of KNOWN_COMPANY_SLUGS) {
       try {
-        const raw = await host.readFile(`${EMPRESAS_DIR}/${slug}.json`);
-        const parsed = JSON.parse(decodeHostBytes$1(raw));
+        const raw = await readOrgfyRunnerText((p) => host.readFile(p), `empresas/${slug}.json`);
+        if (raw === null) continue;
+        const parsed = JSON.parse(raw);
         if (slug === "orgfy") defaultManifest = parsed;
         if ((parsed == null ? void 0 : parsed.canal) && String(parsed.canal).trim() === targetChannel) {
           matchedManifest = parsed;
@@ -8256,16 +8239,6 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
       }
     },
     {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada única do demônio Porteiro para reconciliar fila de PRs e issues.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (padrão: orgfy)" }
-        }
-      }
-    },
-    {
       name: "orgfy_kanban_read",
       description: "Lê a matriz Kanban real da esteira OrgFy v10 categorizada pelas 5 raias determinísticas (triagem, despachado, execucao, revisao, feito) sem fallback mockado.",
       inputSchema: {
@@ -8528,17 +8501,6 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
             `OrgFy: Gate ${acao.toUpperCase()}`,
             `PR #${prId} ${acao === "aceito" ? "homologado e integrado na main" : "recusado para correções"}`
           );
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: res.output }],
-              isError: res.code !== 0
-            }
-          };
-        }
-        if (name === "orgfy_porteiro_sync") {
-          const res = await executePorteiroSync(ctx, { empresa: (args == null ? void 0 : args.empresa) || "orgfy" });
           return {
             jsonrpc: "2.0",
             id,
@@ -11100,50 +11062,6 @@ function buildUnifiedOrgfyTools(ctx) {
               attentionCleanup,
               output: res.output
             },
-            null,
-            2
-          ),
-          isError: res.code !== 0
-        };
-      }
-    },
-    {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada determinística do Porteiro (porteiro.py --uma-vez) sem publicar fora da identidade do agente chamador.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (default: 'orgfy')" }
-        }
-      },
-      execute: async (args, meta) => {
-        const client = meta == null ? void 0 : meta.client;
-        const signerPubkey = typeof (client == null ? void 0 : client.pubkey) === "string" ? client.pubkey.trim().toLowerCase() : "";
-        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
-          return {
-            text: JSON.stringify(
-              {
-                status: "error",
-                code: "CLIENT_REQUIRED",
-                error: `client BuzzClient do agente chamador ausente para orgfy_porteiro_sync: rode \`python3 ferramentas/esteira/porteiro.py --empresa ${(args == null ? void 0 : args.empresa) || "orgfy"} --uma-vez\` no seu shell: ele já tem a sua credencial.`
-              },
-              null,
-              2
-            ),
-            isError: true
-          };
-        }
-        const res = await executePorteiroSync(ctx, {
-          empresa: (args == null ? void 0 : args.empresa) || "orgfy",
-          somenteLeitura: true
-        });
-        let publishedEvent = null;
-        if (res.code === 0 && res.evento) {
-          publishedEvent = await client.publish(res.evento);
-        }
-        return {
-          text: JSON.stringify(
-            { status: res.code === 0 ? "ok" : "error", exitCode: res.code, signerPubkey, publishedEvent, output: res.output },
             null,
             2
           ),
@@ -17163,7 +17081,8 @@ async function hydrateIssueDetail(ctx, card) {
       (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/esteira-minima-state.json`)
     ),
     safeReadJson(ctx, `${SCRATCH_ROOT}/orgfy-locks.json`),
-    safeReadJson(ctx, `${ORGFY_REPO_ROOT}/empresas/${empresa}.json`),
+    // AUD-E-C8: manifesto lido do runner da esteira (fallback checkout só sem runner).
+    readOrgfyRunnerText((p) => safeReadText(ctx, p), `empresas/${empresa}.json`).then((t) => t ? JSON.parse(t) : null).catch(() => null),
     safeReadJson(ctx, `${BUZZ_AGENTS_DIR}/identities.json`),
     safeReadText(ctx, `${SCRATCH_ROOT}/esteira-transicoes.jsonl`)
   ]);
@@ -72859,12 +72778,12 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-status",
     scriptPath: "ferramentas/esteira/quadro.py",
-    sha256: "36218005402c4d2ade8a47f838f45e0a6a854d0ac7f9c5e20d554d3bb321b544"
+    sha256: "d8001ae907e9f05012ffa95dabc213afa4212f61f2ebb4e7e4a6dff12fa85db1"
   },
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "b0106f5cdebbe02050adf0629c39448a8031676e0f9e7b09363171cfca229bfa"
+    sha256: "11a9837bbcdd0f8b30ceb115a5611b2a0f92961495ecfbe58e9f1fc40ec50b54"
   },
   {
     id: "orgfy-kpis",
@@ -72874,7 +72793,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "7f05849b726077fb2b939b562bbbc49ae1cf1032cef9bbc63a9c54fd3e5f4f64"
+    sha256: "99a846a7ee3f289e7eccda725d4302dcf8063a5db716683f4bebe98251267c88"
   },
   {
     id: "orgfy-holdout",
@@ -72884,7 +72803,7 @@ const PINNED_HOST_COMMANDS = Object.freeze([
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "91a8906e47861575414a1295e0ba666bf09580768e37e46ec40c1d2ace7ae6fb"
+    sha256: "b0c0502ab4b37d87ec896cf2f9d3ceab777c887475e089eb0be66f05c82daa3f"
   },
   {
     id: "orgfy-holding-scaffold",
@@ -72895,6 +72814,23 @@ const PINNED_HOST_COMMANDS = Object.freeze([
     id: "orgfy-card-write",
     scriptPath: "ferramentas/esteira/card_write.py",
     sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1"
+  }
+]);
+const PINNED_PLUGIN_COMMANDS = Object.freeze([
+  {
+    id: "orgfy-loop-radar",
+    pluginScriptPath: "scripts/goose_loop_radar.py",
+    sha256: "39f1af8c0dee5b9c4dddc3e857dab2643c05ef0edadebad144baa8d2a13ab32a"
+  },
+  {
+    id: "orgfy-claude-identidade",
+    pluginScriptPath: "scripts/claude_identidade.py",
+    sha256: "ce56b333ceb92de42a1a6009dea7949c1bc6f57fb9bf1e8f552bfbcd0fea4a0d"
+  },
+  {
+    id: "orgfy-mcp-descoberta-write",
+    pluginScriptPath: "scripts/mcp_descoberta_write.py",
+    sha256: "e9c27c0817abbb57406b5e97e5ef0500277520f701a7afb8ae881f9d04817294"
   }
 ]);
 const SHA256_K = new Uint32Array([
@@ -73052,7 +72988,9 @@ function decodeReadFileResult(raw) {
 }
 async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_ROOT) {
   var _a;
-  const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const hostSpec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const pluginSpec = hostSpec ? void 0 : PINNED_PLUGIN_COMMANDS.find((c) => c.id === commandId);
+  const spec = hostSpec || (pluginSpec ? { id: pluginSpec.id, scriptPath: pluginSpec.pluginScriptPath, sha256: pluginSpec.sha256 } : void 0);
   if (!spec) {
     return {
       id: commandId,
@@ -73072,10 +73010,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
       detail: "ctx.host.readFile indisponível neste host."
     };
   }
-  const candidates = [
-    `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`,
-    `~/.buzz/REPOS/orgfy/${spec.scriptPath}`
-  ];
+  const candidates = pluginSpec ? [`${ORGFY_PLUGIN_ROOT.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy-buzz-plugin/${spec.scriptPath}`] : [`${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy/${spec.scriptPath}`];
   let lastErr = "Leitura retornou conteúdo vazio.";
   for (const fullPath of candidates) {
     try {
@@ -73109,7 +73044,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
 }
 async function auditAllHostCommandsIntegrity(ctx, repoRoot = ORGFY_REPO_ROOT) {
   const results = await Promise.all(
-    PINNED_HOST_COMMANDS.map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
+    [...PINNED_HOST_COMMANDS, ...PINNED_PLUGIN_COMMANDS].map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
   );
   return {
     checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -77299,7 +77234,7 @@ INVARIANTS UNIVERSAIS (TODOS OS PAPÉIS):
 
 REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 - [Executor]: use 'orgfy_handoff_pack' ao retomar; mantenha 'orgfy_card_progress' atualizado; edite apenas Escrita exclusiva; se 'git push relay' der exit 128, pegue o header via 'buzz__repo' com GIT_CONFIG_COUNT=1.
-- [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: OBSOLETO — FECHAR PR' recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito' ou 'GATE: recusado' (nunca debugue porteiro.py em revisão).
+- [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | OBSOLETO: fechar PR' (obsolescência é uma recusa com motivo: o leitor único de GATE só aceita aceito/recusado) recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito | <revisor> | PR <id-64> | <sha-40>' ou 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | <motivo>' (nunca debugue porteiro.py em revisão).
 - [COO]: antes de delegar chame 'orgfy_roster_live' e 'orgfy_smart_dispatch'; limite exploração a 10 shells; escale Agente -> COO -> CEO Empresa -> Iris (só último caso). Todo wake '[ORGFY RADAR AUTO-CURA]' exige 1 desfecho fechado: (A) erro API -> stop + 'orgfy_model_failover'; (B) aberto -> 'orgfy_session_stop(relaunch=true, reset_session_before_relaunch=true)'; (C) já na main -> stop sem relançar. Use 'python3 ferramentas/assign_issue.py' (nunca 'buzz issues assign' direto) e 'python3 ferramentas/issue_status.py --resumo' para placar.
 - [CEO / Board]: delegue sempre com alvo fechado (1-3 arquivos + critério L-22 + o que não refazer). Para auditorias, atas do Conselho, relatórios executivos e specs longos, publique como Buzz Doc vivo ('doc_create'/'doc_update' de buzz.docs) em vez de texto solto no chat. Você tem autonomia via 'orgfy_ajustar_limites' para recalibrar teto diário (gastoDiaUsd), mergesDia, agentes e prsAbertos de cada empresa conforme a demanda real, e 'orgfy_reconciliar_agentes(dry_run=false)' para corrigir modelos reprovados no Eval.`
       });
@@ -77369,6 +77304,7 @@ export {
   OrgfyCrdtStore,
   PAINEL_AUSENTE_MOTIVO,
   PINNED_HOST_COMMANDS,
+  PINNED_PLUGIN_COMMANDS,
   PT_BR,
   SNAPSHOT_ETAPAS_VALIDAS,
   SNAPSHOT_SCHEMA_VERSION,

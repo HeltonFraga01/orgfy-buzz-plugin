@@ -10,7 +10,6 @@ import type { Context } from "@buzz/author";
 import {
   executeDespachar,
   executeGate,
-  executePorteiroSync,
   buildOrgfyStatus,
   fetchLiveKanbanSnapshot,
 } from "../services/orgfy-bridge";
@@ -332,52 +331,6 @@ export function buildUnifiedOrgfyTools(ctx: Context | any): UnifiedOrgfyTool[] {
               attentionCleanup,
               output: res.output,
             },
-            null,
-            2
-          ),
-          isError: res.code !== 0,
-        };
-      },
-    },
-    {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada determinística do Porteiro (porteiro.py --uma-vez) sem publicar fora da identidade do agente chamador.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (default: 'orgfy')" },
-        },
-      },
-      execute: async (args, meta) => {
-        const client = meta?.client;
-        const signerPubkey = typeof client?.pubkey === "string" ? client.pubkey.trim().toLowerCase() : "";
-        if (!client || !/^[0-9a-f]{64}$/.test(signerPubkey) || typeof client.publish !== "function") {
-          return {
-            text: JSON.stringify(
-              {
-                status: "error",
-                code: "CLIENT_REQUIRED",
-                error:
-                  `client BuzzClient do agente chamador ausente para orgfy_porteiro_sync: ` +
-                  `rode \`python3 ferramentas/esteira/porteiro.py --empresa ${args?.empresa || "orgfy"} --uma-vez\` no seu shell: ele já tem a sua credencial.`,
-              },
-              null,
-              2
-            ),
-            isError: true,
-          };
-        }
-        const res = await executePorteiroSync(ctx, {
-          empresa: args?.empresa || "orgfy",
-          somenteLeitura: true,
-        });
-        let publishedEvent: any = null;
-        if (res.code === 0 && res.evento) {
-          publishedEvent = await client.publish(res.evento);
-        }
-        return {
-          text: JSON.stringify(
-            { status: res.code === 0 ? "ok" : "error", exitCode: res.code, signerPubkey, publishedEvent, output: res.output },
             null,
             2
           ),

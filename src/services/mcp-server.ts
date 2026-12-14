@@ -6,7 +6,6 @@
 import {
   executeDespachar,
   executeGate,
-  executePorteiroSync,
   buildOrgfyStatus,
   fetchLiveKanbanSnapshot,
 } from "./orgfy-bridge";
@@ -232,16 +231,6 @@ export async function startOrgfyMcpServer(
           revisor: { type: "string", description: "Nome do revisor independente (padrão: QA Sentinel)" },
         },
         required: ["pr_id", "decisao"],
-      },
-    },
-    {
-      name: "orgfy_porteiro_sync",
-      description: "Dispara uma rodada única do demônio Porteiro para reconciliar fila de PRs e issues.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          empresa: { type: "string", description: "Slug da empresa (padrão: orgfy)" },
-        },
       },
     },
     {
@@ -523,18 +512,6 @@ export async function startOrgfyMcpServer(
             `PR #${prId} ${acao === "aceito" ? "homologado e integrado na main" : "recusado para correções"}`
           );
 
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              content: [{ type: "text", text: res.output }],
-              isError: res.code !== 0,
-            },
-          };
-        }
-
-        if (name === "orgfy_porteiro_sync") {
-          const res = await executePorteiroSync(ctx, { empresa: args?.empresa || "orgfy" });
           return {
             jsonrpc: "2.0",
             id,

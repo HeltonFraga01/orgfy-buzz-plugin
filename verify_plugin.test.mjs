@@ -268,7 +268,8 @@ function makeHarness(failReads = false) {
 
 // 1. Testes Originais (Kanban & Status Positivo/Negativo + MCP)
 const h1 = makeHarness(false);
-assert.equal(h1.tools.size, 24, "devem existir exatamente 24 agentTools registradas");
+assert.equal(h1.tools.size, 23, "devem existir exatamente 23 agentTools registradas (orgfy_porteiro_sync removida em AUD-E-C6)");
+assert.ok(!h1.tools.has("orgfy_porteiro_sync"), "AUD-E-C6: porteiro.py não existe mais; a tool não pode voltar");
 assert.ok(h1.tools.has("orgfy_ajustar_limites"), "agentTool orgfy_ajustar_limites deve estar registrada");
 assert.ok(h1.panels.has("orgfy-channel-pulse"), "sidebar panel orgfy-channel-pulse deve ser registrado");
 assert.ok(h1.hooks.length >= 1, "hooks de governança devem ser registrados");
@@ -2509,8 +2510,9 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(rCrit.delivered, true);
     assert.equal(delivered.length, 1);
 
-    // 5. Pinagem SHA-256 dos 8 scripts em host.commands (hermético, sem ler ~/.buzz real)
+    // 5. Pinagem SHA-256 dos 8 scripts do orgfy + 3 do próprio plugin em host.commands (hermético; AUD-E-M6)
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
+    assert.equal(orgfyMod.PINNED_PLUGIN_COMMANDS.length, 3);
     assert.equal(await orgfyMod.computeUtf8Sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     assert.equal(orgfyMod.computeUtf8Sha256PureJs("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
     const auditMissing = await orgfyMod.auditAllHostCommandsIntegrity({
@@ -2518,19 +2520,23 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         readFile: async (p) => hermeticReadFileSync(p),
       },
     });
-    assert.equal(auditMissing.total, 8);
-    assert.equal(auditMissing.unreadable, 8);
+    assert.equal(auditMissing.total, 11);
+    assert.equal(auditMissing.unreadable, 11);
     for (const spec of orgfyMod.PINNED_HOST_COMMANDS) {
       assert.match(spec.sha256, /^[0-9a-f]{64}$/);
       writeHermeticFixture(`.buzz/REPOS/orgfy/${spec.scriptPath}`, `# fixture ${spec.id}\n`);
+    }
+    for (const spec of orgfyMod.PINNED_PLUGIN_COMMANDS) {
+      assert.match(spec.sha256, /^[0-9a-f]{64}$/);
+      writeHermeticFixture(`.buzz/REPOS/orgfy-buzz-plugin/${spec.pluginScriptPath}`, `# fixture ${spec.id}\n`);
     }
     const auditDrift = await orgfyMod.auditAllHostCommandsIntegrity({
       host: {
         readFile: async (p) => hermeticReadFileSync(p),
       },
     });
-    assert.equal(auditDrift.total, 8);
-    assert.equal(auditDrift.mismatches, 8);
+    assert.equal(auditDrift.total, 11);
+    assert.equal(auditDrift.mismatches, 11);
     assert.equal(auditDrift.unreadable, 0);
 
     // 6. CRDT Conselho & Locks Distribuídos

@@ -1,5 +1,6 @@
 // SPECSFY: AUTORIDADE-ITEM-17
-// Teste hermético do Item 17: tools do plugin que publicam no Buzz (orgfy_gate, orgfy_despachar, orgfy_porteiro_sync)
+// Teste hermético do Item 17: tools do plugin que publicam no Buzz (orgfy_gate, orgfy_despachar)
+// orgfy_porteiro_sync foi removida (AUD-E-C6): porteiro.py não existe mais no orgfy.
 // assinam exclusivamente com o BuzzClient do agente chamador (client.publish -> pubkey === client.pubkey)
 // e recusam fail-closed com mensagem acionável quando o client está ausente.
 
@@ -148,7 +149,7 @@ test("Item 17: orgfy_gate publica via client.publish com pubkey === client.pubke
   assert.notEqual(spawned[0].program, "buzz");
 });
 
-test("Item 17: orgfy_gate, orgfy_despachar e orgfy_porteiro_sync sem client recusam fail-closed com mensagem acionável", async () => {
+test("Item 17: orgfy_gate e orgfy_despachar sem client recusam fail-closed com mensagem acionável", async () => {
   const { tools, spawned } = makeClientTestHarness(() => {
     throw new Error("não deveria executar processo de host sem client");
   });
@@ -170,17 +171,12 @@ test("Item 17: orgfy_gate, orgfy_despachar e orgfy_porteiro_sync sem client recu
   assert.equal(rDesp.code, "CLIENT_REQUIRED");
   assert.match(rDesp.error, /no seu shell/i);
 
-  const rPort = JSON.parse(
-    await tools.get("orgfy_porteiro_sync").call(null, {}, { empresa: "orgfy" })
-  );
-  assert.equal(rPort.status, "error");
-  assert.equal(rPort.code, "CLIENT_REQUIRED");
-  assert.match(rPort.error, /no seu shell/i);
+  assert.equal(tools.has("orgfy_porteiro_sync"), false, "AUD-E-C6: tool do porteiro removido não pode voltar");
 
   assert.equal(spawned.length, 0, "nenhum processo de host pode rodar quando client está ausente");
 });
 
-test("Item 17: orgfy_despachar e orgfy_porteiro_sync com client usam --dry-run no host e publicam via client.publish", async () => {
+test("Item 17: orgfy_despachar com client usam --dry-run no host e publicam via client.publish", async () => {
   const issueId = "c1d2e3f405162738495a6b7c8d9e0f123456789abcdef0123456789abcdef012";
   const bentoPk = "5c6d7e8f90123456789abcdef0123456789abcdef0123456789abcdef0123456";
   const fakeClient = makeFakeClient(bentoPk);
@@ -201,15 +197,4 @@ test("Item 17: orgfy_despachar e orgfy_porteiro_sync com client usam --dry-run n
   assert.equal(rDesp.publishedEvent.pubkey, bentoPk);
   assert.equal(fakeClient.published.length, 1);
   assert.ok(spawned[0].args.includes("--dry-run"), "despachar via plugin deve rodar com --dry-run no host");
-
-  const rPort = JSON.parse(
-    await tools.get("orgfy_porteiro_sync").call(
-      fakeClient,
-      { channel: "canal-esteira" },
-      { empresa: "orgfy" }
-    )
-  );
-  assert.equal(rPort.status, "ok", JSON.stringify(rPort));
-  assert.equal(rPort.signerPubkey, bentoPk);
-  assert.ok(spawned[1].args.includes("--dry-run"), "porteiro_sync via plugin deve rodar com --dry-run no host");
 });

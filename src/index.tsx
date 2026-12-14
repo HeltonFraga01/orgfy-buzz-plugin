@@ -21,7 +21,6 @@ import type {
 import {
   executeDespachar,
   executeGate,
-  executePorteiroSync,
   fetchLiveEsteiraState,
   fetchLiveKanbanCards,
   fetchLiveKanbanSnapshot,
@@ -324,7 +323,7 @@ export { TENANTS, SVG, THEME };
 export { buildAutomationFromSession } from "./factory/AutomationEditor";
 export { collectBuzzNativeUsage } from "./services/buzz-usage-live";
 export { BUZZ_FOCUS_STORAGE_KEY, readBuzzFocusState, notifyRespectingFocus, getDeferredFocusNotices, clearDeferredFocusNotices } from "./services/buzz-focus";
-export { PINNED_HOST_COMMANDS, computeUtf8Sha256, computeUtf8Sha256PureJs, decodeReadFileResult, verifyHostCommandIntegrity, auditAllHostCommandsIntegrity } from "./services/command-integrity";
+export { PINNED_HOST_COMMANDS, PINNED_PLUGIN_COMMANDS, computeUtf8Sha256, computeUtf8Sha256PureJs, decodeReadFileResult, verifyHostCommandIntegrity, auditAllHostCommandsIntegrity } from "./services/command-integrity";
 export { readBuzzLiveTelemetry } from "./factory/buzz-live-telemetry";
 export { createTabErrorBoundary } from "./components/TabErrorBoundary";
 export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddressesFromMetadata, filterBuzzDocsForTenant, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
@@ -1056,27 +1055,17 @@ export function apply(ctx: Context) {
       }
     };
 
-    // 4. Execução sob demanda do Ciclo do Porteiro
+    // 4. Sincronização sob demanda: relê o estado vivo que o coordenador grava a cada ciclo.
+    // AUD-E-C6: porteiro.py foi removido do orgfy; o coordenador único é esteira_minima.py
+    // (LaunchAgent xyz.orgfy.esteira-minima). O plugin não dispara ciclo próprio, só relê o estado.
     const handleSyncPorteiroReal = async () => {
       setIsSyncingPorteiro(true);
-      showNotification("info", "Disparando ciclo determinístico do Porteiro...");
-      appendLiveLog(`\n--- CICLO DETERMINÍSTICO DO PORTEIRO (${new Date().toLocaleTimeString()}) ---\n`);
-
+      appendLiveLog(`\n--- RELEITURA DO ESTADO DO COORDENADOR esteira_minima.py (${new Date().toLocaleTimeString()}) ---\n`);
       try {
-        const res = await executePorteiroSync(ctx, {
-          empresa: selectedTenant === "all" ? "orgfy" : selectedTenant,
-          onOutput: appendLiveLog,
-        });
-
-        if (res.code === 0) {
-          showNotification("success", "Ciclo do Porteiro sincronizado com sucesso!");
-          setPorteiroActive(true);
-        } else {
-          showNotification("warning", `Porteiro retornou aviso (código ${res.code}).`);
-        }
         await loadRealState();
+        showNotification("success", "Estado do coordenador (esteira_minima.py) relido.");
       } catch (err: any) {
-        showNotification("warning", `Erro na execução do Porteiro: ${err?.message || err}`);
+        showNotification("warning", `Falha ao reler o estado do coordenador: ${err?.message || err}`);
       } finally {
         setIsSyncingPorteiro(false);
       }
@@ -1407,7 +1396,7 @@ export function apply(ctx: Context) {
             {
               onClick: handleSyncPorteiroReal,
               disabled: isSyncingPorteiro,
-              title: "Disparar sincronização em tempo real do Porteiro",
+              title: "Reler o estado vivo do coordenador (esteira_minima.py)",
               style: {
                 padding: "5px 8px",
                 backgroundColor: "rgba(255,255,255,0.04)",
@@ -2348,7 +2337,7 @@ INVARIANTS UNIVERSAIS (TODOS OS PAPÉIS):
 
 REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 - [Executor]: use 'orgfy_handoff_pack' ao retomar; mantenha 'orgfy_card_progress' atualizado; edite apenas Escrita exclusiva; se 'git push relay' der exit 128, pegue o header via 'buzz__repo' com GIT_CONFIG_COUNT=1.
-- [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: OBSOLETO — FECHAR PR' recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito' ou 'GATE: recusado' (nunca debugue porteiro.py em revisão).
+- [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | OBSOLETO: fechar PR' (obsolescência é uma recusa com motivo: o leitor único de GATE só aceita aceito/recusado) recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito | <revisor> | PR <id-64> | <sha-40>' ou 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | <motivo>' (nunca debugue porteiro.py em revisão).
 - [COO]: antes de delegar chame 'orgfy_roster_live' e 'orgfy_smart_dispatch'; limite exploração a 10 shells; escale Agente -> COO -> CEO Empresa -> Iris (só último caso). Todo wake '[ORGFY RADAR AUTO-CURA]' exige 1 desfecho fechado: (A) erro API -> stop + 'orgfy_model_failover'; (B) aberto -> 'orgfy_session_stop(relaunch=true, reset_session_before_relaunch=true)'; (C) já na main -> stop sem relançar. Use 'python3 ferramentas/assign_issue.py' (nunca 'buzz issues assign' direto) e 'python3 ferramentas/issue_status.py --resumo' para placar.
 - [CEO / Board]: delegue sempre com alvo fechado (1-3 arquivos + critério L-22 + o que não refazer). Para auditorias, atas do Conselho, relatórios executivos e specs longos, publique como Buzz Doc vivo ('doc_create'/'doc_update' de buzz.docs) em vez de texto solto no chat. Você tem autonomia via 'orgfy_ajustar_limites' para recalibrar teto diário (gastoDiaUsd), mergesDia, agentes e prsAbertos de cada empresa conforme a demanda real, e 'orgfy_reconciliar_agentes(dry_run=false)' para corrigir modelos reprovados no Eval.`,
       });

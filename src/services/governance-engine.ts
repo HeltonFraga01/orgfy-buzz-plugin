@@ -1,4 +1,4 @@
-import { SCRATCH_ROOT, ORGFY_ESTADO_DIR, ORGFY_EMPRESAS_DIR } from "../config";
+import { SCRATCH_ROOT, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
 import type { Context } from "@buzz/author";
 import {
   fetchKpisEsteira,
@@ -857,7 +857,6 @@ function canTriggerWithCooldown(
 }
 
 export const DEFAULT_ORGFY_CHANNEL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03";
-const EMPRESAS_DIR = ORGFY_EMPRESAS_DIR;
 const KNOWN_COMPANY_SLUGS = ["orgfy", "lumen-iptv", "saas-tributario"];
 const radarEscalationCounts = new Map<string, number>();
 
@@ -903,8 +902,10 @@ export async function resolveEscalationTargetForChannel(
   if (host?.readFile) {
     for (const slug of KNOWN_COMPANY_SLUGS) {
       try {
-        const raw = await host.readFile(`${EMPRESAS_DIR}/${slug}.json`);
-        const parsed = JSON.parse(decodeHostBytes(raw));
+        // AUD-E-C8: manifesto lido do runner da esteira (fallback checkout só sem runner).
+        const raw = await readOrgfyRunnerText((p: string) => host.readFile(p), `empresas/${slug}.json`);
+        if (raw === null) continue;
+        const parsed = JSON.parse(raw);
         if (slug === "orgfy") defaultManifest = parsed;
         if (parsed?.canal && String(parsed.canal).trim() === targetChannel) {
           matchedManifest = parsed;

@@ -42,7 +42,65 @@ export const ORGFY_PLUGIN_ROOT = joinHome(".buzz", "REPOS", "orgfy-buzz-plugin")
 // O .esteira/estado/ do checkout é resto antigo (sem board_snapshot, aceites defasados) — só fallback.
 export const ORGFY_ESTADO_DIR = joinHome(".local", "state", "orgfy", "estado", "orgfy");
 export const ORGFY_ESTADO_REPO_DIR = joinHome(".buzz", "REPOS", "orgfy", ".esteira", "estado");
-export const ORGFY_EMPRESAS_DIR = joinHome(".buzz", "REPOS", "orgfy", "empresas");
+// AUD-E-C8: a esteira (esteira_minima.py) roda no RUNNER promovido, não no checkout principal.
+// promover_runner.py grava `runner-promovido.json` (com `runner_dir`) no estado vivo, e
+// estado_vivo.atualizar_symlink_legado_runner mantém `<checkout>/.worktrees/_runner_esteira`
+// apontando para o runner. Manifestos de empresa (empresas/*.json) são lidos de lá, como a esteira lê.
+export const ORGFY_RUNNER_META_PATH = `${ORGFY_ESTADO_DIR}/runner-promovido.json`;
+export const ORGFY_RUNNER_ROOT = `${ORGFY_REPO_ROOT}/.worktrees/_runner_esteira`;
+export const ORGFY_EMPRESAS_DIR = `${ORGFY_RUNNER_ROOT}/empresas`;
+
+type HostReadFile = (path: string) => Promise<any>;
+
+function decodeHostText(raw: any): string | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) return new TextDecoder().decode(raw as Uint8Array);
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+  } catch {
+    return null;
+  }
+  if (typeof raw?.text === "string") return raw.text;
+  if (typeof raw?.content === "string") return raw.content;
+  return null;
+}
+
+/** Raiz do runner da esteira: `runner_dir` de runner-promovido.json, senão o caminho legado do checkout. */
+export async function resolveOrgfyRunnerRoots(readFile?: HostReadFile): Promise<string[]> {
+  const roots: string[] = [];
+  if (typeof readFile === "function") {
+    try {
+      const meta = JSON.parse(decodeHostText(await readFile(ORGFY_RUNNER_META_PATH)) || "null");
+      const dir = typeof meta?.runner_dir === "string" ? meta.runner_dir.trim().replace(/\/+$/, "") : "";
+      if (dir) roots.push(dir);
+    } catch {
+      // sem metadado de promoção: usa o caminho legado
+    }
+  }
+  if (!roots.includes(ORGFY_RUNNER_ROOT)) roots.push(ORGFY_RUNNER_ROOT);
+  return roots;
+}
+
+/**
+ * Lê `rel` (ex.: `empresas/orgfy.json`) de onde a esteira lê: runner promovido, runner legado e,
+ * só se não houver runner (instalação de desenvolvimento), o checkout principal. null se nada existir.
+ */
+export async function readOrgfyRunnerText(readFile: HostReadFile, rel: string): Promise<string | null> {
+  if (typeof readFile !== "function") return null;
+  const clean = String(rel || "").replace(/^\.?\/+/, "");
+  const roots = [...(await resolveOrgfyRunnerRoots(readFile)), ORGFY_REPO_ROOT];
+  for (const root of roots) {
+    try {
+      const text = decodeHostText(await readFile(`${root}/${clean}`));
+      if (text !== null && text !== "") return text;
+    } catch {
+      // tenta a próxima raiz
+    }
+  }
+  return null;
+}
 export const ORGFY_CARDS_DIR = joinHome(".buzz", "REPOS", "orgfy", "cards");
 export const ORGFY_VAULT_ENV_PATH = joinHome(".buzz", "vault-forense", "sentinela-esteira.env");
 

@@ -12,7 +12,7 @@ import type {
   PipelineCard,
 } from "../types/orgfy";
 
-import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR } from "../config";
+import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
 export const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 
 /**
@@ -39,6 +39,15 @@ export async function readOrgfyJson<T>(ctx: any, relativePath: string, fallback:
       return JSON.parse(text) as T;
     } catch (_eVivo) {
       // cai para o checkout (legado)
+    }
+  }
+  // AUD-E-C8: manifestos de empresa vêm do runner onde a esteira roda (checkout só sem runner).
+  if (/^(?:\.\/)?empresas\//.test(String(relativePath || ""))) {
+    try {
+      const text = await readOrgfyRunnerText((p: string) => ctx.host.readFile(p), relativePath);
+      return text === null ? fallback : (JSON.parse(text) as T);
+    } catch (_eRunner) {
+      return fallback;
     }
   }
   try {
@@ -1461,80 +1470,6 @@ export async function executeGate(
     return { code, output: combinedOutput, evento };
   } catch (err: any) {
     appendChunk(`\n[ERRO NA EXECUÇÃO] ${err?.message || String(err)}\n`);
-    return { code: 1, output: combinedOutput };
-  }
-}
-
-/**
- * Executa uma rodada única do Porteiro via `ctx.host.spawn`.
- * Em modo AgentTool, usa `--dry-run` para não publicar fora da identidade do agente chamador.
- */
-export async function executePorteiroSync(
-  ctx: any,
-  options: {
-    empresa: string;
-    somenteLeitura?: boolean;
-    onOutput?: (chunk: string) => void;
-  }
-): Promise<{ code: number | null; output: string; evento?: { kind: number; content: string; tags: string[][] } }> {
-  let combinedOutput = "";
-  const appendChunk = (chunk: string) => {
-    combinedOutput += chunk;
-    if (options.onOutput) options.onOutput(chunk);
-  };
-
-  const pyArgs = [
-    "--empresa",
-    options.empresa,
-    "--uma-vez",
-  ];
-  if (options.somenteLeitura) {
-    pyArgs.push("--dry-run");
-  }
-  appendChunk(`[EXEC] python3 ferramentas/esteira/porteiro.py ${pyArgs.join(" ")}\n`);
-
-  if (!ctx?.host?.spawn) {
-    appendChunk("[ERRO] ctx.host.spawn indisponível para sincronizar Porteiro.\n");
-    return { code: 1, output: combinedOutput };
-  }
-
-  try {
-    let rawStdout = "";
-    const proc = await ctx.host.spawn("orgfy-porteiro", {
-      args: pyArgs,
-      cwd: ORGFY_ABS_PATH,
-      onStdout: (chunk: string) => {
-        rawStdout += chunk;
-        appendChunk(chunk);
-      },
-      onStderr: appendChunk,
-    });
-
-    const code = await proc.exited;
-    let evento: { kind: number; content: string; tags: string[][] } | undefined;
-    if (code === 0) {
-      for (const ln of rawStdout.split(/\r?\n/).reverse()) {
-        const trimmed = ln.trim();
-        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-          try {
-            const parsed = JSON.parse(trimmed);
-            if (parsed?.evento && typeof parsed.evento.kind === "number" && typeof parsed.evento.content === "string") {
-              evento = parsed.evento;
-              break;
-            }
-          } catch {}
-        }
-      }
-    }
-    if (code !== 0 && /(ERRO_TLS_PR|credencial Nostr|auth_error)/i.test(combinedOutput)) {
-      appendChunk(
-        `\n[DICA] rode \`python3 ferramentas/esteira/porteiro.py --empresa ${options.empresa} --uma-vez\` no seu shell: ele já tem a sua credencial.\n`
-      );
-    }
-    appendChunk(`\n[PORTEIRO FINALIZADO] Código: ${code}\n`);
-    return { code, output: combinedOutput, evento };
-  } catch (err: any) {
-    appendChunk(`\n[ERRO NO PORTEIRO] ${err?.message || String(err)}\n`);
     return { code: 1, output: combinedOutput };
   }
 }

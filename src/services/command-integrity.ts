@@ -4,11 +4,22 @@
 // Usa Web Crypto (SubtleCrypto) no Buzz Desktop com fallback Node crypto em testes.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { ORGFY_REPO_ROOT } from "../config";
+import { ORGFY_REPO_ROOT, ORGFY_PLUGIN_ROOT } from "../config";
 
 export interface PinnedHostCommandSpec {
   id: string;
   scriptPath: string;
+  sha256: string;
+}
+
+/**
+ * Scripts do PRÓPRIO plugin (scripts/), rodados por host.commands a partir de ORGFY_PLUGIN_ROOT (AUD-E-M6).
+ * A chave é `pluginScriptPath` (não `scriptPath`) de propósito: ferramentas/validar_pins_plugin.py do orgfy
+ * só confere entradas com `scriptPath` contra o repo orgfy e não deve enxergar estas.
+ */
+export interface PinnedPluginCommandSpec {
+  id: string;
+  pluginScriptPath: string;
   sha256: string;
 }
 
@@ -34,12 +45,12 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-status",
     scriptPath: "ferramentas/esteira/quadro.py",
-    sha256: "36218005402c4d2ade8a47f838f45e0a6a854d0ac7f9c5e20d554d3bb321b544",
+    sha256: "d8001ae907e9f05012ffa95dabc213afa4212f61f2ebb4e7e4a6dff12fa85db1",
   },
   {
     id: "fabrica-status",
     scriptPath: "ferramentas/esteira/fabrica_status.py",
-    sha256: "b0106f5cdebbe02050adf0629c39448a8031676e0f9e7b09363171cfca229bfa",
+    sha256: "11a9837bbcdd0f8b30ceb115a5611b2a0f92961495ecfbe58e9f1fc40ec50b54",
   },
   {
     id: "orgfy-kpis",
@@ -49,7 +60,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "7f05849b726077fb2b939b562bbbc49ae1cf1032cef9bbc63a9c54fd3e5f4f64",
+    sha256: "99a846a7ee3f289e7eccda725d4302dcf8063a5db716683f4bebe98251267c88",
   },
   {
     id: "orgfy-holdout",
@@ -59,7 +70,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-trust-engine",
     scriptPath: "ferramentas/esteira/trust_engine.py",
-    sha256: "91a8906e47861575414a1295e0ba666bf09580768e37e46ec40c1d2ace7ae6fb",
+    sha256: "b0c0502ab4b37d87ec896cf2f9d3ceab777c887475e089eb0be66f05c82daa3f",
   },
   {
     id: "orgfy-holding-scaffold",
@@ -70,6 +81,24 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
     id: "orgfy-card-write",
     scriptPath: "ferramentas/esteira/card_write.py",
     sha256: "e7fe43ed75ef260fea26dc9d4f804bb49626ce307f37b377f292ab52da077bf1",
+  },
+]);
+
+export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object.freeze([
+  {
+    id: "orgfy-loop-radar",
+    pluginScriptPath: "scripts/goose_loop_radar.py",
+    sha256: "39f1af8c0dee5b9c4dddc3e857dab2643c05ef0edadebad144baa8d2a13ab32a",
+  },
+  {
+    id: "orgfy-claude-identidade",
+    pluginScriptPath: "scripts/claude_identidade.py",
+    sha256: "ce56b333ceb92de42a1a6009dea7949c1bc6f57fb9bf1e8f552bfbcd0fea4a0d",
+  },
+  {
+    id: "orgfy-mcp-descoberta-write",
+    pluginScriptPath: "scripts/mcp_descoberta_write.py",
+    sha256: "e9c27c0817abbb57406b5e97e5ef0500277520f701a7afb8ae881f9d04817294",
   },
 ]);
 
@@ -176,7 +205,9 @@ export async function verifyHostCommandIntegrity(
   commandId: string,
   repoRoot = ORGFY_REPO_ROOT
 ): Promise<CommandIntegrityCheckResult> {
-  const spec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const hostSpec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
+  const pluginSpec = hostSpec ? undefined : PINNED_PLUGIN_COMMANDS.find((c) => c.id === commandId);
+  const spec = hostSpec || (pluginSpec ? { id: pluginSpec.id, scriptPath: pluginSpec.pluginScriptPath, sha256: pluginSpec.sha256 } : undefined);
   if (!spec) {
     return {
       id: commandId,
@@ -196,10 +227,9 @@ export async function verifyHostCommandIntegrity(
       detail: "ctx.host.readFile indisponível neste host.",
     };
   }
-  const candidates = [
-    `${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`,
-    `~/.buzz/REPOS/orgfy/${spec.scriptPath}`,
-  ];
+  const candidates = pluginSpec
+    ? [`${ORGFY_PLUGIN_ROOT.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy-buzz-plugin/${spec.scriptPath}`]
+    : [`${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy/${spec.scriptPath}`];
   let lastErr = "Leitura retornou conteúdo vazio.";
   for (const fullPath of candidates) {
     try {
@@ -237,7 +267,7 @@ export async function auditAllHostCommandsIntegrity(
   repoRoot = ORGFY_REPO_ROOT
 ): Promise<CommandIntegrityAuditSummary> {
   const results = await Promise.all(
-    PINNED_HOST_COMMANDS.map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
+    [...PINNED_HOST_COMMANDS, ...PINNED_PLUGIN_COMMANDS].map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
   );
   return {
     checkedAt: new Date().toISOString(),
