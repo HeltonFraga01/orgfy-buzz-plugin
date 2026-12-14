@@ -60,7 +60,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-controle-write",
     scriptPath: "ferramentas/esteira/controle_fabrica_write.py",
-    sha256: "7f05849b726077fb2b939b562bbbc49ae1cf1032cef9bbc63a9c54fd3e5f4f64",
+    sha256: "5ce6d762498852f81bfd401981d8e1707e68a5db93e37e3e507ba972e72b3f53",
   },
   {
     id: "orgfy-holdout",
