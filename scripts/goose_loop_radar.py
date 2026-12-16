@@ -127,9 +127,7 @@ def _load_closed_index() -> tuple[dict[str, str], dict[str, str]]:
                 sha = parts[0].strip().lower()
                 subj = parts[1].strip() if len(parts) > 1 else ""
                 subj_l = subj.lower()
-                if len(sha) >= 7:
-                    closed_hex[sha[:7]] = f"Commit {sha[:7]} já na main ({subj[:60]})"
-                    closed_hex[sha[:8]] = f"Commit {sha[:7]} já na main ({subj[:60]})"
+                # RAIZ-K5: o SHA do próprio commit da main é contexto citado ("main em bba8453"), não item de trabalho fechado.
                 for m in RE_HEX8.findall(subj_l):
                     if len(m) >= 8:
                         closed_hex[m[:8]] = f"Referência {m[:8]} já integrada na main ({subj[:60]})"

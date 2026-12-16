@@ -7994,7 +7994,8 @@ async function createCanonicalCard(ctx, input) {
     } catch (err) {
       lintOutput = `Falha ao gravar ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
     }
-  } else if (shouldWrite && typeof ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.runCommand) === "function") {
+  }
+  if (shouldWrite && !writtenToDisk && typeof ((_k = ctx == null ? void 0 : ctx.host) == null ? void 0 : _k.runCommand) === "function") {
     try {
       const out = await ctx.host.runCommand(
         "orgfy-card-write",
@@ -8008,7 +8009,8 @@ async function createCanonicalCard(ctx, input) {
     } catch (err) {
       lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${(err == null ? void 0 : err.message) || err}`;
     }
-  } else if (shouldWrite && typeof ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.spawn) === "function") {
+  }
+  if (shouldWrite && !writtenToDisk && typeof ((_l = ctx == null ? void 0 : ctx.host) == null ? void 0 : _l.spawn) === "function") {
     try {
       const b64 = typeof globalThis.Buffer !== "undefined" ? globalThis.Buffer.from(markdown, "utf-8").toString("base64") : btoa(unescape(encodeURIComponent(markdown)));
       const proc = await ctx.host.spawn("python3", {
@@ -8046,11 +8048,13 @@ async function createCanonicalCard(ctx, input) {
   const tituloPub = (rawTituloPub.toLowerCase().startsWith(prefixPub.toLowerCase()) ? rawTituloPub : `${prefixPub}: ${rawTituloPub}`).slice(0, 100).replace(/"/g, "'");
   const tipoPub = input.tipo || "execucao";
   const gatePub = ato === "ato_1" ? "gate:spec" : ato === "ato_2" ? "gate:tasks" : tipoPub === "revisao" ? "gate:qa" : "gate:implementacao";
-  const publishCommand = `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend`;
+  const publishCommand = `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend --repo-id orgfy`;
+  const gravacaoFalhou = shouldWrite && !writtenToDisk;
   return {
-    ok: lintPassed !== false,
-    code: lintPassed === false ? "CARD_LINT_FAILED" : "OK",
-    message: lintPassed === false ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.` : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`,
+    ok: !gravacaoFalhou && lintPassed !== false,
+    code: gravacaoFalhou ? "CARD_WRITE_FAILED" : lintPassed === false ? "CARD_LINT_FAILED" : "OK",
+    message: gravacaoFalhou ? `Card NÃO gravado em ${cardPath}: ${lintOutput || "nenhum meio de gravação disponível"}. Nada foi criado nem publicado.` : lintPassed === false ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.` : `Card '${slug}' gravado em ${cardPath} (Specsfy ${ato}, Effort ${inferredEffort}/10). AINDA NÃO PUBLICADO: rode publishCommand e só anuncie o card com o event_id que ele imprimir.`,
+    published: false,
     slug,
     branch,
     worktreePath,
