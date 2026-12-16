@@ -101,6 +101,8 @@ export interface CardCreateResult {
   lintPassed: boolean | null;
   lintOutput: string | null;
   publishCommand: string;
+  /** RAIZ-K1: card_create nunca publica; publicar é o publishCommand. */
+  published?: boolean;
 }
 
 function sanitizeSlug(raw: string): string {
@@ -545,7 +547,9 @@ export async function createCanonicalCard(
     } catch (err: any) {
       lintOutput = `Falha ao gravar ${absCardPath}: ${err?.message || err}`;
     }
-  } else if (shouldWrite && typeof ctx?.host?.runCommand === "function") {
+  }
+  // RAIZ-K1: writeFile recusado ("Only a bundled plugin can do this") cai no comando de host, não em sucesso falso.
+  if (shouldWrite && !writtenToDisk && typeof ctx?.host?.runCommand === "function") {
     try {
       const out = await ctx.host.runCommand(
         "orgfy-card-write",
@@ -559,7 +563,8 @@ export async function createCanonicalCard(
     } catch (err: any) {
       lintOutput = `Falha ao gravar via orgfy-card-write ${absCardPath}: ${err?.message || err}`;
     }
-  } else if (shouldWrite && typeof ctx?.host?.spawn === "function") {
+  }
+  if (shouldWrite && !writtenToDisk && typeof ctx?.host?.spawn === "function") {
     try {
       const b64 = typeof (globalThis as any).Buffer !== "undefined"
         ? (globalThis as any).Buffer.from(markdown, "utf-8").toString("base64")
@@ -609,15 +614,18 @@ export async function createCanonicalCard(
       ? "gate:qa"
       : "gate:implementacao";
   const publishCommand =
-    `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend`;
+    `cd "${ORGFY_ABS_PATH}" && ./ferramentas/buzz-issue-guard.sh --card "${cardPath}" --title "${tituloPub}" --gate ${gatePub} --tipo tipo:${tipoPub} --papel papel:backend --repo-id orgfy`;
 
+  const gravacaoFalhou = shouldWrite && !writtenToDisk;
   return {
-    ok: lintPassed !== false,
-    code: lintPassed === false ? "CARD_LINT_FAILED" : "OK",
-    message:
-      lintPassed === false
-        ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.`
-        : `Card '${slug}' gerado com sucesso (Specsfy ${ato}, Effort ${inferredEffort}/10, L-22 SHA-256 congelado, modelo ${triage.modeloTier}).`,
+    ok: !gravacaoFalhou && lintPassed !== false,
+    code: gravacaoFalhou ? "CARD_WRITE_FAILED" : lintPassed === false ? "CARD_LINT_FAILED" : "OK",
+    message: gravacaoFalhou
+      ? `Card NÃO gravado em ${cardPath}: ${lintOutput || "nenhum meio de gravação disponível"}. Nada foi criado nem publicado.`
+      : lintPassed === false
+      ? `Card gerado em ${cardPath}, mas reprovado pelo card-lint.sh.`
+      : `Card '${slug}' gravado em ${cardPath} (Specsfy ${ato}, Effort ${inferredEffort}/10). AINDA NÃO PUBLICADO: rode publishCommand e só anuncie o card com o event_id que ele imprimir.`,
+    published: false,
     slug,
     branch,
     worktreePath,

@@ -829,7 +829,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
 // 13. Onda 4: Schema-First Card Creator + Buzz Attention + Decision Router
 {
-  const badCard = await orgfyMod.createCanonicalCard({}, {
+  const badCard = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "bad-l01",
     titulo: "Teste L-01",
     autoridade: "DECIDIDO Iris",
@@ -858,7 +858,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
       }),
     },
   };
-  const goodCard = await orgfyMod.createCanonicalCard(mockDecCtx, {
+  const goodCard = await orgfyMod.createCanonicalCard(mockDecCtx, { write_file: false,
     slug: "wave4-attention",
     titulo: "Integrar Attention nativo no despacho",
     autoridade: "DECIDIDO Iris",
@@ -983,7 +983,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
 // 15. v13.1: Checklist Vivo & Progresso no Card (orgfy_card_progress + colorização Mermaid)
 {
-  const sampleCard = await orgfyMod.createCanonicalCard({}, {
+  const sampleCard = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "progress-demo",
     titulo: "Validar checklist vivo no card",
     autoridade: "DECIDIDO Iris",
@@ -1262,7 +1262,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
 // 18. Specsfy Enforcement em orgfy_card_create (Effort 1-10, spec_path obrigatório em Effort>=3, skills Specsfy, TDD, gate:implementacao)
 {
-  const blockedZ3 = await orgfyMod.createCanonicalCard({}, {
+  const blockedZ3 = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "z3-sem-spec",
     titulo: "Feature Z3 sem spec.md deve falhar",
     autoridade: "DECIDIDO Iris",
@@ -1277,7 +1277,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   assert.equal(blockedZ3.ok, false, "Effort >= 3 sem spec_path deve ser bloqueado fail-closed");
   assert.equal(blockedZ3.code, "MISSING_SPECSFY_SPEC");
 
-  const validZ3 = await orgfyMod.createCanonicalCard({}, {
+  const validZ3 = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "z3-com-spec",
     titulo: "Implementar entrega Z3 com spec.md e TDD",
     autoridade: "specs/completed/0007-padronizacao-esteira/spec.md + DECIDIDO Iris",
@@ -1305,7 +1305,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 // 18b. Template v3 enriquecido (prompt SPEC-0029): decisões confirmadas, fatos verificados,
 // ações humanas, GATE humano automático, contrato Specsfy completo e laudo de entrega padronizado
 {
-  const ato2 = await orgfyMod.createCanonicalCard({}, {
+  const ato2 = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "ato2-skills",
     titulo: "Planejar tarefas",
     autoridade: "SPEC-0029 + DECIDIDO Iris",
@@ -1322,7 +1322,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   assert.ok(ato2.markdown.includes("specsfy-05-tasks, specsfy-06-implement"), "Ato II deve usar skills reais (05-tasks + 06-implement modo tests)");
   assert.ok(!ato2.markdown.includes("specsfy-06-tdd-bdd"), "skill inexistente specsfy-06-tdd-bdd não pode ser sugerida");
 
-  const rico = await orgfyMod.createCanonicalCard({}, {
+  const rico = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "template-rico",
     titulo: "Kill switch exclusivo do Fundador",
     autoridade: "specs/defined/0029-correcao-esteira/spec.md + DECIDIDO Iris",
@@ -1354,7 +1354,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   }
   assert.ok(md.indexOf("## Laudo de entrega") < md.indexOf("## Comando de aceite"), "Comando de aceite continua a última seção (L-22)");
 
-  const enxuto = await orgfyMod.createCanonicalCard({}, {
+  const enxuto = await orgfyMod.createCanonicalCard({}, { write_file: false,
     slug: "template-enxuto",
     titulo: "Hotfix cirúrgico",
     autoridade: "DECIDIDO Iris",
