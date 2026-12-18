@@ -13,6 +13,7 @@ import type {
 } from "../types/orgfy";
 
 import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
+import { fetchLiveKanbanForgejo } from "./kanban-forgejo";
 export const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 
 /**
@@ -220,8 +221,11 @@ export interface LiveKanbanSnapshot {
   sources: {
     canvas_atual: boolean;
     esteira_minima_state: boolean;
+    kanban_forgejo: boolean;
   };
   cards: PipelineCard[];
+  /** Apenas quando o snapshot do Forgejo esta desatualizado (>= 10 min). */
+  aviso?: string;
 }
 
 /**
@@ -285,6 +289,19 @@ export async function fetchLiveKanbanSnapshot(
   ctx: any,
   filter?: { stage?: string; empresa?: string; skipWorktreeScan?: boolean }
 ): Promise<LiveKanbanSnapshot> {
+  const nowMs = Date.now();
+  const forgejo = await fetchLiveKanbanForgejo(ctx, { nowMs });
+  if (forgejo.fonte === "forgejo") {
+    // Fase 5: snapshot do Forgejo e a unica fonte do quadro quando existe (fresco ou desatualizado).
+    return {
+      ok: true,
+      error: null,
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: true },
+      cards: forgejo.cards,
+      ...(forgejo.aviso ? { aviso: forgejo.aviso } : {}),
+    };
+  }
+
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter?.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md"),
@@ -297,7 +314,7 @@ export async function fetchLiveKanbanSnapshot(
     return {
       ok: false,
       error: "Não foi possível ler .scratch/canvas_atual.md nem .esteira/estado/esteira-minima-state.json.",
-      sources: { canvas_atual: false, esteira_minima_state: false },
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: false },
       cards: [],
     };
   }
@@ -402,6 +419,7 @@ export async function fetchLiveKanbanSnapshot(
   const snapshotCards = buildCardsFromBoardSnapshot(esteiraStateRaw.board_snapshot, {
     empresa: filter?.empresa && filter.empresa !== "all" ? filter.empresa : "orgfy",
     resolveAgent: (pk) => resolveAgentDisplay(pk, "A definir"),
+    nowMs,
   });
   const snapshotAuthoritative = snapshotCards !== null;
 
@@ -1013,6 +1031,7 @@ export async function fetchLiveKanbanSnapshot(
     sources: {
       canvas_atual: hasCanvas,
       esteira_minima_state: hasEsteiraState,
+      kanban_forgejo: false,
     },
     cards: result,
   };

@@ -1,0 +1,132 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// KANBAN FORGEJO (FASE 5): o quadro do plugin lê primeiro o snapshot ao vivo do
+// Forgejo em ~/.local/state/orgfy/estado/orgfy/kanban-forgejo.json
+// (SnapshotEsteiraV1 com `prioridade` e `url` a mais em cada card, gravado pelo
+// exportador ferramentas/kanban/exportar_quadro.py do repositório orgfy).
+// Existindo e com menos de 10 min, e a UNICA fonte do quadro: nao mistura com a
+// esteira antiga. Mais velho que isso: avisa "quadro sem atualizacao desde HH:MM".
+// Ausente: comportamento de hoje. Clicar no card abre `url`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { joinHome } from "../config";
+import type { PipelineCard } from "../types/orgfy";
+
+export const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1000;
+
+export interface ForgejoCard {
+  id: string;
+  titulo: string;
+  tipo?: string | null;
+  etapa?: string | null;
+  prioridade?: string | null;
+  url?: string | null;
+  executor?: string | null;
+  revisores?: string[] | null;
+  dono_atual?: string | null;
+  motivo_bloqueio?: string | null;
+  ultimo_efeito_em?: number | string | null;
+  sessoes?: unknown[];
+}
+
+export interface ForgejoSnapshot {
+  schema_version?: string | null;
+  gerado_em?: number | string | null;
+  cards: ForgejoCard[];
+  [k: string]: unknown;
+}
+
+export interface ForgejoKanbanView {
+  fonte: "ausente" | "forgejo";
+  cards: PipelineCard[];
+  /** Somente quando fonte === "forgejo" e o snapshot esta desatualizado. */
+  aviso?: string;
+}
+
+/** Caminho do snapshot ao vivo (resolvido na chamada para respeitar ORGFY_HOME do momento). */
+export function getKanbanForgejoPath(): string {
+  return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
+}
+
+function paraMs(valor: number | string | null | undefined): number | null {
+  if (valor == null) return null;
+  const ms = typeof valor === "number" ? valor : Date.parse(String(valor));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function hhmm(ms: number): string {
+  return new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** Mapeia etapas do SnapshotEsteiraV1 para raias do PipelineCard. */
+function etapaParaStage(etapa: string | undefined): PipelineCard["stage"] {
+  const e = String(etapa || "").trim().toLowerCase();
+  if (e === "triagem" || e === "entrada") return "triagem";
+  if (e === "despacho" || e === "bloqueado") return "despachado";
+  if (e === "executando" || e === "devolvido") return "execucao";
+  if (e === "entrega" || e === "ci_fila" || e === "revisao" || e === "fila_merge") return "revisao";
+  if (e === "promocao" || e === "integrado" || e === "vigilancia") return "feito";
+  return "triagem";
+}
+
+function paraPrioridade(prioridade: string | null | undefined): "P0" | "P1" | "P2" {
+  const p = String(prioridade || "").trim().toUpperCase();
+  return p === "P0" || p === "P1" || p === "P2" ? p : "P1";
+}
+
+function cardDoForgejo(c: ForgejoCard): PipelineCard | null {
+  const id = String(c.id || "").trim();
+  if (!id) return null;
+  const ts = paraMs(c.ultimo_efeito_em);
+  const card: PipelineCard & { url?: string } = {
+    id,
+    issueId: id,
+    fullIssueId: id,
+    title: String(c.titulo || `Card ${id}`),
+    priority: paraPrioridade(c.prioridade),
+    empresa: "orgfy",
+    tier: "tier_1_exec_barato",
+    executor: c.executor ? String(c.executor) : "A definir",
+    revisor:
+      c.revisores && Array.isArray(c.revisores) && c.revisores.length > 0
+        ? String(c.revisores.join(", "))
+        : "A definir",
+    stage: etapaParaStage(c.etapa ?? undefined),
+    createdAt: ts || undefined,
+    updatedAt: ts || undefined,
+  };
+  if (c.url) card.url = String(c.url);
+  return card;
+}
+
+export async function fetchLiveKanbanForgejo(
+  ctx: any,
+  opts: { nowMs?: number } = {}
+): Promise<ForgejoKanbanView> {
+  const now = opts.nowMs ?? Date.now();
+  let raw: any;
+  try {
+    raw = await ctx.host.readFile(getKanbanForgejoPath());
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  let snap: ForgejoSnapshot;
+  try {
+    snap = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  if (!snap || typeof snap !== "object" || !Array.isArray(snap.cards)) {
+    return { fonte: "ausente", cards: [] };
+  }
+
+  const geradoEmMs = paraMs(snap.gerado_em);
+  const desatualizado = geradoEmMs != null && now - geradoEmMs > KANBAN_FORGEJO_MAX_AGE_MS;
+  const aviso = desatualizado && geradoEmMs != null ? `quadro sem atualizacao desde ${hhmm(geradoEmMs)}` : undefined;
+
+  const cards: PipelineCard[] = [];
+  for (const c of snap.cards) {
+    const card = cardDoForgejo(c);
+    if (card) cards.push(card);
+  }
+  return { fonte: "forgejo", cards, ...(aviso ? { aviso } : {}) };
+}

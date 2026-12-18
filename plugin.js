@@ -84,6 +84,79 @@ function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
+const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
+function getKanbanForgejoPath() {
+  return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
+}
+function paraMs(valor) {
+  if (valor == null) return null;
+  const ms = typeof valor === "number" ? valor : Date.parse(String(valor));
+  return Number.isFinite(ms) ? ms : null;
+}
+function hhmm(ms) {
+  return new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+function etapaParaStage(etapa) {
+  const e = String(etapa || "").trim().toLowerCase();
+  if (e === "triagem" || e === "entrada") return "triagem";
+  if (e === "despacho" || e === "bloqueado") return "despachado";
+  if (e === "executando" || e === "devolvido") return "execucao";
+  if (e === "entrega" || e === "ci_fila" || e === "revisao" || e === "fila_merge") return "revisao";
+  if (e === "promocao" || e === "integrado" || e === "vigilancia") return "feito";
+  return "triagem";
+}
+function paraPrioridade(prioridade) {
+  const p = String(prioridade || "").trim().toUpperCase();
+  return p === "P0" || p === "P1" || p === "P2" ? p : "P1";
+}
+function cardDoForgejo(c) {
+  const id = String(c.id || "").trim();
+  if (!id) return null;
+  const ts = paraMs(c.ultimo_efeito_em);
+  const card = {
+    id,
+    issueId: id,
+    fullIssueId: id,
+    title: String(c.titulo || `Card ${id}`),
+    priority: paraPrioridade(c.prioridade),
+    empresa: "orgfy",
+    tier: "tier_1_exec_barato",
+    executor: c.executor ? String(c.executor) : "A definir",
+    revisor: c.revisores && Array.isArray(c.revisores) && c.revisores.length > 0 ? String(c.revisores.join(", ")) : "A definir",
+    stage: etapaParaStage(c.etapa ?? void 0),
+    createdAt: ts || void 0,
+    updatedAt: ts || void 0
+  };
+  if (c.url) card.url = String(c.url);
+  return card;
+}
+async function fetchLiveKanbanForgejo(ctx, opts = {}) {
+  const now = opts.nowMs ?? Date.now();
+  let raw;
+  try {
+    raw = await ctx.host.readFile(getKanbanForgejoPath());
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  let snap;
+  try {
+    snap = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  if (!snap || typeof snap !== "object" || !Array.isArray(snap.cards)) {
+    return { fonte: "ausente", cards: [] };
+  }
+  const geradoEmMs = paraMs(snap.gerado_em);
+  const desatualizado = geradoEmMs != null && now - geradoEmMs > KANBAN_FORGEJO_MAX_AGE_MS;
+  const aviso = desatualizado && geradoEmMs != null ? `quadro sem atualizacao desde ${hhmm(geradoEmMs)}` : void 0;
+  const cards = [];
+  for (const c of snap.cards) {
+    const card = cardDoForgejo(c);
+    if (card) cards.push(card);
+  }
+  return { fonte: "forgejo", cards, ...aviso ? { aviso } : {} };
+}
 const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 const ESTADO_PREFIX = ".esteira/estado/";
 function resolveEstadoVivoPath(relativePath) {
@@ -246,6 +319,17 @@ function buildCardsFromBoardSnapshot(snap, opts) {
 }
 async function fetchLiveKanbanSnapshot(ctx, filter) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
+  const nowMs = Date.now();
+  const forgejo = await fetchLiveKanbanForgejo(ctx, { nowMs });
+  if (forgejo.fonte === "forgejo") {
+    return {
+      ok: true,
+      error: null,
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: true },
+      cards: forgejo.cards,
+      ...forgejo.aviso ? { aviso: forgejo.aviso } : {}
+    };
+  }
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter == null ? void 0 : filter.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md")
@@ -256,7 +340,7 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     return {
       ok: false,
       error: "Não foi possível ler .scratch/canvas_atual.md nem .esteira/estado/esteira-minima-state.json.",
-      sources: { canvas_atual: false, esteira_minima_state: false },
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: false },
       cards: []
     };
   }
@@ -338,7 +422,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
   }
   const snapshotCards = buildCardsFromBoardSnapshot(esteiraStateRaw.board_snapshot, {
     empresa: (filter == null ? void 0 : filter.empresa) && filter.empresa !== "all" ? filter.empresa : "orgfy",
-    resolveAgent: (pk) => resolveAgentDisplay(pk, "A definir")
+    resolveAgent: (pk) => resolveAgentDisplay(pk, "A definir"),
+    nowMs
   });
   const snapshotAuthoritative = snapshotCards !== null;
   if (!snapshotAuthoritative && hasCanvas && canvasText) {
@@ -512,10 +597,10 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
       const rawLocks = await ctx.host.readFile(`${SCRATCH_ROOT}/orgfy-locks.json`);
       const lockTxt = typeof rawLocks === "string" ? rawLocks : rawLocks instanceof Uint8Array ? new TextDecoder("utf-8").decode(rawLocks) : String(rawLocks ?? "");
       const parsedLocks = JSON.parse(lockTxt);
-      const nowMs = Date.now();
+      const nowMs2 = Date.now();
       if (parsedLocks && typeof parsedLocks === "object" && !Array.isArray(parsedLocks)) {
         for (const [lockIssueId, rec] of Object.entries(parsedLocks)) {
-          if (!rec || typeof rec.expiresAt !== "number" || rec.expiresAt <= nowMs) continue;
+          if (!rec || typeof rec.expiresAt !== "number" || rec.expiresAt <= nowMs2) continue;
           const cleanLock = String(lockIssueId || "").replace(/^#/, "").trim().toLowerCase();
           const fullLockId = /^[0-9a-f]{64}$/i.test(cleanLock) ? cleanLock : short8ToFull64.get(cleanLock.slice(0, 8));
           if (!fullLockId) continue;
@@ -548,8 +633,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
             acceptanceCommand: resolvedAcceptanceCmd,
             acceptanceHash: resolvedAcceptanceHash,
             worktreePath: `.worktrees/${shortLockId}`,
-            createdAt: Number(rec.acquiredAt || issueTimestampMap.get(fullLockId) || nowMs),
-            updatedAt: Number(rec.acquiredAt || nowMs)
+            createdAt: Number(rec.acquiredAt || issueTimestampMap.get(fullLockId) || nowMs2),
+            updatedAt: Number(rec.acquiredAt || nowMs2)
           });
         }
       }
@@ -804,7 +889,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     error: null,
     sources: {
       canvas_atual: hasCanvas,
-      esteira_minima_state: hasEsteiraState
+      esteira_minima_state: hasEsteiraState,
+      kanban_forgejo: false
     },
     cards: result
   };
@@ -6189,7 +6275,7 @@ async function notifyLockWaiters(ctx, lock, reason, nowMs) {
   const waiters = Array.isArray(lock.waiters) ? lock.waiters : [];
   if (waiters.length === 0) return [];
   const agentsApi = ctx == null ? void 0 : ctx.agents;
-  const hhmm = formatLockEventTimeHHMM(nowMs);
+  const hhmm2 = formatLockEventTimeHHMM(nowMs);
   const notified = [];
   for (const w of waiters) {
     const idempotencyKey = `${lock.issueId}::${lock.acquiredAt}::${w.issueId}::${w.agentKey.toLowerCase()}::${w.desde}`;
@@ -6203,7 +6289,7 @@ async function notifyLockWaiters(ctx, lock, reason, nowMs) {
     const mentionName = resolveAgentDisplayNameFromSnapshot(agentsApi, w.agentKey);
     const channel = w.channelId || DEFAULT_ORGFY_CHANNEL;
     const threadRoot = w.threadRoot || (/^[0-9a-f]{64}$/i.test(w.issueId) ? w.issueId.toLowerCase() : void 0);
-    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm}); pode adquirir e seguir`;
+    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm2}); pode adquirir e seguir`;
     if (agentsApi == null ? void 0 : agentsApi.wake) {
       try {
         await agentsApi.wake(targetAgentKey, {
@@ -77355,6 +77441,7 @@ export {
   extractDocAddressesFromMetadata,
   fetchFactoryStatus,
   fetchLiveKanbanCards,
+  fetchLiveKanbanSnapshot,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
   findBroadWriteSetPaths,

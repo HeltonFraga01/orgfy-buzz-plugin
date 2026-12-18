@@ -176,6 +176,7 @@ export {
   resolveKanbanStage,
   buildCardsFromBoardSnapshot,
   fetchLiveKanbanCards,
+  fetchLiveKanbanSnapshot,
   runOneShotDecisionDispatch,
   cleanupAttentionOnStageChange,
   emitOrgfyPipelineEvent,
