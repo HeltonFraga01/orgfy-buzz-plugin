@@ -2,12 +2,12 @@
 // Extraído de src/index.tsx na Onda 4 (R4.4)
 import { THEME, SVG, TENANTS } from "../ui/theme-icons";
 import type { PipelineCard } from "../types/orgfy";
-import { formatRelativeTime, formatFullDateTime } from "../services/orgfy-bridge";
+import { formatRelativeTime, formatFullDateTime, openSystemUri } from "../services/orgfy-bridge";
 import { compileProbationaryRule } from "../services/templates-rsi";
 import { isUnsupportedAgentModel } from "../services/model-failover";
 
 export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[], badgeBg: string, badgeColor: string, renderAction: (card: PipelineCard) => any, emptyText?: string) {
-  const { h, handleOpenIssueDeepLink, hasValidNostrIssueId, setActiveIssueDetailCard } = p;
+  const { h, handleOpenIssueDeepLink, hasValidNostrIssueId, setActiveIssueDetailCard, ctx } = p;
       return h(
         "div",
         {
@@ -92,13 +92,13 @@ export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[],
                     onMouseEnter: (e: any) => (e.currentTarget.style.backgroundColor = THEME.cardHover),
                     onMouseLeave: (e: any) => (e.currentTarget.style.backgroundColor = THEME.cardBg),
                   },
-                  // Card Top (Tenant + Issue ID + Priority + Stage)
+                  // Card Top (Tenant + Issue ID + Priority + Stage + Bloqueado)
                   h(
                     "div",
-                    { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                    { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "4px" } },
                     h(
                       "div",
-                      { style: { display: "flex", alignItems: "center", gap: "6px" } },
+                      { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
                       h(
                         "span",
                         {
@@ -115,31 +115,57 @@ export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[],
                         },
                         c.empresa || "orgfy"
                       ),
+                      // Bloqueado badge
+                      c.stage === "despachado" && c.motivoBloqueio &&
+                        h(
+                          "span",
+                          {
+                            style: {
+                              fontSize: "9px",
+                              fontFamily: "monospace",
+                              fontWeight: "700",
+                              color: "#f87171",
+                              backgroundColor: "rgba(239, 68, 68, 0.15)",
+                              border: "1px solid rgba(239, 68, 68, 0.3)",
+                              padding: "1px 6px",
+                              borderRadius: "4px",
+                            },
+                            title: `Bloqueado: ${c.motivoBloqueio}`,
+                          },
+                          "🔒 Bloqueado"
+                        ),
                       h(
                         "span",
                         {
                           onClick: (e: any) => {
                             e.stopPropagation();
-                            if (hasValidNostrIssueId(c)) {
+                            if (c.url) {
+                              // Abre URL do Forgejo via mecanismo de link externo do plugin
+                              openSystemUri(ctx, c.url);
+                            } else if (hasValidNostrIssueId(c)) {
                               handleOpenIssueDeepLink(c);
                             } else {
                               setActiveIssueDetailCard(c);
                             }
                           },
-                          title: hasValidNostrIssueId(c)
+                          title: c.url
+                            ? "Abrir card no Forgejo"
+                            : hasValidNostrIssueId(c)
                             ? "Abrir issue diretamente no Buzz Desktop"
                             : "Worktree local — clique para ver detalhes no Cockpit",
                           style: {
                             fontSize: "11px",
                             fontFamily: "monospace",
-                            color: hasValidNostrIssueId(c) ? "#58a6ff" : "#f59e0b",
+                            color: c.url ? "#f59e0b" : hasValidNostrIssueId(c) ? "#58a6ff" : "#f59e0b",
                             fontWeight: "700",
                             cursor: "pointer",
-                            textDecoration: hasValidNostrIssueId(c) ? "underline" : "none",
+                            textDecoration: c.url || hasValidNostrIssueId(c) ? "underline" : "none",
                             textUnderlineOffset: "2px",
                           },
                         },
-                        hasValidNostrIssueId(c)
+                        c.url
+                          ? `#${(c.issueId || c.id).slice(0, 8)} →`
+                          : hasValidNostrIssueId(c)
                           ? `#${(c.issueId || c.id).slice(0, 8)} ↗`
                           : `#${(c.issueId || c.id).slice(0, 12)}`
                       )
@@ -181,13 +207,17 @@ export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[],
                                 ? "rgba(239, 68, 68, 0.2)"
                                 : c.priority === "P1"
                                 ? "rgba(245, 158, 11, 0.2)"
-                                : "rgba(59, 130, 246, 0.2)",
+                                : c.priority === "P2"
+                                ? "rgba(59, 130, 246, 0.2)"
+                                : "rgba(16, 185, 129, 0.2)",
                             color:
                               c.priority === "P0"
                                 ? "#f87171"
                                 : c.priority === "P1"
                                 ? "#fbbf24"
-                                : "#60a5fa",
+                                : c.priority === "P2"
+                                ? "#60a5fa"
+                                : "#34d399",
                           },
                         },
                         c.priority
@@ -207,6 +237,26 @@ export function renderKanbanColumn(p: any, title: string, cards: PipelineCard[],
                     },
                     c.title
                   ),
+                  // Motivo do bloqueio (se houver)
+                  c.motivoBloqueio &&
+                    h(
+                      "div",
+                      {
+                        style: {
+                          fontSize: "10px",
+                          color: "#f87171",
+                          backgroundColor: "rgba(239, 68, 68, 0.1)",
+                          border: "1px solid rgba(239, 68, 68, 0.2)",
+                          padding: "4px 8px",
+                          borderRadius: "4px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "4px",
+                        },
+                      },
+                      h("span", { style: { fontWeight: "700" } }, "Motivo:"),
+                      h("span", null, c.motivoBloqueio)
+                    ),
                   // Informações Buzz: L-22 Aceite + Worktree Chips
                   h(
                     "div",

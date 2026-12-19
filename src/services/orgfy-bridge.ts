@@ -13,6 +13,7 @@ import type {
 } from "../types/orgfy";
 
 import { ORGFY_REPO_ROOT, BUZZ_ROOT, SCRATCH_ROOT, ORGFY_VAULT_ENV_PATH, ORGFY_ESTADO_DIR, readOrgfyRunnerText } from "../config";
+import { fetchLiveKanbanForgejo, type ForgejoKanbanView } from "./kanban-forgejo";
 export const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 
 /**
@@ -220,8 +221,13 @@ export interface LiveKanbanSnapshot {
   sources: {
     canvas_atual: boolean;
     esteira_minima_state: boolean;
+    kanban_forgejo: boolean;
   };
   cards: PipelineCard[];
+  /** Aviso quando o snapshot Forgejo existe mas está desatualizado (>10 min). */
+  aviso?: string;
+  /** Aviso quando o snapshot Forgejo existe mas não tem gerado_em. */
+  avisoSemGeradoEm?: boolean;
 }
 
 /**
@@ -281,10 +287,29 @@ export function buildCardsFromBoardSnapshot(
   return cards;
 }
 
+export interface LiveKanbanSnapshot {
+  ok: boolean;
+  error: string | null;
+  sources: {
+    canvas_atual: boolean;
+    esteira_minima_state: boolean;
+    kanban_forgejo: boolean;
+  };
+  cards: PipelineCard[];
+  /** Aviso quando o snapshot Forgejo existe mas está desatualizado (>10 min). */
+  aviso?: string;
+  /** Aviso quando o snapshot Forgejo existe mas não tem gerado_em. */
+  avisoSemGeradoEm?: boolean;
+}
+
 export async function fetchLiveKanbanSnapshot(
   ctx: any,
   filter?: { stage?: string; empresa?: string; skipWorktreeScan?: boolean }
 ): Promise<LiveKanbanSnapshot> {
+  // 0. Fonte primária: snapshot ao vivo do Forgejo (kanban-forgejo.json)
+  const forgejoView = await fetchLiveKanbanForgejo(ctx);
+  const forgejoAuthoritative = forgejoView.fonte === "forgejo" && forgejoView.cards.length > 0;
+
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter?.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md"),
@@ -293,11 +318,34 @@ export async function fetchLiveKanbanSnapshot(
   const hasCanvas = typeof canvasText === "string" && canvasText.trim().length > 0;
   const hasEsteiraState = live.esteiraState !== null;
 
+  // Se o Forgejo é autoritativo, usa ele como fonte única
+  if (forgejoAuthoritative) {
+    let result = forgejoView.cards;
+    if (filter?.empresa && filter.empresa !== "all") {
+      result = result.filter((c) => !c.empresa || c.empresa === filter.empresa);
+    }
+    if (filter?.stage && filter.stage !== "all") {
+      result = result.filter((c) => c.stage === filter.stage);
+    }
+    return {
+      ok: true,
+      error: null,
+      sources: {
+        canvas_atual: hasCanvas,
+        esteira_minima_state: hasEsteiraState,
+        kanban_forgejo: true,
+      },
+      cards: result,
+      ...(forgejoView.aviso ? { aviso: forgejoView.aviso } : {}),
+      ...(forgejoView.avisoSemGeradoEm ? { avisoSemGeradoEm: true } : {}),
+    };
+  }
+
   if (!hasCanvas && !hasEsteiraState) {
     return {
       ok: false,
       error: "Não foi possível ler .scratch/canvas_atual.md nem .esteira/estado/esteira-minima-state.json.",
-      sources: { canvas_atual: false, esteira_minima_state: false },
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: false },
       cards: [],
     };
   }
@@ -1013,6 +1061,7 @@ export async function fetchLiveKanbanSnapshot(
     sources: {
       canvas_atual: hasCanvas,
       esteira_minima_state: hasEsteiraState,
+      kanban_forgejo: false,
     },
     cards: result,
   };

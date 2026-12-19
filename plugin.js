@@ -84,6 +84,87 @@ function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
+const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
+function getKanbanForgejoPath() {
+  return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
+}
+function paraMs(valor) {
+  if (valor == null) return null;
+  const ms = typeof valor === "number" ? valor : Date.parse(String(valor));
+  return Number.isFinite(ms) ? ms : null;
+}
+function hhmm(ms) {
+  return new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+function etapaParaStage(etapa) {
+  const e = String(etapa || "").trim().toLowerCase();
+  if (e === "triagem" || e === "entrada") return "triagem";
+  if (e === "despacho" || e === "bloqueado") return "despachado";
+  if (e === "executando" || e === "devolvido") return "execucao";
+  if (e === "entrega" || e === "ci_fila" || e === "revisao" || e === "fila_merge") return "revisao";
+  if (e === "promocao" || e === "integrado" || e === "vigilancia") return "feito";
+  return "triagem";
+}
+function paraPrioridade(prioridade) {
+  const p = String(prioridade || "").trim().toUpperCase();
+  if (p === "P0" || p === "P1" || p === "P2" || p === "P3") return p;
+  return "P1";
+}
+function extrairEmpresaDoId(id) {
+  const match = String(id).match(/^([^/]+)\/([^#]+)#/);
+  if (match) return match[2];
+  return "orgfy";
+}
+function cardDoForgejo(c) {
+  const id = String(c.id || "").trim();
+  if (!id) return null;
+  const ts = paraMs(c.ultimo_efeito_em);
+  const card = {
+    id,
+    issueId: id,
+    fullIssueId: id,
+    title: String(c.titulo || `Card ${id}`),
+    priority: paraPrioridade(c.prioridade),
+    empresa: extrairEmpresaDoId(id),
+    tier: "tier_1_exec_barato",
+    executor: c.executor ? String(c.executor) : "A definir",
+    revisor: c.revisores && Array.isArray(c.revisores) && c.revisores.length > 0 ? String(c.revisores.join(", ")) : "A definir",
+    stage: etapaParaStage(c.etapa ?? void 0),
+    createdAt: ts || void 0,
+    updatedAt: ts || void 0
+  };
+  if (c.url) card.url = String(c.url);
+  if (c.motivo_bloqueio) card.motivoBloqueio = String(c.motivo_bloqueio);
+  return card;
+}
+async function fetchLiveKanbanForgejo(ctx, opts = {}) {
+  const now = opts.nowMs ?? Date.now();
+  let raw;
+  try {
+    raw = await ctx.host.readFile(getKanbanForgejoPath());
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  let snap;
+  try {
+    snap = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+  } catch {
+    return { fonte: "ausente", cards: [] };
+  }
+  if (!snap || typeof snap !== "object" || !Array.isArray(snap.cards)) {
+    return { fonte: "ausente", cards: [] };
+  }
+  const geradoEmMs = paraMs(snap.gerado_em);
+  const desatualizado = geradoEmMs != null && now - geradoEmMs > KANBAN_FORGEJO_MAX_AGE_MS;
+  const aviso = desatualizado && geradoEmMs != null ? `quadro sem atualizacao desde ${hhmm(geradoEmMs)}` : void 0;
+  const avisoSemGeradoEm = geradoEmMs == null;
+  const cards = [];
+  for (const c of snap.cards) {
+    const card = cardDoForgejo(c);
+    if (card) cards.push(card);
+  }
+  return { fonte: "forgejo", cards, ...aviso ? { aviso } : {}, ...avisoSemGeradoEm ? { avisoSemGeradoEm: true } : {} };
+}
 const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 const ESTADO_PREFIX = ".esteira/estado/";
 function resolveEstadoVivoPath(relativePath) {
@@ -177,6 +258,39 @@ async function readOrgfyText(ctx, relativePath) {
     return null;
   }
 }
+function formatRelativeTime(dateInput) {
+  if (!dateInput) return "--";
+  let ts = typeof dateInput === "number" ? dateInput : new Date(dateInput).getTime();
+  if (isNaN(ts) || ts <= 0) return "--";
+  if (ts < 1e12) ts = ts * 1e3;
+  const diffMs = Date.now() - ts;
+  if (diffMs < 0) return "agora";
+  const diffSecs = Math.floor(diffMs / 1e3);
+  if (diffSecs < 60) return `há ${diffSecs}s`;
+  const diffMins = Math.floor(diffSecs / 60);
+  if (diffMins < 60) return `há ${diffMins}m`;
+  const diffHours = Math.floor(diffMins / 60);
+  const remMins = diffMins % 60;
+  if (diffHours < 24) {
+    return remMins > 0 ? `há ${diffHours}h ${remMins}m` : `há ${diffHours}h`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  const remHours = diffHours % 24;
+  return remHours > 0 ? `há ${diffDays}d ${remHours}h` : `há ${diffDays}d`;
+}
+function formatFullDateTime(dateInput) {
+  if (!dateInput) return "Data não informada";
+  const d = typeof dateInput === "number" ? new Date(dateInput) : new Date(dateInput);
+  if (isNaN(d.getTime())) return String(dateInput);
+  return d.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  });
+}
 async function fetchLiveEsteiraState(ctx, empresa) {
   const slug = empresa && empresa !== "all" ? empresa : "orgfy";
   const tenantEsteiraPath = slug !== "orgfy" ? `.esteira/estado/esteira-minima-${slug}-state.json` : ".esteira/estado/esteira-minima-state.json";
@@ -246,17 +360,40 @@ function buildCardsFromBoardSnapshot(snap, opts) {
 }
 async function fetchLiveKanbanSnapshot(ctx, filter) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o;
+  const forgejoView = await fetchLiveKanbanForgejo(ctx);
+  const forgejoAuthoritative = forgejoView.fonte === "forgejo" && forgejoView.cards.length > 0;
   const [live, canvasText] = await Promise.all([
     fetchLiveEsteiraState(ctx, filter == null ? void 0 : filter.empresa),
     readOrgfyText(ctx, ".scratch/canvas_atual.md")
   ]);
   const hasCanvas = typeof canvasText === "string" && canvasText.trim().length > 0;
   const hasEsteiraState = live.esteiraState !== null;
+  if (forgejoAuthoritative) {
+    let result2 = forgejoView.cards;
+    if ((filter == null ? void 0 : filter.empresa) && filter.empresa !== "all") {
+      result2 = result2.filter((c) => !c.empresa || c.empresa === filter.empresa);
+    }
+    if ((filter == null ? void 0 : filter.stage) && filter.stage !== "all") {
+      result2 = result2.filter((c) => c.stage === filter.stage);
+    }
+    return {
+      ok: true,
+      error: null,
+      sources: {
+        canvas_atual: hasCanvas,
+        esteira_minima_state: hasEsteiraState,
+        kanban_forgejo: true
+      },
+      cards: result2,
+      ...forgejoView.aviso ? { aviso: forgejoView.aviso } : {},
+      ...forgejoView.avisoSemGeradoEm ? { avisoSemGeradoEm: true } : {}
+    };
+  }
   if (!hasCanvas && !hasEsteiraState) {
     return {
       ok: false,
       error: "Não foi possível ler .scratch/canvas_atual.md nem .esteira/estado/esteira-minima-state.json.",
-      sources: { canvas_atual: false, esteira_minima_state: false },
+      sources: { canvas_atual: false, esteira_minima_state: false, kanban_forgejo: false },
       cards: []
     };
   }
@@ -804,7 +941,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     error: null,
     sources: {
       canvas_atual: hasCanvas,
-      esteira_minima_state: hasEsteiraState
+      esteira_minima_state: hasEsteiraState,
+      kanban_forgejo: false
     },
     cards: result
   };
@@ -6189,7 +6327,7 @@ async function notifyLockWaiters(ctx, lock, reason, nowMs) {
   const waiters = Array.isArray(lock.waiters) ? lock.waiters : [];
   if (waiters.length === 0) return [];
   const agentsApi = ctx == null ? void 0 : ctx.agents;
-  const hhmm = formatLockEventTimeHHMM(nowMs);
+  const hhmm2 = formatLockEventTimeHHMM(nowMs);
   const notified = [];
   for (const w of waiters) {
     const idempotencyKey = `${lock.issueId}::${lock.acquiredAt}::${w.issueId}::${w.agentKey.toLowerCase()}::${w.desde}`;
@@ -6203,7 +6341,7 @@ async function notifyLockWaiters(ctx, lock, reason, nowMs) {
     const mentionName = resolveAgentDisplayNameFromSnapshot(agentsApi, w.agentKey);
     const channel = w.channelId || DEFAULT_ORGFY_CHANNEL;
     const threadRoot = w.threadRoot || (/^[0-9a-f]{64}$/i.test(w.issueId) ? w.issueId.toLowerCase() : void 0);
-    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm}); pode adquirir e seguir`;
+    const text = `@${mentionName} lock de \`${pathsLabel}\` liberado (${reason} às ${hhmm2}); pode adquirir e seguir`;
     if (agentsApi == null ? void 0 : agentsApi.wake) {
       try {
         await agentsApi.wake(targetAgentKey, {
@@ -77297,6 +77435,7 @@ export {
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
+  KANBAN_FORGEJO_MAX_AGE_MS,
   ORGFY_BASE_INSTRUCTION_SECTIONS,
   ORGFY_FAILOVER_REQUEST_EVENT,
   ORGFY_GATE_SNIPPETS,
@@ -77330,6 +77469,7 @@ export {
   buildEmptyFactoryStatus,
   buildHandoffPack,
   buildLiveAgentRoster,
+  buildOrgfyStatus,
   buildQuickViewItems,
   buildUnifiedOrgfyTools,
   checkMentionTargetIdentity,
@@ -77355,10 +77495,14 @@ export {
   extractDocAddressesFromMetadata,
   fetchFactoryStatus,
   fetchLiveKanbanCards,
+  fetchLiveKanbanForgejo,
+  fetchLiveKanbanSnapshot,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
   findBroadWriteSetPaths,
+  formatFullDateTime,
   formatOrgfyAttentionText,
+  formatRelativeTime,
   formatTextWithNostrMentions,
   formatarAlcadaCard,
   formatarDataPainel,
@@ -77366,6 +77510,7 @@ export {
   formatarStatusBonequinho,
   getBuzzNativeState,
   getDeferredFocusNotices,
+  getKanbanForgejoPath,
   getOrgfyCrdtStore,
   getOrgfyPipelineEvents,
   getTelemetrySnapshot,
