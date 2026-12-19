@@ -34,6 +34,11 @@ import {
   formatFullDateTime,
 } from "./services/orgfy-bridge";
 import {
+  fetchLiveKanbanForgejo,
+  getKanbanForgejoPath,
+  KANBAN_FORGEJO_MAX_AGE_MS,
+} from "./services/kanban-forgejo";
+import {
   executeBootstrapFlow,
   type BootstrapStepResult,
   INITIAL_BOOTSTRAP_STEPS,
@@ -330,6 +335,8 @@ export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddres
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos } from "./factory/factory-adapter";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
+export { fetchLiveKanbanForgejo, getKanbanForgejoPath, KANBAN_FORGEJO_MAX_AGE_MS } from "./services/kanban-forgejo";
+export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
 export const INITIAL_PIPELINE_CARDS: PipelineCard[] = [];
@@ -352,6 +359,9 @@ export function apply(ctx: Context) {
     const [circuitBreakerLoop, setCircuitBreakerLoop] = React.useState<string | null>(null);
     const [totalAceitesBlindados, setTotalAceitesBlindados] = React.useState<number | null>(null);
     const [viewMode, setViewMode] = React.useState<"kanban" | "list">("kanban");
+    // Avisos do Kanban Forgejo
+    const [kanbanAviso, setKanbanAviso] = React.useState<string | null>(null);
+    const [kanbanAvisoSemGeradoEm, setKanbanAvisoSemGeradoEm] = React.useState<boolean>(false);
 
     // Estado da Matrix de Pipeline (5 Raias Determinísticas — sem fallback mockado)
     const [pipelineCards, setPipelineCards] = React.useState<PipelineCard[]>(() => {
@@ -769,10 +779,10 @@ export function apply(ctx: Context) {
     // Auto-carregar estado real dos arquivos da esteira em REPOS/orgfy
     const loadRealState = async () => {
       try {
-        const [live, status, liveCards] = await Promise.all([
+        const [live, status, kanbanSnapshot] = await Promise.all([
           fetchLiveEsteiraState(ctx),
           buildOrgfyStatus(ctx, selectedTenant === "all" ? "orgfy" : selectedTenant),
-          fetchLiveKanbanCards(ctx, { empresa: selectedTenant }),
+          fetchLiveKanbanSnapshot(ctx, { empresa: selectedTenant }),
         ]);
         if (typeof status?.fpy_percent === "number") {
           setFpyRate(status.fpy_percent);
@@ -800,9 +810,13 @@ export function apply(ctx: Context) {
           setRegrasProbatorias(Object.values(live.regrasState.regras));
         }
 
+        // Avisos do Kanban Forgejo
+        setKanbanAviso(kanbanSnapshot.aviso || null);
+        setKanbanAvisoSemGeradoEm(kanbanSnapshot.avisoSemGeradoEm || false);
+
         // Sincroniza cards reais do canvas e esteira (sem fallback mockado)
-        setPipelineCards(liveCards);
-        localStorage.setItem("orgfy_pipeline_cards_v11", JSON.stringify(liveCards));
+        setPipelineCards(kanbanSnapshot.cards);
+        localStorage.setItem("orgfy_pipeline_cards_v11", JSON.stringify(kanbanSnapshot.cards));
       } catch (err: any) {
         console.warn("Erro ao carregar estado real da esteira:", err);
       }
@@ -1897,18 +1911,51 @@ export function apply(ctx: Context) {
             "div",
             {
               style: {
-                display: "grid",
-                gridTemplateColumns: "repeat(5, minmax(260px, 1fr))",
-                gap: "12px",
+                display: "flex",
+                flexDirection: "column",
                 flex: 1,
                 minHeight: 0,
                 height: "100%",
-                alignItems: "stretch",
-                overflowX: "auto",
-                overflowY: "hidden",
-                paddingBottom: "4px",
               },
             },
+            (kanbanAviso || kanbanAvisoSemGeradoEm)
+              ? h(
+                  "div",
+                  {
+                    style: {
+                      padding: "8px 12px",
+                      marginBottom: "8px",
+                      borderRadius: "8px",
+                      backgroundColor: kanbanAvisoSemGeradoEm ? "rgba(239, 68, 68, 0.15)" : "rgba(245, 158, 11, 0.15)",
+                      border: kanbanAvisoSemGeradoEm ? "1px solid rgba(239, 68, 68, 0.3)" : "1px solid rgba(245, 158, 11, 0.3)",
+                      color: kanbanAvisoSemGeradoEm ? "#f87171" : "#f59e0b",
+                      fontSize: "11px",
+                      fontWeight: "600",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    },
+                  },
+                  h("span", null, kanbanAvisoSemGeradoEm ? "⚠" : "⏰"),
+                  h("span", null, kanbanAviso || "quadro sem gerado_em — dados podem estar desatualizados"),
+                )
+              : null,
+            h(
+              "div",
+              {
+                style: {
+                  display: "grid",
+                  gridTemplateColumns: "repeat(5, minmax(260px, 1fr))",
+                  gap: "12px",
+                  flex: 1,
+                  minHeight: 0,
+                  height: "100%",
+                  alignItems: "stretch",
+                  overflowX: "auto",
+                  overflowY: "hidden",
+                  paddingBottom: "4px",
+                },
+              },
             // Raia 1: Triagem & Backlog
             renderColumn(
               "1. Triagem & Backlog",
@@ -2066,6 +2113,7 @@ export function apply(ctx: Context) {
                 )
             )
           )
+        )
         )
       : activeCentralTab === "board"
       ? renderBoardHoldingTab({

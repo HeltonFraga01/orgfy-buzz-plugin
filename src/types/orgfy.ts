@@ -153,7 +153,7 @@ export interface PipelineCard {
   owner?: string;
   prId?: string;
   title: string;
-  priority: "P0" | "P1" | "P2";
+  priority: "P0" | "P1" | "P2" | "P3";
   empresa: string;
   executor: string;
   revisor: string;
@@ -187,6 +187,10 @@ export interface PipelineCard {
   acceptanceCommand?: string;
   acceptanceHash?: string;
   worktreePath?: string;
+  /** URL do card no Forgejo (quando fonte = kanban-forgejo). */
+  url?: string;
+  /** Motivo do bloqueio (quando stage === "despachado" e card vem do Forgejo com etapa "bloqueado"). */
+  motivoBloqueio?: string;
   probes?: {
     http_rota: boolean;
     supabase_rls: boolean;
