@@ -131,10 +131,29 @@ def test_acao_desconhecida_retorna_erro(tmp_path, monkeypatch):
     assert resp == {"ok": False, "erro": "acao desconhecida: executar_qualquer_coisa"}
 
 
-def test_sem_esteira_state_dir_usa_default_sob_home(tmp_path, monkeypatch):
+def test_sem_esteira_state_dir_usa_estado_orgfy_sob_home(tmp_path, monkeypatch):
     mod = _carregar()
     monkeypatch.delenv("ESTEIRA_STATE_DIR", raising=False)
-    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("ORGFY_STATE_DIR", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     resp = json.loads(_via_main(mod, _req("listar"), monkeypatch))
     assert resp == {"ok": True, "arquivos": []}
-    assert mod._wake_outbox_dir() == tmp_path / ".local" / "state" / "orgfy" / "wake_outbox"
+    assert mod._wake_outbox_dir() == tmp_path / ".local" / "state" / "orgfy" / "estado" / "orgfy" / "wake_outbox"
+
+
+def test_orgfy_state_dir_sobrescreve_default(tmp_path, monkeypatch):
+    mod = _carregar()
+    monkeypatch.delenv("ESTEIRA_STATE_DIR", raising=False)
+    monkeypatch.setenv("ORGFY_STATE_DIR", str(tmp_path / "estado"))
+    resp = json.loads(_via_main(mod, _req("listar"), monkeypatch))
+    assert resp == {"ok": True, "arquivos": []}
+    assert mod._wake_outbox_dir() == tmp_path / "estado" / "wake_outbox"
+
+
+def test_esteira_state_dir_sobrescreve_orgfy_state_dir(tmp_path, monkeypatch):
+    mod = _carregar()
+    monkeypatch.setenv("ESTEIRA_STATE_DIR", str(tmp_path / "esteira"))
+    monkeypatch.setenv("ORGFY_STATE_DIR", str(tmp_path / "estado"))
+    resp = json.loads(_via_main(mod, _req("listar"), monkeypatch))
+    assert resp == {"ok": True, "arquivos": []}
+    assert mod._wake_outbox_dir() == tmp_path / "esteira" / "wake_outbox"

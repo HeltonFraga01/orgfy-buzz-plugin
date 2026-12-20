@@ -204,10 +204,12 @@ export function startWakeOutboxBridge(ctx: Context, opts: WakeOutboxBridgeOpts =
       console.warn("[ORGFY] wake_outbox bridge tick falhou:", mensagemDe(err));
     } finally {
       if (running) timer = setTimeout(ciclo, intervalMs);
+      (timer as any)?.unref?.();
     }
   };
 
   timer = setTimeout(ciclo, 0);
+  (timer as any)?.unref?.();
   return {
     stop: () => {
       running = false;
