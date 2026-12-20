@@ -17366,7 +17366,7 @@ function extrairWake(src) {
   return wake;
 }
 function startWakeOutboxBridge(ctx, opts = {}) {
-  var _a, _b;
+  var _a, _b, _c;
   if (typeof ((_a = ctx.host) == null ? void 0 : _a.runCommand) !== "function" || typeof ((_b = ctx.agents) == null ? void 0 : _b.wake) !== "function") {
     return { stop: () => {
     } };
@@ -17375,6 +17375,7 @@ function startWakeOutboxBridge(ctx, opts = {}) {
   let running = true;
   let timer = null;
   const ciclo = async () => {
+    var _a2;
     if (!running) return;
     try {
       const listRaw = await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "listar" }));
@@ -17386,9 +17387,11 @@ function startWakeOutboxBridge(ctx, opts = {}) {
       console.warn("[ORGFY] wake_outbox bridge tick falhou:", mensagemDe(err));
     } finally {
       if (running) timer = setTimeout(ciclo, intervalMs);
+      (_a2 = timer == null ? void 0 : timer.unref) == null ? void 0 : _a2.call(timer);
     }
   };
   timer = setTimeout(ciclo, 0);
+  (_c = timer == null ? void 0 : timer.unref) == null ? void 0 : _c.call(timer);
   return {
     stop: () => {
       running = false;

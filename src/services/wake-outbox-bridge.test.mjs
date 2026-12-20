@@ -241,3 +241,39 @@ test("startWakeOutboxBridge: wake com erro mantem o arquivo no outbox para reten
   assert.ok(wakeErros >= 1, "wake retryou enquanto o arquivo permaneceu no outbox");
   assert.deepEqual(removidos, [], "arquivo nao e removido quando wake falha");
 });
+
+test("startWakeOutboxBridge: aplica .unref() em todos os timers de setTimeout para nao segurar o event loop", async () => {
+  const criados = [];
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const nativos = new Map();
+  globalThis.setTimeout = (fn, delay) => {
+    const timer = { unrefChamado: 0, ref() { return this; }, unref() { this.unrefChamado++; return this; } };
+    criados.push(timer);
+    const id = origSetTimeout(fn, delay);
+    nativos.set(timer, id);
+    return timer; // o modulo chama timer.unref() neste objeto
+  };
+  globalThis.clearTimeout = (timer) => {
+    const id = nativos.get(timer);
+    if (id !== undefined) {
+      origClearTimeout(id);
+      nativos.delete(timer);
+    }
+  };
+  try {
+    const ctx = {
+      host: { runCommand: async () => JSON.stringify({ arquivos: [] }) },
+      agents: { wake: () => {} },
+    };
+    const bridge = startWakeOutboxBridge(ctx, { intervalMs: 999999 });
+    await new Promise((r) => origSetTimeout(r, 60));
+    bridge.stop();
+    await new Promise((r) => origSetTimeout(r, 60));
+    assert.ok(criados.length >= 2, "criou timers de setTimeout (ciclo imediato + intervalo)");
+    assert.ok(criados.every((t) => t.unrefChamado >= 1), "todo timer criado recebe unref()");
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+});

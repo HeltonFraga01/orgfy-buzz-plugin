@@ -28,8 +28,12 @@ def _erro(mensagem: str) -> None:
 
 def _raiz_state() -> Path:
     override = os.environ.get("ESTEIRA_STATE_DIR", "").strip()
-    base = Path(override).expanduser() if override else Path.home() / ".local" / "state" / "orgfy"
-    return base
+    if override:
+        return Path(override).expanduser()
+    override = os.environ.get("ORGFY_STATE_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".local" / "state" / "orgfy" / "estado" / "orgfy"
 
 
 def _wake_outbox_dir() -> Path:
