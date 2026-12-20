@@ -142,7 +142,7 @@ export async function consumirOutboxWakes(
       try {
         await bindContextFn(cardId!);
       } catch (err) {
-        resultado.falhas.push({ arquivo: nome, card_id: cardId ?? undefined, erro: mensagemDe(err) });
+        resultado.falhas.push({ arquivo: nome, card_id: cardId, erro: mensagemDe(err) });
         resultado.ok = false;
         continue;
       }
