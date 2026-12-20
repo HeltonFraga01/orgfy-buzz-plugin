@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { consumirOutboxWakes } from "./wake-outbox-bridge.ts";
+import { consumirOutboxWakes, startWakeOutboxBridge } from "./wake-outbox-bridge.ts";
 
 const fsNode = await import("node:fs/promises");
 
@@ -154,4 +154,90 @@ test("(d) outbox ausente não consome nada e não falha", async () => {
   const res = await consumirOutboxWakes(fora, { fs: fsAdaptor(), wakeFn: () => { throw new Error("não deve chamar"); } });
   assert.deepEqual(res, { ok: true, processados: 0, consumidos: [], invalidos: [], falhas: [] });
   await fs.rm(root, { recursive: true, force: true });
+});
+
+test("startWakeOutboxBridge: runCommand('orgfy-wake-outbox', ...) listar -> ler -> remover e ctx.agents.wake(key, wake) 2-args; stop() interrompe o intervalo", async () => {
+  const arquivos = ["card-9.json"];
+  const conteudos = new Map([
+    [
+      "card-9.json",
+      JSON.stringify({ card_id: "card-9", args: ["agente-delta", { channel: "canal-y", root: "raiz-y", texto: "despacho dois" }] }),
+    ],
+  ]);
+  const removidos = [];
+  const wakeChamadas = [];
+
+  const ctx = {
+    host: {
+      runCommand: async (_id, input) => {
+        const req = JSON.parse(input);
+        if (req.action === "listar") return JSON.stringify({ arquivos: [...arquivos] });
+        if (req.action === "ler") return JSON.stringify({ conteudo: conteudos.get(req.caminho) ?? "{}" });
+        if (req.action === "remover") {
+          removidos.push(req.caminho);
+          const i = arquivos.indexOf(req.caminho);
+          if (i >= 0) arquivos.splice(i, 1);
+          return JSON.stringify({ ok: true });
+        }
+        return null;
+      },
+    },
+    agents: { wake: (key, wake) => wakeChamadas.push([key, wake]) },
+  };
+
+  const bridge = startWakeOutboxBridge(ctx, { intervalMs: 30 });
+  await new Promise((r) => setTimeout(r, 200));
+  bridge.stop();
+  await new Promise((r) => setTimeout(r, 100));
+
+  assert.deepEqual(wakeChamadas, [
+    ["agente-delta", { channel: "canal-y", root: "raiz-y", text: "despacho dois" }],
+  ]);
+  assert.deepEqual(removidos, ["card-9.json"]);
+
+  // stop() interrompe o intervalo: arquivo novo depois do stop nao e consumido
+  arquivos.push("card-10.json");
+  conteudos.set("card-10.json", "{}");
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(removidos, ["card-9.json"]);
+});
+
+test("startWakeOutboxBridge: wake com erro mantem o arquivo no outbox para retentativa", async () => {
+  const arquivos = ["card-3.json"];
+  const conteudos = new Map([
+    [
+      "card-3.json",
+      JSON.stringify({ card_id: "card-3", args: ["agente-epsilon", { channel: "c", root: "r", texto: "x" }] }),
+    ],
+  ]);
+  const removidos = [];
+  let wakeErros = 0;
+
+  const ctx = {
+    host: {
+      runCommand: async (_id, input) => {
+        const req = JSON.parse(input);
+        if (req.action === "listar") return JSON.stringify({ arquivos: [...arquivos] });
+        if (req.action === "ler") return JSON.stringify({ conteudo: conteudos.get(req.caminho) });
+        if (req.action === "remover") {
+          removidos.push(req.caminho);
+          const i = arquivos.indexOf(req.caminho);
+          if (i >= 0) arquivos.splice(i, 1);
+          return JSON.stringify({ ok: true });
+        }
+        return null;
+      },
+    },
+    agents: { wake: () => {
+      wakeErros++;
+      throw new Error("runner fora do ar");
+    } },
+  };
+
+  const bridge = startWakeOutboxBridge(ctx, { intervalMs: 30 });
+  await new Promise((r) => setTimeout(r, 150));
+  bridge.stop();
+
+  assert.ok(wakeErros >= 1, "wake retryou enquanto o arquivo permaneceu no outbox");
+  assert.deepEqual(removidos, [], "arquivo nao e removido quando wake falha");
 });

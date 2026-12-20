@@ -5,6 +5,7 @@
 // preservando o sinal keepAwake, e remove o arquivo consumido.
 // Falha fechada: erro de wake mantém o arquivo no outbox para retentativa.
 // Sem imports de runtime: o sistema de arquivos é injetado (hermético em tmp_path).
+import type { Context } from "@buzz/author";
 
 export interface Wake {
   channel: string;
@@ -161,4 +162,99 @@ export async function consumirOutboxWakes(
   }
 
   return resultado;
+}
+
+/**
+ * Ponte do outbox de wake do host para `ctx.agents.wake`.
+ * - Faz polling em `orgfy-wake-outbox` (listar -> ler -> remover) via
+ *   `ctx.host.runCommand` (sem `node:fs` no renderer: `ctx.host.writeFile`
+ *   e recusado pelo host).
+ * - Para cada evento `.json` valido (`card_id`, `args: [chave, {channel, root, text}]`),
+ *   acorda o agente via `wake(key, wake)` de 2 args e remove o arquivo consumido.
+ * - Evento invalido (JSON ruim ou sem chave/wake): remove o arquivo (veneno)
+ *   e avisa. `wake` com erro: mantem o arquivo no outbox para retentativa.
+ * Retorna `{ stop() }` para desarmar o intervalo (chamado no `dispose` do plugin).
+ */
+export interface WakeOutboxBridgeOpts {
+  /** Intervalo de polling em ms (default 2000). */
+  intervalMs?: number;
+}
+
+export function startWakeOutboxBridge(ctx: Context, opts: WakeOutboxBridgeOpts = {}): { stop(): void } {
+  // Falha fechada: se o host nao expor runCommand ou agentes (ex.: ctx de teste
+  // do verify_plugin), nao inicia polling — apenas devolve um stop no-op.
+  if (typeof ctx.host?.runCommand !== "function" || typeof ctx.agents?.wake !== "function") {
+    return { stop: () => {} };
+  }
+  const intervalMs = Math.max(100, Number(opts.intervalMs ?? 2000));
+  let running = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const ciclo = async (): Promise<void> => {
+    if (!running) return;
+    try {
+      const listRaw = await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "listar" }));
+      const arquivos: string[] = listRaw
+        ? (JSON.parse(listRaw) as { arquivos?: string[] }).arquivos ?? []
+        : [];
+      for (const nome of arquivos.filter((n) => n.endsWith(".json")).sort()) {
+        await processarEventoWakeOutbox(ctx, nome);
+      }
+    } catch (err) {
+      console.warn("[ORGFY] wake_outbox bridge tick falhou:", mensagemDe(err));
+    } finally {
+      if (running) timer = setTimeout(ciclo, intervalMs);
+    }
+  };
+
+  timer = setTimeout(ciclo, 0);
+  return {
+    stop: () => {
+      running = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
+
+async function processarEventoWakeOutbox(ctx: Context, nome: string): Promise<void> {
+  const lerRaw = await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "ler", caminho: nome }));
+  if (!lerRaw) return;
+
+  let conteudo = "";
+  try {
+    const cru = (JSON.parse(lerRaw) as { conteudo?: unknown }).conteudo;
+    conteudo = typeof cru === "string" ? cru : "";
+  } catch {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (json) removido: " + nome);
+    return;
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(conteudo);
+  } catch {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (json) removido: " + nome);
+    return;
+  }
+
+  const args = Array.isArray((payload as { args?: unknown }).args) ? (payload as { args: unknown[] }).args : [];
+  const chave = typeof args[0] === "string" ? args[0] : undefined;
+  const wake = extrairWake(args[1]);
+  if (!chave || !wake) {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (sem chave/wake) removido: " + nome);
+    return;
+  }
+
+  try {
+    ctx.agents.wake(chave, wake);
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+  } catch (err) {
+    console.warn("[ORGFY] wake falhou para " + nome + ": " + mensagemDe(err) + " — arquivo mantido para retentativa");
+  }
 }

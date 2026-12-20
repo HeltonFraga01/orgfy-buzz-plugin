@@ -17349,6 +17349,91 @@ async function hydrateIssueDetail(ctx, card) {
     progress: parseCardProgress(cardMd)
   };
 }
+function ehObjeto(v2) {
+  return typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+}
+function mensagemDe(erro) {
+  return erro instanceof Error ? erro.message : String(erro);
+}
+function extrairWake(src) {
+  if (!ehObjeto(src)) return null;
+  const channel = String(src.channel ?? src.channel_id ?? "");
+  const root = String(src.root ?? src.root_id ?? "");
+  const text = String(src.text ?? src.texto ?? "");
+  if (!channel || !root) return null;
+  const wake = { channel, root, text };
+  if (src.keepAwake !== void 0) wake.keepAwake = Boolean(src.keepAwake);
+  return wake;
+}
+function startWakeOutboxBridge(ctx, opts = {}) {
+  var _a, _b;
+  if (typeof ((_a = ctx.host) == null ? void 0 : _a.runCommand) !== "function" || typeof ((_b = ctx.agents) == null ? void 0 : _b.wake) !== "function") {
+    return { stop: () => {
+    } };
+  }
+  const intervalMs = Math.max(100, Number(opts.intervalMs ?? 2e3));
+  let running = true;
+  let timer = null;
+  const ciclo = async () => {
+    if (!running) return;
+    try {
+      const listRaw = await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "listar" }));
+      const arquivos = listRaw ? JSON.parse(listRaw).arquivos ?? [] : [];
+      for (const nome of arquivos.filter((n) => n.endsWith(".json")).sort()) {
+        await processarEventoWakeOutbox(ctx, nome);
+      }
+    } catch (err) {
+      console.warn("[ORGFY] wake_outbox bridge tick falhou:", mensagemDe(err));
+    } finally {
+      if (running) timer = setTimeout(ciclo, intervalMs);
+    }
+  };
+  timer = setTimeout(ciclo, 0);
+  return {
+    stop: () => {
+      running = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    }
+  };
+}
+async function processarEventoWakeOutbox(ctx, nome) {
+  const lerRaw = await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "ler", caminho: nome }));
+  if (!lerRaw) return;
+  let conteudo = "";
+  try {
+    const cru = JSON.parse(lerRaw).conteudo;
+    conteudo = typeof cru === "string" ? cru : "";
+  } catch {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (json) removido: " + nome);
+    return;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(conteudo);
+  } catch {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (json) removido: " + nome);
+    return;
+  }
+  const args = Array.isArray(payload.args) ? payload.args : [];
+  const chave = typeof args[0] === "string" ? args[0] : void 0;
+  const wake = extrairWake(args[1]);
+  if (!chave || !wake) {
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+    console.warn("[ORGFY] wake_outbox evento invalido (sem chave/wake) removido: " + nome);
+    return;
+  }
+  try {
+    ctx.agents.wake(chave, wake);
+    await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
+  } catch (err) {
+    console.warn("[ORGFY] wake falhou para " + nome + ": " + mensagemDe(err) + " — arquivo mantido para retentativa");
+  }
+}
 const BOARD_APPROVALS_PATH = joinHome(".buzz", ".scratch", "board-approvals.json");
 const BUZZ_AGENT_STATE_DIR = "";
 function isPlaceholderHex(val) {
@@ -77386,6 +77471,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
     }
   }
   const stopAutoReconciler = startAutoAgentModelReconciler(ctx);
+  const stopWakeOutboxBridge = startWakeOutboxBridge(ctx);
   registerClaudeExternoAgentType(ctx);
   if ((_c = ctx.agents) == null ? void 0 : _c.addTool) {
     try {
@@ -77416,6 +77502,10 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
     ctx.on("dispose", () => {
       try {
         stopAutoReconciler();
+      } catch (_e) {
+      }
+      try {
+        stopWakeOutboxBridge.stop();
       } catch (_e) {
       }
       if (mcpServerInstance == null ? void 0 : mcpServerInstance.close) {
