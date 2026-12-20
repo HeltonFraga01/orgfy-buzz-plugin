@@ -170,6 +170,16 @@
         ],
         "maxInputBytes": 8192,
         "maxOutputBytes": 4096
+      },
+      {
+        "id": "orgfy-wake-outbox",
+        "program": "python3",
+        "args": [
+          "-c",
+          "import os,runpy,sys; p=os.path.expanduser('~/.buzz/REPOS/orgfy-buzz-plugin/scripts/wake_outbox_io.py'); sys.argv=[p]; runpy.run_path(p,run_name='__main__')"
+        ],
+        "maxInputBytes": 65536,
+        "maxOutputBytes": 1048576
       }
     ]
   }

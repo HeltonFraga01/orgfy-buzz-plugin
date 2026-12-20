@@ -207,6 +207,7 @@ import {
   startAutoAgentModelReconciler,
 } from "./services/model-failover";
 export { VERIFIED_TOOLCALL_FAILOVER_CHAIN, isUnsupportedAgentModel, ORGFY_FAILOVER_REQUEST_EVENT, reconcileAgentsViaBuzzApi, requestModelFailover, startAutoAgentModelReconciler };
+import { startWakeOutboxBridge } from "./services/wake-outbox-bridge";
 import {
   fetchResolvedArchive,
   searchResolvedArchive,
@@ -2398,6 +2399,9 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
   // ── AUTO-RECONCILIADOR EVAL-FIRST DE MODELOS NO BOOT + PERIÓDICO (ctx.agents.save) ──
   const stopAutoReconciler = startAutoAgentModelReconciler(ctx);
 
+  // ── WAKE OUTBOX: ponte do outbox do host (wake_outbox/) para ctx.agents.wake (FM6-PLUGIN-WIRING) ──
+  const stopWakeOutboxBridge = startWakeOutboxBridge(ctx);
+
   // ── TIPO DE AGENTE HOSPEDADO: Claude Code (externo), chave no Keychain + NIP-OA do dono ──
   registerClaudeExternoAgentType(ctx);
 
@@ -2435,6 +2439,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
   if ((ctx as any).on) {
     (ctx as any).on("dispose", () => {
       try { stopAutoReconciler(); } catch (_e) {}
+      try { stopWakeOutboxBridge.stop(); } catch (_e) {}
       if (mcpServerInstance?.close) {
         try {
           mcpServerInstance.close();
