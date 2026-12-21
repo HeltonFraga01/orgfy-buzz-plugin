@@ -1,4 +1,4 @@
-// Portão de desenho das cenas 3D: só desenha com a cena na tela e a aba visível,
+// Adaptado de CodeDen (MIT) commit b0b2a5a (stage.ts) — portão de desenho: só desenha com a cena na tela e a aba visível,
 // e a IDLE_FPS quadros por segundo quando ninguém mexe nela (como o stage.ts da Fábrica).
 
 export const IDLE_FPS = 30;

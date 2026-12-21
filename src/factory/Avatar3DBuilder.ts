@@ -1,5 +1,5 @@
-// Personagens da Torre e da Sala do Conselho: tier, cores por arquétipo e o boneco único do crew-figure,
-// o mesmo da Fábrica (crewGeometry do CodeDen, MIT commit b0b2a5a).
+// Adaptado de CodeDen (MIT) commit b0b2a5a — personagens da Torre e da Sala do Conselho: tier, cores por
+// arquétipo e o boneco único do crew-figure, o mesmo da Fábrica.
 
 import type * as THREE from "three";
 import type { Kit } from "./codeden-floor/floor/kit";

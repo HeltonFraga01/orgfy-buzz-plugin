@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/*
 // Sala de Reunião do Conselho da Holding (Boardroom 3D) reconstruída no mesmo motor isométrico,
 // iluminação com sombras suaves, paleta dinâmica do Buzz (readPalette + MutationObserver) e
-// o boneco único do crew-figure, o mesmo do Andar 3D.
+// o boneco único do crew-figure (crewGeometry), o mesmo do Andar 3D.
 
 import * as THREE from "three";
 import type { Context } from "@buzz/author";

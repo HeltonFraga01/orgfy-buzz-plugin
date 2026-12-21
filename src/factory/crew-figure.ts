@@ -1,4 +1,4 @@
-// Boneco único do OrgFy: o mesmo crewGeometry da Fábrica (CodeDen, MIT), montado em malhas comuns
+// Adaptado de CodeDen (MIT) commit b0b2a5a — boneco único do OrgFy: o crewGeometry da Fábrica em malhas comuns
 // para a Torre e a Sala do Conselho, com as cores do arquétipo, o crachá de tier e o acessório do papel.
 import * as THREE from "three";
 import type { Avatar3DHandle, AvatarTierKind } from "./Avatar3DBuilder";
@@ -143,6 +143,20 @@ export function buildCrewFigure(
   add(upper, geo.badge, badgeOf(kit, input.tierKind, input.badgeLabel), false);
   const tint = (c: AccentColour) => (c === "accent" ? roleAccent : c === "steel" ? p.steel : p.ink);
   for (const a of WORN[role] ?? []) add(upper, geo[a.part], clay(tint(a.colour)));
+  // Pin dourado "Mônaco" na lapela para a diretoria e o Conselho (tier persistente)
+  if (input.tierKind === "persistent" && !planned) {
+    const pin = new THREE.Group();
+    pin.position.set(-0.075, 0.245, 0.096);
+    upper.add(pin);
+    const stripe = (rgb: Rgb, y: number, h: number) => {
+      const m = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.03, h, 0.008)), clay(rgb));
+      m.position.y = y;
+      pin.add(m);
+    };
+    stripe([0.98, 0.8, 0.08], 0, 0.03);
+    stripe([0.09, 0.64, 0.29], -0.002, 0.006);
+    stripe([0.11, 0.31, 0.85], -0.008, 0.006);
+  }
 
   const sleeveL = add(upper, geo.sleeve, clay(input.shirt));
   const sleeveR = add(upper, geo.sleeve, clay(input.shirt));
