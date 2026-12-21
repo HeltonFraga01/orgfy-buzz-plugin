@@ -10,6 +10,7 @@ import os
 import sys
 import json
 import hashlib
+from pathlib import Path
 
 PLUGIN_DIR = Path.home() / ".buzz" / "REPOS" / "orgfy-buzz-plugin"
 MANIFEST_PATH = os.path.join(PLUGIN_DIR, "manifest.json")
