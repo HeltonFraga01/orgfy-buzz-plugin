@@ -75,10 +75,9 @@ describe("CI Workflow - FM8-PLUGIN-CI", () => {
   it("todos os passos após o Checkout rodam na pasta do checkout (working-directory)", () => {
     const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
     const content = readFileSync(workflowPath, "utf-8");
-    assert.ok(
-      content.includes("working-directory: ${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin"),
-      "defaults.run.working-directory deve apontar para a pasta do checkout"
-    );
+    assert.ok(!content.includes("\n    defaults:"), "nao usar defaults.run.working-directory (quebra Checkout em 0s)");
+    const ocorrencias = content.split("working-directory: .buzz/REPOS/orgfy-buzz-plugin").length - 1;
+    assert.ok(ocorrencias >= 6, `esperado >= 6 steps com working-directory relativo, achado ${ocorrencias}`);
     const checkoutIdx = content.indexOf("- name: Checkout");
     assert.ok(checkoutIdx >= 0, "passo Checkout deve existir");
     const aposCheckout = content.slice(checkoutIdx);
