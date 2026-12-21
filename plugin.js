@@ -205,6 +205,13 @@ function etapaIndicaAtiva(etapa) {
   const e = String(etapa || "").trim().toLowerCase();
   return e !== "" && e !== "sumido" && e !== "ocioso" && e !== "desconhecida";
 }
+function etapaDoCard(cardPorId, cardAtual, etapaFallback) {
+  const card = cardPorId.get(cardAtual);
+  if (card && typeof card.etapa === "string" && card.etapa.trim() !== "") {
+    return card.etapa.trim();
+  }
+  return String(etapaFallback || "").trim() || "desconhecida";
+}
 function buildLiveCrewPonte(snapshot) {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return [];
   const agentes = snapshot.agentes;
@@ -222,8 +229,7 @@ function buildLiveCrewPonte(snapshot) {
     if (String(a.papel || "").trim().toLowerCase() !== "ponte") continue;
     const cardAtual = String(a.card_atual || "").trim();
     if (!cardAtual) continue;
-    const card = cardPorId.get(cardAtual);
-    const etapa = card && typeof card.etapa === "string" && card.etapa.trim() !== "" ? card.etapa.trim() : String(a.etapa_atual || "").trim() || "desconhecida";
+    const etapa = etapaDoCard(cardPorId, cardAtual, a.etapa_atual);
     crew.push({
       key: String(a.nome || cardAtual),
       name: String(a.nome || "Agente Ponte"),
