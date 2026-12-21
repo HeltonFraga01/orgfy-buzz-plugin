@@ -71,4 +71,18 @@ describe("CI Workflow - FM8-PLUGIN-CI", () => {
     assert.ok(pkg.scripts.test.includes("skills/**/*.test.mjs"), "script test deve cobrir skills/**/*.test.mjs");
     assert.ok(pkg.scripts.test.includes("tests/**/*.test.mjs"), "script test deve cobrir tests/**/*.test.mjs");
   });
+
+  it("todos os passos após o Checkout rodam na pasta do checkout (working-directory)", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(
+      content.includes("working-directory: ${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin"),
+      "defaults.run.working-directory deve apontar para a pasta do checkout"
+    );
+    const checkoutIdx = content.indexOf("- name: Checkout");
+    assert.ok(checkoutIdx >= 0, "passo Checkout deve existir");
+    const aposCheckout = content.slice(checkoutIdx);
+    assert.ok(!aposCheckout.includes("cd ${{ github.workspace }}"), "sem cd para a raiz do workspace após o Checkout");
+    assert.ok(!aposCheckout.includes('cd "$GITHUB_WORKSPACE"'), "sem cd para $GITHUB_WORKSPACE após o Checkout");
+  });
 });
