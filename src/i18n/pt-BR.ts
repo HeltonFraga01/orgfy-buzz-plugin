@@ -43,7 +43,6 @@ export const PT_BR = {
     dismiss: "Dispensar",
   },
   pipelines: {
-    title: "Pipelines ao vivo",
     subtitle: "Fluxo real da esteira OrgFy: clique em um #id para abrir o card, CI ou sessão do agente.",
     scoutLabel: "Sol PO · Discovery",
     scoutBadge: "PO · Discovery",
