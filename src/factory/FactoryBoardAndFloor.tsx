@@ -204,7 +204,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       h(
         "span",
         { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
-        `${needsYou} precisam de você`
+        `${needsYou ?? CARTAO_SEM_DADOS} precisam de você`
       ),
       h(
         "span",
