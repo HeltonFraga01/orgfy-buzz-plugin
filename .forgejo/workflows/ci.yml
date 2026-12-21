@@ -1,0 +1,123 @@
+name: OrgFy Plugin CI
+
+# CI para o plugin orgfy-buzz-plugin
+# Rode em pull_request e push na main
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+# A cada PR, cancela run anterior do mesmo ref; push na main não cancela
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: plugin/ci
+    runs-on: orgfy-ci-swarm
+    timeout-minutes: 40
+    env:
+      PYTHONFAULTHANDLER: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      CI_SKIP_HOLDOUT: "1"
+      CI_PARALELO: "1"
+      CI_PYTEST_WORKERS: "3"
+      PYTEST_XDIST_AUTO_NUM_WORKERS: "3"
+      ORGFY_TEST_REAL_HOME: ${{ github.workspace }}
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          TARGET_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null)
+
+          CHECKOUT_DIR="${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin"
+          mkdir -p "$CHECKOUT_DIR"
+          cd "$CHECKOUT_DIR"
+
+          if [ ! -d .git ]; then
+            git init -q .
+          fi
+          if git remote get-url origin >/dev/null 2>&1; then
+            git remote set-url origin "$REPO_URL"
+          else
+            git remote add origin "$REPO_URL"
+          fi
+
+          git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --no-tags origin \
+            +refs/heads/main:refs/remotes/origin/main
+
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --no-tags origin "$PR_BASE_SHA"
+            git update-ref refs/remotes/origin/main "$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_REF" ] && [ "$PR_BASE_REF" != "main" ]; then
+            git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --no-tags origin \
+              "+refs/heads/${PR_BASE_REF}:refs/remotes/origin/main"
+          fi
+
+          git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+          git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --no-tags origin "$TARGET_SHA"
+          git checkout -q --force "$TARGET_SHA"
+          git clean -fdq
+          git rev-parse --verify origin/main >/dev/null
+          git log --oneline -1
+
+      - name: Instalar pnpm (versão 10.32.1)
+        run: |
+          set -o pipefail
+          npm install -g pnpm@10.32.1 2>&1 | tee /tmp/plugin-ci-last.log
+
+      - name: Instalar dependências (node_modules)
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        run: |
+          set -o pipefail
+          echo '=== pnpm install ===' >> /tmp/plugin-ci-last.log
+          pnpm install --frozen-lockfile 2>&1 | tee -a /tmp/plugin-ci-last.log
+
+      - name: Typecheck TypeScript
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        run: |
+          set -o pipefail
+          echo '=== tsc ===' >> /tmp/plugin-ci-last.log
+          ./node_modules/.bin/tsc --noEmit 2>&1 | tee -a /tmp/plugin-ci-last.log
+
+      - name: Build plugin
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        run: |
+          set -o pipefail
+          echo '=== build ===' >> /tmp/plugin-ci-last.log
+          pnpm build 2>&1 | tee -a /tmp/plugin-ci-last.log
+
+      - name: Verificar plugin.js atualizado
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        run: |
+          set -o pipefail
+          echo '=== diff plugin.js ===' >> /tmp/plugin-ci-last.log
+          git diff --stat plugin.js 2>&1 | tee -a /tmp/plugin-ci-last.log
+          git diff --exit-code plugin.js
+
+      - name: Testes Node.js (njs)
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        env:
+          NODE_OPTIONS: "--experimental-strip-types"
+        run: |
+          set -o pipefail
+          echo '=== pnpm test ===' >> /tmp/plugin-ci-last.log
+          pnpm test 2>&1 | tee -a /tmp/plugin-ci-last.log
+
+      - name: Testes Python
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        run: |
+          set -o pipefail
+          echo '=== pytest ===' >> /tmp/plugin-ci-last.log
+          python3 -m pytest -q scripts/tests 2>&1 | tee -a /tmp/plugin-ci-last.log

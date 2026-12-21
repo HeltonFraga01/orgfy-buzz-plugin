@@ -2510,9 +2510,9 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.equal(rCrit.delivered, true);
     assert.equal(delivered.length, 1);
 
-    // 5. Pinagem SHA-256 dos 8 scripts do orgfy + 3 do próprio plugin em host.commands (hermético; AUD-E-M6)
+    // 5. Pinagem SHA-256 dos 8 scripts do orgfy + 4 do próprio plugin em host.commands (hermético; AUD-E-M6)
     assert.equal(orgfyMod.PINNED_HOST_COMMANDS.length, 8);
-    assert.equal(orgfyMod.PINNED_PLUGIN_COMMANDS.length, 3);
+    assert.equal(orgfyMod.PINNED_PLUGIN_COMMANDS.length, 4);
     assert.equal(await orgfyMod.computeUtf8Sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     assert.equal(orgfyMod.computeUtf8Sha256PureJs("hello"), "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
     const auditMissing = await orgfyMod.auditAllHostCommandsIntegrity({
@@ -2520,8 +2520,8 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         readFile: async (p) => hermeticReadFileSync(p),
       },
     });
-    assert.equal(auditMissing.total, 11);
-    assert.equal(auditMissing.unreadable, 11);
+    assert.equal(auditMissing.total, 12);
+    assert.equal(auditMissing.unreadable, 12);
     for (const spec of orgfyMod.PINNED_HOST_COMMANDS) {
       assert.match(spec.sha256, /^[0-9a-f]{64}$/);
       writeHermeticFixture(`.buzz/REPOS/orgfy/${spec.scriptPath}`, `# fixture ${spec.id}\n`);
@@ -2535,8 +2535,8 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
         readFile: async (p) => hermeticReadFileSync(p),
       },
     });
-    assert.equal(auditDrift.total, 11);
-    assert.equal(auditDrift.mismatches, 11);
+    assert.equal(auditDrift.total, 12);
+    assert.equal(auditDrift.mismatches, 12);
     assert.equal(auditDrift.unreadable, 0);
 
     // 6. CRDT Conselho & Locks Distribuídos
