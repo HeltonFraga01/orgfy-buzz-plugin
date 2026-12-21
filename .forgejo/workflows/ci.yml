@@ -74,34 +74,48 @@ jobs:
 
       - name: Instalar pnpm (versão 10.32.1)
         run: |
-          npm install -g pnpm@10.32.1
+          set -o pipefail
+          npm install -g pnpm@10.32.1 2>&1 | tee /tmp/plugin-ci-last.log
 
       - name: Instalar dependências (node_modules)
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
-          pnpm install --frozen-lockfile
+          set -o pipefail
+          echo '=== pnpm install ===' >> /tmp/plugin-ci-last.log
+          pnpm install --frozen-lockfile 2>&1 | tee -a /tmp/plugin-ci-last.log
 
       - name: Typecheck TypeScript
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
-          ./node_modules/.bin/tsc --noEmit
+          set -o pipefail
+          echo '=== tsc ===' >> /tmp/plugin-ci-last.log
+          ./node_modules/.bin/tsc --noEmit 2>&1 | tee -a /tmp/plugin-ci-last.log
 
       - name: Build plugin
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
-          pnpm build
+          set -o pipefail
+          echo '=== build ===' >> /tmp/plugin-ci-last.log
+          pnpm build 2>&1 | tee -a /tmp/plugin-ci-last.log
 
       - name: Verificar plugin.js atualizado
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
+          set -o pipefail
+          echo '=== diff plugin.js ===' >> /tmp/plugin-ci-last.log
+          git diff --stat plugin.js 2>&1 | tee -a /tmp/plugin-ci-last.log
           git diff --exit-code plugin.js
 
       - name: Testes Node.js (njs)
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
-          pnpm test
+          set -o pipefail
+          echo '=== pnpm test ===' >> /tmp/plugin-ci-last.log
+          pnpm test 2>&1 | tee -a /tmp/plugin-ci-last.log
 
       - name: Testes Python
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
-          python3 -m pytest -q scripts/tests
+          set -o pipefail
+          echo '=== pytest ===' >> /tmp/plugin-ci-last.log
+          python3 -m pytest -q scripts/tests 2>&1 | tee -a /tmp/plugin-ci-last.log
