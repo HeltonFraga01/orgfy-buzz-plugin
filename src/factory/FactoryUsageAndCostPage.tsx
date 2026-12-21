@@ -10,6 +10,14 @@ export type UsageRangePreset = "1d" | "7d" | "30d" | "90d";
 export type UsageDimension = "provider" | "model" | "tier" | "project" | "role" | "source";
 export type UsageMetric = "cost" | "tokens";
 
+/** Define se o rotulo do eixo X aparece no indice dado, evitando colisao com o ultimo tick (N=30, N=90). */
+export function deveExibirRotuloEixoX(indice: number, total: number): boolean {
+  if (total <= 0 || indice < 0 || indice >= total) return false;
+  if (total <= 10) return true;
+  const passo = total <= 34 ? 2 : Math.ceil(total / 15);
+  return indice === total - 1 || (indice % passo === 0 && total - 1 - indice >= passo);
+}
+
 export interface FactoryUsageAndCostProps {
   h: any;
   tenant: string;
@@ -792,7 +800,7 @@ export function renderFactoryUsageAndCostPage(props: FactoryUsageAndCostProps) {
                         })
                       : null;
                   }),
-                  (dailyBuckets.length <= 10 || i % 2 === 0 || i === dailyBuckets.length - 1) &&
+                  deveExibirRotuloEixoX(i, dailyBuckets.length) &&
                     h("text", { x: x + barW / 2, y: 190, textAnchor: "middle", fill: "var(--muted-foreground)", fontSize: "10" }, b.label)
                 );
               })

@@ -21095,7 +21095,7 @@ function renderFactoryOverviewPanel(props) {
             h(
               "div",
               { className: "of-muted", style: { marginTop: "2px", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-              props.isBoardTenant ? "Pautas escaladas → comitês técnicos · Bestie (OrgFy Iris) aciona o Fundador." : status.limits.autoMerge ? "Issues NIP-34 nas pipelines · auto-merge ativo quando os checks passam." : "Issues NIP-34 nas pipelines · revisão L-01 e aprovação manual."
+              props.isBoardTenant ? "Pautas escaladas → comitês técnicos · Bestie (OrgFy Iris) aciona o Fundador." : status.limits.autoMerge ? "Cards Forgejo na esteira · auto-merge ativo quando os checks passam." : "Cards Forgejo na esteira · revisão L-01 e aprovação manual."
             )
           ),
           h(
@@ -66566,6 +66566,12 @@ function renderAutomationEditor(props) {
     )
   );
 }
+function deveExibirRotuloEixoX(indice, total) {
+  if (total <= 0 || indice < 0 || indice >= total) return false;
+  if (total <= 10) return true;
+  const passo = total <= 34 ? 2 : Math.ceil(total / 15);
+  return indice === total - 1 || indice % passo === 0 && total - 1 - indice >= passo;
+}
 const SERIES_COLORS = [
   "#3b82f6",
   // blue
@@ -67216,7 +67222,7 @@ function renderFactoryUsageAndCostPage(props) {
                   opacity: isHovered ? 1 : 0.88
                 }) : null;
               }),
-              (dailyBuckets.length <= 10 || i % 2 === 0 || i === dailyBuckets.length - 1) && h("text", { x: x + barW / 2, y: 190, textAnchor: "middle", fill: "var(--muted-foreground)", fontSize: "10" }, b.label)
+              deveExibirRotuloEixoX(i, dailyBuckets.length) && h("text", { x: x + barW / 2, y: 190, textAnchor: "middle", fill: "var(--muted-foreground)", fontSize: "10" }, b.label)
             );
           })
         ),
@@ -75842,7 +75848,7 @@ Nota: ${evidence.note}`
               "div",
               { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
               h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
-              h("span", { className: "of-mono of-muted" }, "· Cortexx")
+              h("span", { className: "of-mono of-muted" }, "· NexusMind")
             ) : h(
               "div",
               { style: { display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
@@ -77175,6 +77181,7 @@ export {
   createQuestionCardsPanel,
   createTabErrorBoundary,
   decodeReadFileResult,
+  deveExibirRotuloEixoX,
   dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
   evaluateHoldingSystemHealth,
