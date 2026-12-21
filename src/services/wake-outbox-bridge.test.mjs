@@ -202,6 +202,48 @@ test("startWakeOutboxBridge: runCommand('orgfy-wake-outbox', ...) listar -> ler 
   assert.deepEqual(removidos, ["card-9.json"]);
 });
 
+test("startWakeOutboxBridge: resolve nome de agente via snapshot.agents e aceita topLevel=true sem root", async () => {
+  const arquivos = ["card-tl.json"];
+  const conteudos = new Map([
+    [
+      "card-tl.json",
+      JSON.stringify({
+        card_id: "card-tl",
+        args: ["OrgFy Atlas", { channel_id: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03", topLevel: true, texto: "executar card" }],
+      }),
+    ],
+  ]);
+  const wakeChamadas = [];
+  const removidos = [];
+  const ctx = {
+    host: {
+      runCommand: async (_id, input) => {
+        const req = JSON.parse(input);
+        if (req.action === "listar") return JSON.stringify({ arquivos: [...arquivos] });
+        if (req.action === "ler") return JSON.stringify({ conteudo: conteudos.get(req.caminho) ?? "{}" });
+        if (req.action === "remover") {
+          removidos.push(req.caminho);
+          const i = arquivos.indexOf(req.caminho);
+          if (i >= 0) arquivos.splice(i, 1);
+          return JSON.stringify({ ok: true });
+        }
+        return null;
+      },
+    },
+    agents: {
+      snapshot: () => ({ agents: [{ key: "buzz.goose/atlas-key", pubkey: "bbc9", name: "OrgFy Atlas" }] }),
+      wake: (key, wake) => wakeChamadas.push([key, wake]),
+    },
+  };
+  const bridge = startWakeOutboxBridge(ctx, { intervalMs: 30 });
+  await new Promise((r) => setTimeout(r, 150));
+  bridge.stop();
+  assert.deepEqual(wakeChamadas, [
+    ["buzz.goose/atlas-key", { channel: "e445491d-2fb3-4ebd-8e2e-f6813c33fb03", topLevel: true, text: "executar card" }],
+  ]);
+  assert.deepEqual(removidos, ["card-tl.json"]);
+});
+
 test("startWakeOutboxBridge: wake com erro mantem o arquivo no outbox para retentativa", async () => {
   const arquivos = ["card-3.json"];
   const conteudos = new Map([
