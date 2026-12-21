@@ -121,6 +121,29 @@ function inferCardSlugCandidates(card: PipelineCard): string[] {
   return Array.from(new Set(candidates));
 }
 
+/* Lê cards/<SLUG>.md em disco. IDs do Forgejo (dono/repo#N) nao possuem card
+   em disco: isForgejoCard verdadeiro retorna vazio sem tocar no filesystem. */
+async function lerCardDoDisco(
+  ctx: Context,
+  card: PipelineCard,
+  isForgejoCard: boolean
+): Promise<{ cardMd: string | null; cardFileFound: string | null }> {
+  let cardMd: string | null = null;
+  let cardFileFound: string | null = null;
+  if (!isForgejoCard) {
+    for (const slug of inferCardSlugCandidates(card)) {
+      const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
+      const txt = await safeReadText(ctx, path);
+      if (txt) {
+        cardMd = txt;
+        cardFileFound = `cards/${slug}.md`;
+        break;
+      }
+    }
+  }
+  return { cardMd, cardFileFound };
+}
+
 export async function hydrateIssueDetail(
   ctx: Context,
   card: PipelineCard
@@ -129,23 +152,21 @@ export async function hydrateIssueDetail(
   const shortId = fullId.slice(0, 8).toLowerCase();
   const empresa = String(card.empresa || "orgfy").trim().toLowerCase();
 
-  // 1. Tentar ler cards/<SLUG>.md real em disco
-  let cardMd: string | null = null;
-  let cardFileFound: string | null = null;
-  for (const slug of inferCardSlugCandidates(card)) {
-    const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
-    const txt = await safeReadText(ctx, path);
-    if (txt) {
-      cardMd = txt;
-      cardFileFound = `cards/${slug}.md`;
-      break;
-    }
-  }
+  // IDs do Forgejo (dono/repo#N, ex.: orgfy/orgfy#412) nao possuem card em
+  // cards/<SLUG>.md: usam so os campos do snapshot (titulo, etapa, prioridade,
+  // executor, revisores, ultimo_efeito_em, url) e nao leem nenhum arquivo de
+  // cards em disco nem a thread NIP-34 do relay.
+  const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+  const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
+
+  // 1. Tentar ler cards/<SLUG>.md real em disco (ids antigos apenas;
+  // ids do Forgejo pulam essa leitura inteiramente).
+  const { cardMd, cardFileFound } = await lerCardDoDisco(ctx, card, isForgejoCard);
 
   // 2. Leituras paralelas de aceite real, locks, manifesto da empresa, identidades e transições
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] =
     await Promise.all([
-      fullId
+      fullId && !isForgejoCard
         ? safeReadJson<any>(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
             (v) => v ?? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
           )
