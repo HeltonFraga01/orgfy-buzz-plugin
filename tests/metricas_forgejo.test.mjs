@@ -79,18 +79,21 @@ describe("Cartões Métricas Forgejo", () => {
     );
   });
 
-  it("com snapshot sem kpis/agentes ainda usa 0 e total conhecido", () => {
+  it("com snapshot sem kpis mostra 'sem dados' (nunca inventa 0) e agentes vazio nunca vira 0/1", () => {
     const result = montarCartoesMetricasForgejo(SNAPSHOT_SEM_KPIS);
+    assert.equal(result.mergesHoje.valor, CARTAO_SEM_DADOS);
+    assert.equal(result.mergesHoje.fonte, "sem-dados");
+    assert.equal(result.precisamDeVoce.valor, CARTAO_SEM_DADOS);
+    assert.equal(result.prsParados2h.valor, CARTAO_SEM_DADOS);
+    assert.equal(result.falhas.valor, CARTAO_SEM_DADOS);
+    assert.equal(result.trabalhadoresPonte.valor, "1/2");
+    assert.equal(result.fpyReal.valor, CARTAO_SEM_DADOS);
 
-    // Quando kpis está vazio, usa 0 (padrão ?? 0)
-    assert.equal(result.mergesHoje.valor, 0, "kpis vazio: mergesHoje deve ser 0");
-    assert.equal(result.precisamDeVoce.valor, 0, "kpis vazio: precisamDeVoce deve ser 0");
-    assert.equal(result.prsParados2h.valor, 0, "kpis vazio: prsParados2h deve ser 0");
-    assert.equal(result.falhas.valor, 0, "kpis vazio: falhas deve ser 0");
-    // A é "executando" (ativo), B é "sumido" (inativo): 1 ativo de 2
-    assert.equal(result.trabalhadoresPonte.valor, "1/2", "kpis/agentes vazios: trabalhadoresPonte deve ser 1/2");
-    // fpyReal permanece "sem dados"
-    assert.equal(result.fpyReal.valor, CARTAO_SEM_DADOS, "fpyReal permanece 'sem dados'");
+    const vazio = montarCartoesMetricasForgejo({ schema_version: "1.0.0", gerado_em: "2026-12-21T02:40:00Z", kpis: { merges_hoje: 0 }, agentes: [] });
+    assert.equal(vazio.mergesHoje.valor, 0, "zero explicito no snapshot deve mostrar 0");
+    assert.equal(vazio.mergesHoje.fonte, "forgejo");
+    assert.equal(vazio.trabalhadoresPonte.valor, CARTAO_SEM_DADOS, "agentes [] nunca deve virar 0/1");
+    assert.equal(vazio.trabalhadoresPonte.fonte, "sem-dados");
   });
 
   it("não deve acessar painel-orgfy.json (função é pura, sem efeitos colaterais de leitura)", () => {

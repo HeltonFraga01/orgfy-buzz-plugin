@@ -98,38 +98,25 @@ function montarCartoesMetricasForgejo(snap) {
       fpyReal: { label: "FPY real", valor: semValor, fonte: semFonte }
     };
   }
-  const kpis = snap.kpis ?? {};
+  const kpis = snap.kpis && typeof snap.kpis === "object" ? snap.kpis : {};
   const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
-  const mergesHoje = Number(kpis.merges_hoje ?? 0);
-  const precisamDeVoce = Number(kpis.precisam_de_voce ?? 0);
-  const prsParados2h = Number(kpis.prs_parados_2h ?? 0);
-  const falhas = Number(kpis.falhas ?? 0);
-  const ativos = ag.filter(
-    (a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido"
-  ).length;
-  const total = Math.max(1, ag.length);
+  const kpiCard = (label, raw) => {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return { label, valor: raw, fonte: "forgejo" };
+    }
+    return { label, valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  };
+  const trabalhadoresPonte = ag.length > 0 ? {
+    label: "Trabalhadores da ponte",
+    valor: `${ag.filter((a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido").length}/${ag.length}`,
+    fonte: "forgejo"
+  } : { label: "Trabalhadores da ponte", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
   return {
-    mergesHoje: {
-      label: "Merges hoje",
-      valor: mergesHoje,
-      fonte: "forgejo"
-    },
-    precisamDeVoce: {
-      label: "Precisam de você",
-      valor: precisamDeVoce,
-      fonte: "forgejo"
-    },
-    prsParados2h: {
-      label: "PRs parados > 2h",
-      valor: prsParados2h,
-      fonte: "forgejo"
-    },
-    falhas: { label: "Falhas", valor: falhas, fonte: "forgejo" },
-    trabalhadoresPonte: {
-      label: "Trabalhadores da ponte",
-      valor: `${ativos}/${total}`,
-      fonte: "forgejo"
-    },
+    mergesHoje: kpiCard("Merges hoje", kpis.merges_hoje),
+    precisamDeVoce: kpiCard("Precisam de você", kpis.precisam_de_voce),
+    prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
+    falhas: kpiCard("Falhas", kpis.falhas),
+    trabalhadoresPonte,
     fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" }
   };
 }
@@ -22793,8 +22780,11 @@ function renderFactoryBoardAndFloor(props) {
   } = props;
   const cardsForgejo = montarCartoesMetricasForgejo(status.forgejoSnapshot ?? null);
   const allItems = [...status.backlog, ...status.inProgress, ...status.recent];
-  const needsYou = Number(cardsForgejo.precisamDeVoce.valor);
-  const failedCount = Number(cardsForgejo.falhas.valor);
+  const numOuNull = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : null;
+  const needsYou = numOuNull(cardsForgejo.precisamDeVoce.valor);
+  const mergesHojeNum = numOuNull(cardsForgejo.mergesHoje.valor);
+  const prsParadosNum = numOuNull(cardsForgejo.prsParados2h.valor);
+  const failedCount = numOuNull(cardsForgejo.falhas.valor);
   const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
   const byStage = {
     intake: [],
@@ -22820,7 +22810,7 @@ function renderFactoryBoardAndFloor(props) {
       label: "Merges hoje",
       value: String(cardsForgejo.mergesHoje.valor),
       detail: `fonte: ${cardsForgejo.mergesHoje.fonte}`,
-      pct: Math.min(100, Number(cardsForgejo.mergesHoje.valor) / Math.max(1, status.limits.maxMergesPerDay) * 100),
+      pct: mergesHojeNum !== null ? Math.min(100, mergesHojeNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
       color: cardsForgejo.mergesHoje.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
@@ -22841,15 +22831,15 @@ function renderFactoryBoardAndFloor(props) {
       label: "PRs parados > 2h",
       value: String(cardsForgejo.prsParados2h.valor),
       detail: `fonte: ${cardsForgejo.prsParados2h.fonte}`,
-      pct: Math.min(100, Number(cardsForgejo.prsParados2h.valor) / Math.max(1, status.limits.maxMergesPerDay) * 100),
+      pct: prsParadosNum !== null ? Math.min(100, prsParadosNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
       color: cardsForgejo.prsParados2h.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
       label: "Falhas",
       value: String(cardsForgejo.falhas.valor),
       detail: `fonte: ${cardsForgejo.falhas.fonte}`,
-      pct: Math.min(100, Number(cardsForgejo.falhas.valor) / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100),
-      color: cardsForgejo.falhas.fonte === "forgejo" && Number(cardsForgejo.falhas.valor) > 0 ? "var(--status-failed)" : "var(--status-idle)"
+      pct: failedCount !== null ? Math.min(100, failedCount / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100) : 0,
+      color: failedCount !== null && failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)"
     }
   ];
   liveCrew.find((a) => a.key === selectedAgentKey) || null;
@@ -22873,13 +22863,13 @@ function renderFactoryBoardAndFloor(props) {
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": needsYou > 0 ? "waiting" : "idle" },
+        { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
         `${needsYou} precisam de você`
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": failedCount > 0 ? "failed" : "idle" },
-        `${failedCount} falhas`
+        { className: "of-pill", "data-tone": failedCount !== null && failedCount > 0 ? "failed" : "idle" },
+        `${failedCount ?? CARTAO_SEM_DADOS} falhas`
       ),
       h(
         "div",
@@ -23030,7 +23020,7 @@ function renderFactoryBoardAndFloor(props) {
       "div",
       { style: { display: "flex", flexDirection: "column", gap: "12px" } },
       // Faixa "Precisa de você" (NeedsYou) — contagem do Forgejo
-      needsYou === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
+      needsYou === null ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, `👤 ${CARTAO_SEM_DADOS}`) : needsYou === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
         "section",
         { className: "of-needs-you" },
         h(

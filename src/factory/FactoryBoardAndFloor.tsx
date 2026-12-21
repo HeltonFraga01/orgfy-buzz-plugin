@@ -116,8 +116,11 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
 
   const cardsForgejo = montarCartoesMetricasForgejo(status.forgejoSnapshot ?? null);
   const allItems = [...status.backlog, ...status.inProgress, ...status.recent];
-  const needsYou = Number(cardsForgejo.precisamDeVoce.valor);
-  const failedCount = Number(cardsForgejo.falhas.valor);
+  const numOuNull = (v: string | number): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const needsYou = numOuNull(cardsForgejo.precisamDeVoce.valor);
+  const mergesHojeNum = numOuNull(cardsForgejo.mergesHoje.valor);
+  const prsParadosNum = numOuNull(cardsForgejo.prsParados2h.valor);
+  const failedCount = numOuNull(cardsForgejo.falhas.valor);
   const budgetUsd = status.limits.dailyBudget?.usd ?? 50;
 
   const byStage: Record<string, FactoryWorkItem[]> = {
@@ -145,7 +148,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       label: "Merges hoje",
       value: String(cardsForgejo.mergesHoje.valor),
       detail: `fonte: ${cardsForgejo.mergesHoje.fonte}`,
-      pct: Math.min(100, (Number(cardsForgejo.mergesHoje.valor) / Math.max(1, status.limits.maxMergesPerDay)) * 100),
+      pct: mergesHojeNum !== null ? Math.min(100, (mergesHojeNum / Math.max(1, status.limits.maxMergesPerDay)) * 100) : 0,
       color: cardsForgejo.mergesHoje.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)",
     },
     {
@@ -166,15 +169,15 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       label: "PRs parados > 2h",
       value: String(cardsForgejo.prsParados2h.valor),
       detail: `fonte: ${cardsForgejo.prsParados2h.fonte}`,
-      pct: Math.min(100, (Number(cardsForgejo.prsParados2h.valor) / Math.max(1, status.limits.maxMergesPerDay)) * 100),
+      pct: prsParadosNum !== null ? Math.min(100, (prsParadosNum / Math.max(1, status.limits.maxMergesPerDay)) * 100) : 0,
       color: cardsForgejo.prsParados2h.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)",
     },
     {
       label: "Falhas",
       value: String(cardsForgejo.falhas.valor),
       detail: `fonte: ${cardsForgejo.falhas.fonte}`,
-      pct: Math.min(100, (Number(cardsForgejo.falhas.valor) / Math.max(1, status.limits.pauseAfterConsecutiveFailures)) * 100),
-      color: cardsForgejo.falhas.fonte === "forgejo" && Number(cardsForgejo.falhas.valor) > 0 ? "var(--status-failed)" : "var(--status-idle)",
+      pct: failedCount !== null ? Math.min(100, (failedCount / Math.max(1, status.limits.pauseAfterConsecutiveFailures)) * 100) : 0,
+      color: failedCount !== null && failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)",
     },
   ];
 
@@ -200,13 +203,13 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": needsYou > 0 ? "waiting" : "idle" },
+        { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
         `${needsYou} precisam de você`
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": failedCount > 0 ? "failed" : "idle" },
-        `${failedCount} falhas`
+        { className: "of-pill", "data-tone": failedCount !== null && failedCount > 0 ? "failed" : "idle" },
+        `${failedCount ?? CARTAO_SEM_DADOS} falhas`
       ),
       h(
         "div",
@@ -377,7 +380,9 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
           "div",
           { style: { display: "flex", flexDirection: "column", gap: "12px" } },
           // Faixa "Precisa de você" (NeedsYou) — contagem do Forgejo
-          needsYou === 0
+          needsYou === null
+            ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, `👤 ${CARTAO_SEM_DADOS}`)
+            : needsYou === 0
             ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.")
             : h(
                 "section",

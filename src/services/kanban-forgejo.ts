@@ -52,41 +52,31 @@ export function montarCartoesMetricasForgejo(
     };
   }
 
-  const kpis = (snap.kpis ?? {}) as Record<string, unknown>;
+  const kpis = (snap.kpis && typeof snap.kpis === "object" ? snap.kpis : {}) as Record<string, unknown>;
   const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
 
-  const mergesHoje = Number(kpis.merges_hoje ?? 0);
-  const precisamDeVoce = Number(kpis.precisam_de_voce ?? 0);
-  const prsParados2h = Number(kpis.prs_parados_2h ?? 0);
-  const falhas = Number(kpis.falhas ?? 0);
+  const kpiCard = (label: string, raw: unknown): MetricaForgejoCard => {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return { label, valor: raw, fonte: "forgejo" };
+    }
+    return { label, valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  };
 
-  const ativos = ag.filter(
-    (a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido"
-  ).length;
-  const total = Math.max(1, ag.length);
+  const trabalhadoresPonte: MetricaForgejoCard =
+    ag.length > 0
+      ? {
+          label: "Trabalhadores da ponte",
+          valor: `${ag.filter((a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido").length}/${ag.length}`,
+          fonte: "forgejo",
+        }
+      : { label: "Trabalhadores da ponte", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
 
   return {
-    mergesHoje: {
-      label: "Merges hoje",
-      valor: mergesHoje,
-      fonte: "forgejo",
-    },
-    precisamDeVoce: {
-      label: "Precisam de você",
-      valor: precisamDeVoce,
-      fonte: "forgejo",
-    },
-    prsParados2h: {
-      label: "PRs parados > 2h",
-      valor: prsParados2h,
-      fonte: "forgejo",
-    },
-    falhas: { label: "Falhas", valor: falhas, fonte: "forgejo" },
-    trabalhadoresPonte: {
-      label: "Trabalhadores da ponte",
-      valor: `${ativos}/${total}`,
-      fonte: "forgejo",
-    },
+    mergesHoje: kpiCard("Merges hoje", kpis.merges_hoje),
+    precisamDeVoce: kpiCard("Precisam de você", kpis.precisam_de_voce),
+    prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
+    falhas: kpiCard("Falhas", kpis.falhas),
+    trabalhadoresPonte,
     fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" },
   };
 }
