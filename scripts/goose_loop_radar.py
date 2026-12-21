@@ -28,10 +28,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ACTIVE_WINDOW_MIN = 15.0
-ORGFY_REPO = Path("/Users/heltonfraga/.buzz/REPOS/orgfy")
-RESOLVED_ARCHIVE_PATH = Path("/Users/heltonfraga/.buzz/.scratch/resolved-issues-archive.json")
-RADAR_SNAPSHOT_PATH = Path("/Users/heltonfraga/.buzz/.scratch/goose-loop-radar.json")
-SESSION_LIMITS_PATH = Path("/Users/heltonfraga/.buzz/.scratch/orgfy-session-limits.json")
+ORGFY_REPO = Path.home() / ".buzz" / "REPOS" / "orgfy"
+RESOLVED_ARCHIVE_PATH = Path.home() / ".buzz" / ".scratch" / "resolved-issues-archive.json"
+RADAR_SNAPSHOT_PATH = Path.home() / ".buzz" / ".scratch" / "goose-loop-radar.json"
+SESSION_LIMITS_PATH = Path.home() / ".buzz" / ".scratch" / "orgfy-session-limits.json"
 
 RE_CHANNEL_ID = re.compile(r"Channel:\s*[^\n]*?\(#([0-9a-fA-F-]{36})\)")
 RE_THREAD_ROOT = re.compile(r"Thread root:\s*([0-9a-fA-F]{64})")
@@ -51,7 +51,7 @@ def _resolve_goose_db() -> Path:
     candidates = [
         Path.home() / ".local" / "share" / "goose" / "sessions" / "sessions.db",
         Path(__file__).resolve().parents[3] / ".local" / "share" / "goose" / "sessions" / "sessions.db",
-        Path("/Users/heltonfraga/.local/share/goose/sessions/sessions.db"),
+        Path.home() / ".local" / "share" / "goose" / "sessions" / "sessions.db",
     ]
     for cand in candidates:
         if cand.exists():

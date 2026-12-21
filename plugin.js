@@ -84,6 +84,42 @@ function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
+const CARTAO_SEM_DADOS = "sem dados";
+function montarCartoesMetricasForgejo(snap) {
+  if (!snap) {
+    const semFonte = "sem-dados";
+    const semValor = CARTAO_SEM_DADOS;
+    return {
+      mergesHoje: { label: "Merges hoje", valor: semValor, fonte: semFonte },
+      precisamDeVoce: { label: "Precisam de você", valor: semValor, fonte: semFonte },
+      prsParados2h: { label: "PRs parados > 2h", valor: semValor, fonte: semFonte },
+      falhas: { label: "Falhas", valor: semValor, fonte: semFonte },
+      trabalhadoresPonte: { label: "Trabalhadores da ponte", valor: semValor, fonte: semFonte },
+      fpyReal: { label: "FPY real", valor: semValor, fonte: semFonte }
+    };
+  }
+  const kpis = snap.kpis && typeof snap.kpis === "object" ? snap.kpis : {};
+  const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
+  const kpiCard = (label, raw) => {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return { label, valor: raw, fonte: "forgejo" };
+    }
+    return { label, valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  };
+  const trabalhadoresPonte = ag.length > 0 ? {
+    label: "Trabalhadores da ponte",
+    valor: `${ag.filter((a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido").length}/${ag.length}`,
+    fonte: "forgejo"
+  } : { label: "Trabalhadores da ponte", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  return {
+    mergesHoje: kpiCard("Merges hoje", kpis.merges_hoje),
+    precisamDeVoce: kpiCard("Precisam de você", kpis.precisam_de_voce),
+    prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
+    falhas: kpiCard("Falhas", kpis.falhas),
+    trabalhadoresPonte,
+    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" }
+  };
+}
 const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
 function getKanbanForgejoPath() {
   return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
@@ -2586,8 +2622,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let updatedAt;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-quality-bench.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-quality-bench.json"
+      joinHome(".buzz", ".scratch", "nexusmind-quality-bench.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -2640,8 +2675,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let rankingParsed = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-model-ranking.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-model-ranking.json"
+      joinHome(".buzz", ".scratch", "nexusmind-model-ranking.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -2781,8 +2815,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let controlPlaneParsed = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/model-control-plane.json",
-      "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"
+      joinHome(".buzz", ".scratch", "model-control-plane.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -10080,9 +10113,21 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     readOrgfyJson(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null),
     readPainelOrgfy(ctx, slug)
   ]);
+  let forgejoSnapshot = null;
+  if (typeof (host == null ? void 0 : host.readFile) === "function") {
+    try {
+      const rawF = await host.readFile(getKanbanForgejoPath());
+      const txtF = rawF instanceof Uint8Array ? new TextDecoder().decode(rawF) : String(rawF || "");
+      const parsedF = JSON.parse(txtF);
+      if (parsedF && typeof parsedF === "object" && Array.isArray(parsedF.cards)) {
+        forgejoSnapshot = parsedF;
+      }
+    } catch {
+    }
+  }
   let modelControlPlane = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
-    for (const cpPath of ["~/.buzz/.scratch/model-control-plane.json", "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"]) {
+    for (const cpPath of [joinHome(".buzz", ".scratch", "model-control-plane.json")]) {
       try {
         const rawCp = await host.readFile(cpPath);
         if (!rawCp) continue;
@@ -10097,7 +10142,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     }
     if (modelControlPlane) {
       let routingPolicy = null;
-      for (const polPath of ["~/.buzz/.scratch/nexusmind-routing-policy.json", "/Users/heltonfraga/.buzz/.scratch/nexusmind-routing-policy.json"]) {
+      for (const polPath of [joinHome(".buzz", ".scratch", "nexusmind-routing-policy.json")]) {
         try {
           const rawPol = await host.readFile(polPath);
           if (!rawPol) continue;
@@ -10646,6 +10691,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     lastDigest: digestJson || null,
     painel: painelRes.painel,
     painelAusenteMotivo: painelRes.painelAusenteMotivo,
+    forgejoSnapshot,
     ...spotChecksJson ? { spotChecks: spotChecksJson } : {},
     modelos,
     modelControlPlane,
@@ -18039,7 +18085,6 @@ const PT_BR = {
     dismiss: "Dispensar"
   },
   pipelines: {
-    title: "Pipelines ao vivo",
     subtitle: "Fluxo real da esteira OrgFy: clique em um #id para abrir o card, CI ou sessão do agente.",
     scoutLabel: "Sol PO · Discovery",
     scoutBadge: "PO · Discovery",
@@ -20013,7 +20058,6 @@ function toneOfItem(item) {
   return "idle";
 }
 function renderPipelineDiagram(props) {
-  var _a, _b, _c, _d;
   const { h, status, activeHelpKey, onToggleHelp, onSelectItem } = props;
   const workingNowCount = typeof props.workingNowCount === "number" ? props.workingNowCount : 0;
   const activePkSet = new Set((props.activeTurnPubkeys || []).map((p) => p.toLowerCase()).filter(Boolean));
@@ -20040,11 +20084,11 @@ function renderPipelineDiagram(props) {
   const mergeItems = live.filter(
     (w) => w.etapa === "fila_merge" || w.etapa === "promocao" || w.etapa === "vigilancia" || w.step === "merge" || w.stage === "watching"
   );
-  const blockedItems = live.filter(
+  live.filter(
     (w) => w.etapa === "bloqueado" || Boolean(w.motivoBloqueio) || w.stage === "failed"
   );
-  const promocaoItems = live.filter((w) => w.etapa === "promocao");
-  const vigilanciaItems = live.filter((w) => w.etapa === "vigilancia");
+  live.filter((w) => w.etapa === "promocao");
+  live.filter((w) => w.etapa === "vigilancia");
   const laneBuckets = {
     reproduce: [],
     fix: [],
@@ -20066,7 +20110,6 @@ function renderPipelineDiagram(props) {
     else if (lane === "feature" && step === "review") laneBuckets.review_feature.push(item);
     else if (laneBuckets[step]) laneBuckets[step].push(item);
   }
-  const revising = (lane) => live.filter((w) => classifyLane(w) === lane && (w.attempts || 0) > 1).length;
   const Arrow = (dashed = false) => h(
     "span",
     { className: "of-pd-arrow", "aria-hidden": "true" },
@@ -20205,447 +20248,173 @@ Na fila aguardando agente livre`,
     ),
     ...children
   );
-  const RevisePill = (count) => h(
-    "span",
-    {
-      className: "of-pd-revise",
-      "data-active": count > 0 ? "true" : "false",
-      title: PT_BR.pipelines.reviseHelp
-    },
-    `↻ ${PT_BR.pipelines.reviseLabel}${count > 0 ? ` · ${count}` : ""}`
-  );
-  const ignored = status.ignored.length;
-  const held = status.held.length;
-  const isDark = status.mode === "dark_factory";
-  if (props.isBoardTenant) {
-    return h(
-      "div",
-      { className: "of-pd-scroll", "data-council-pipeline": "true" },
-      h(
-        "div",
-        { className: "of-pd-canvas" },
-        h(
-          "div",
-          { className: "of-pd-group" },
-          Node({
-            keyId: "board-subsidiary",
-            kind: "agent",
-            badge: "Subsidiária",
-            title: "COO → CEO",
-            help: "O COO/PM só escala ao CEO da empresa com permissão; o CEO só abre pauta no Conselho quando excede a alçada local.",
-            items: [],
-            width: "116px",
-            footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "com permissão")
-          }),
-          Arrow(true),
-          Node({
-            keyId: "board-agenda",
-            kind: "human",
-            badge: "Conselho",
-            title: "Pauta & Escopo",
-            help: "Pautas de orçamento, risco, arquitetura, produto ou novas subsidiárias que sobem ao Conselho.",
-            items: [],
-            queued: status.backlog.filter((i) => i.step !== "intake").slice(0, 3),
-            width: "118px",
-            footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "alçada Holding")
-          }),
-          Arrow(true),
-          Node({
-            keyId: "board-triage",
-            kind: "llm",
-            badge: "Bestie",
-            title: "Triagem Iris",
-            help: "OrgFy Iris (Bestie) distribui a pauta para o comitê técnico competente do Conselho.",
-            items: status.backlog.filter((i) => i.step === "intake"),
-            width: "118px"
-          })
-        ),
-        Fan("out"),
-        h(
-          "div",
-          { className: "of-pd-lanes" },
-          Lane(
-            "bug",
-            "ESTRATÉGIA & PRODUTO",
-            "Comitês CPO (Produto & Portfólio) e CTO (Arquitetura) avaliam impacto no ecossistema da Holding.",
-            [
-              Node({
-                keyId: "board-cpo",
-                kind: "agent",
-                badge: "CPO",
-                title: "Portfólio",
-                help: "Avalia roadmap, sinergia entre subsidiárias e prioridade de produto.",
-                items: laneBuckets.reproduce
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-cto",
-                kind: "workspace",
-                badge: "CTO",
-                title: "Arquitetura",
-                help: "Valida fronteiras técnicas, contratos compartilhados e viabilidade.",
-                items: laneBuckets.fix
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-quorum-prod",
-                kind: "workspace",
-                badge: "CRDT",
-                title: "Quorum",
-                help: "Votação colegiada registrada em ata CRDT do Conselho.",
-                items: laneBuckets.review_bug
-              })
-            ]
-          ),
-          Lane(
-            "feature",
-            "FINANCEIRO & FINOPS",
-            "Comitê CFO (OrgFy Iris) valida orçamento, CPI/EVM, teto diário de tokens e retorno.",
-            [
-              Node({
-                keyId: "board-cfo",
-                kind: "agent",
-                badge: "CFO",
-                title: "Orçamento EVM",
-                help: "Audita budget diário, custo por card e alocação entre empresas.",
-                items: laneBuckets.analyze
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-coo",
-                kind: "workspace",
-                badge: "COO / CGO",
-                title: "Operação",
-                help: "Confirma capacidade da fábrica e impacto em distribuição/growth.",
-                items: laneBuckets.implement
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-quorum-fin",
-                kind: "workspace",
-                badge: "CRDT",
-                title: "Quorum",
-                help: "Aprovação orçamentária registrada no CRDT.",
-                items: laneBuckets.review_feature
-              })
-            ]
-          ),
-          Lane(
-            "docs",
-            "RISCO & COMPLIANCE",
-            "Comitê CRO (OrgFy Vera) audita matérias reservadas, segurança, L-01 e alçadas.",
-            [
-              Node({
-                keyId: "board-cro",
-                kind: "workspace",
-                badge: "CRO",
-                title: "Auditoria",
-                help: "Verifica invariantes L-01/L-22, segurança e riscos regulatórios.",
-                items: laneBuckets.implement_docs
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-alcadas",
-                kind: "checks",
-                badge: "Alçadas",
-                title: "Checagem",
-                help: "Confirma se a decisão cabe no Conselho ou exige aprovação do Acionista.",
-                items: laneBuckets.checks
-              }),
-              Arrow(false),
-              Node({
-                keyId: "board-quorum-risk",
-                kind: "workspace",
-                badge: "CRDT",
-                title: "Quorum",
-                help: "Emissão de parecer final de compliance.",
-                items: laneBuckets.review_docs
-              })
-            ]
-          )
-        ),
-        Fan("in"),
-        h(
-          "div",
-          { className: "of-pd-group" },
-          Node({
-            keyId: "board-dispatch",
-            kind: "human",
-            badge: "Despacho / Bestie",
-            title: "Decisão Final",
-            help: "Dentro da alçada: volta ao CEO/COO da subsidiária. Acima da alçada: somente a Bestie (OrgFy Iris) envia DM/Question Card ao Fundador.",
-            items: mergeItems,
-            width: "134px",
-            footer: h(
-              "span",
-              { className: "of-muted", style: { fontSize: "10px" } },
-              "Subsidiária ou Iris → DM"
-            )
-          })
-        )
-      )
-    );
+  if (!props.isBoardTenant) {
+    return null;
   }
-  const poAgentName = ((_b = (((_a = status.tenantManifest) == null ? void 0 : _a.agentes) || []).find((a) => a.papel === "po")) == null ? void 0 : _b.name) || PT_BR.pipelines.scoutLabel;
   return h(
     "div",
-    { className: "of-pd-scroll" },
+    { className: "of-pd-scroll", "data-council-pipeline": "true" },
     h(
       "div",
       { className: "of-pd-canvas" },
-      // Entrada real OrgFy: PO · Discovery (OrgFy Sol PO) ⇢ Issue (Relay NIP-34) ⇢ Triagem · Decisions
       h(
         "div",
         { className: "of-pd-group" },
         Node({
-          keyId: "scout",
+          keyId: "board-subsidiary",
           kind: "agent",
-          badge: PT_BR.pipelines.scoutBadge,
-          title: poAgentName,
-          help: PT_BR.pipelines.scoutHelp,
+          badge: "Subsidiária",
+          title: "COO → CEO",
+          help: "O COO/PM só escala ao CEO da empresa com permissão; o CEO só abre pauta no Conselho quando excede a alçada local.",
           items: [],
-          width: "130px",
-          footer: h(
-            "span",
-            { className: "of-muted", style: { fontSize: "10px" } },
-            isDark ? "agendado" : "sob demanda"
-          )
+          width: "116px",
+          footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "com permissão")
         }),
         Arrow(true),
         Node({
-          keyId: "issue",
+          keyId: "board-agenda",
           kind: "human",
-          badge: PT_BR.pipelines.issueBadge,
-          title: PT_BR.pipelines.issueLabel,
-          help: PT_BR.pipelines.issueHelp,
+          badge: "Conselho",
+          title: "Pauta & Escopo",
+          help: "Pautas de orçamento, risco, arquitetura, produto ou novas subsidiárias que sobem ao Conselho.",
           items: [],
           queued: status.backlog.filter((i) => i.step !== "intake").slice(0, 3),
-          width: "132px",
-          footer: h(
-            "div",
-            { style: { display: "flex", flexDirection: "column", alignItems: "center", fontSize: "10px" } },
-            h(
-              "span",
-              { style: { color: ignored > 0 ? "var(--status-waiting)" : "var(--muted-foreground)" } },
-              ignored > 0 ? `${ignored} ignoradas` : "autores confiáveis"
-            ),
-            held > 0 && h("span", { className: "of-muted", style: { fontSize: "10px" } }, `${held} retidas`)
-          )
+          width: "118px",
+          footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "alçada Holding")
         }),
         Arrow(true),
         Node({
-          keyId: "classify",
+          keyId: "board-triage",
           kind: "llm",
-          badge: PT_BR.pipelines.classifyBadge,
-          title: PT_BR.pipelines.classifyLabel,
-          help: `${PT_BR.pipelines.classifyHelp} · Specsfy Ato I/II (Definition + Plan Gate)`,
+          badge: "Bestie",
+          title: "Triagem Iris",
+          help: "OrgFy Iris (Bestie) distribui a pauta para o comitê técnico competente do Conselho.",
           items: status.backlog.filter((i) => i.step === "intake"),
-          width: "138px",
-          footer: h("span", { className: "of-muted", style: { fontSize: "10px" } }, "Specsfy Ato I/II")
+          width: "118px"
         })
       ),
       Fan("out"),
-      // 3 Raias alinhadas ao fluxo real OrgFy: Worktree TDD → CI Paralelo + L-22 (Decisions pre-flight) → Revisor L-01
       h(
         "div",
         { className: "of-pd-lanes" },
         Lane(
           "bug",
-          PT_BR.pipelines.lanes.bug.title,
-          "Bugs seguem o fluxo real OrgFy: Worktree TDD → CI Paralelo + L-22 + Decisions pre-flight → Revisor L-01.",
+          "ESTRATÉGIA & PRODUTO",
+          "Comitês CPO (Produto & Portfólio) e CTO (Arquitetura) avaliam impacto no ecossistema da Holding.",
           [
             Node({
-              keyId: "bug-fix",
+              keyId: "board-cpo",
+              kind: "agent",
+              badge: "CPO",
+              title: "Portfólio",
+              help: "Avalia roadmap, sinergia entre subsidiárias e prioridade de produto.",
+              items: laneBuckets.reproduce
+            }),
+            Arrow(false),
+            Node({
+              keyId: "board-cto",
               kind: "workspace",
-              badge: "Worktree",
-              title: PT_BR.pipelines.lanes.bug.steps[0].label,
-              help: PT_BR.pipelines.lanes.bug.steps[0].help,
+              badge: "CTO",
+              title: "Arquitetura",
+              help: "Valida fronteiras técnicas, contratos compartilhados e viabilidade.",
               items: laneBuckets.fix
             }),
             Arrow(false),
             Node({
-              keyId: "bug-ci",
-              kind: "checks",
-              badge: "CI + Decisions",
-              title: PT_BR.pipelines.lanes.bug.steps[1].label,
-              help: PT_BR.pipelines.lanes.bug.steps[1].help,
-              items: laneBuckets.ci_bug
-            }),
-            Arrow(false),
-            h(
-              "div",
-              { style: { position: "relative", display: "flex", flex: "1 0 118px", minWidth: "118px" } },
-              Node({
-                keyId: "bug-review",
-                kind: "workspace",
-                badge: "Revisor L-01",
-                title: PT_BR.pipelines.lanes.bug.steps[2].label,
-                help: `${PT_BR.pipelines.lanes.bug.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
-                items: laneBuckets.review_bug,
-                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence")
-              }),
-              RevisePill(revising("bug"))
-            )
+              keyId: "board-quorum-prod",
+              kind: "workspace",
+              badge: "CRDT",
+              title: "Quorum",
+              help: "Votação colegiada registrada em ata CRDT do Conselho.",
+              items: laneBuckets.review_bug
+            })
           ]
         ),
         Lane(
           "feature",
-          PT_BR.pipelines.lanes.feature.title,
-          "Features seguem o fluxo real OrgFy: Worktree TDD → CI Paralelo + L-22 + Decisions pre-flight → Revisor L-01.",
+          "FINANCEIRO & FINOPS",
+          "Comitê CFO (OrgFy Iris) valida orçamento, CPI/EVM, teto diário de tokens e retorno.",
           [
             Node({
-              keyId: "feat-implement",
+              keyId: "board-cfo",
+              kind: "agent",
+              badge: "CFO",
+              title: "Orçamento EVM",
+              help: "Audita budget diário, custo por card e alocação entre empresas.",
+              items: laneBuckets.analyze
+            }),
+            Arrow(false),
+            Node({
+              keyId: "board-coo",
               kind: "workspace",
-              badge: "Worktree",
-              title: PT_BR.pipelines.lanes.feature.steps[0].label,
-              help: PT_BR.pipelines.lanes.feature.steps[0].help,
+              badge: "COO / CGO",
+              title: "Operação",
+              help: "Confirma capacidade da fábrica e impacto em distribuição/growth.",
               items: laneBuckets.implement
             }),
             Arrow(false),
             Node({
-              keyId: "feat-ci",
-              kind: "checks",
-              badge: "CI + Decisions",
-              title: PT_BR.pipelines.lanes.feature.steps[1].label,
-              help: PT_BR.pipelines.lanes.feature.steps[1].help,
-              items: laneBuckets.ci_feat
-            }),
-            Arrow(false),
-            h(
-              "div",
-              { style: { position: "relative", display: "flex", flex: "1 0 118px", minWidth: "118px" } },
-              Node({
-                keyId: "feat-review",
-                kind: "workspace",
-                badge: "Revisor L-01",
-                title: PT_BR.pipelines.lanes.feature.steps[2].label,
-                help: `${PT_BR.pipelines.lanes.feature.steps[2].help} · Gate III: Trace + Acceptance + Evidence`,
-                items: laneBuckets.review_feature,
-                footer: h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, "Trace + Acceptance + Evidence")
-              }),
-              RevisePill(revising("feature"))
-            )
+              keyId: "board-quorum-fin",
+              kind: "workspace",
+              badge: "CRDT",
+              title: "Quorum",
+              help: "Aprovação orçamentária registrada no CRDT.",
+              items: laneBuckets.review_feature
+            })
           ]
         ),
         Lane(
           "docs",
-          PT_BR.pipelines.lanes.docs.title,
-          "Documentação roda CI paralelo (ci.sh) e mantém revisão independente L-01 (decisão do Helton).",
+          "RISCO & COMPLIANCE",
+          "Comitê CRO (OrgFy Vera) audita matérias reservadas, segurança, L-01 e alçadas.",
           [
             Node({
-              keyId: "docs-impl",
+              keyId: "board-cro",
               kind: "workspace",
-              badge: "Worktree",
-              title: PT_BR.pipelines.lanes.docs.steps[0].label,
-              help: PT_BR.pipelines.lanes.docs.steps[0].help,
+              badge: "CRO",
+              title: "Auditoria",
+              help: "Verifica invariantes L-01/L-22, segurança e riscos regulatórios.",
               items: laneBuckets.implement_docs
             }),
             Arrow(false),
             Node({
-              keyId: "docs-checks",
+              keyId: "board-alcadas",
               kind: "checks",
-              badge: "CI + Decisions",
-              title: PT_BR.pipelines.lanes.docs.steps[1].label,
-              help: PT_BR.pipelines.lanes.docs.steps[1].help,
+              badge: "Alçadas",
+              title: "Checagem",
+              help: "Confirma se a decisão cabe no Conselho ou exige aprovação do Acionista.",
               items: laneBuckets.checks
             }),
             Arrow(false),
             Node({
-              keyId: "docs-review",
+              keyId: "board-quorum-risk",
               kind: "workspace",
-              badge: "Revisor L-01",
-              title: PT_BR.pipelines.lanes.docs.steps[2].label,
-              help: PT_BR.pipelines.lanes.docs.steps[2].help,
+              badge: "CRDT",
+              title: "Quorum",
+              help: "Emissão de parecer final de compliance.",
               items: laneBuckets.review_docs
             })
           ]
         )
       ),
       Fan("in"),
-      // Merge & Pós-Merge / Spot-Check 10% (Iris)
       h(
         "div",
         { className: "of-pd-group" },
         Node({
-          keyId: "merge",
-          kind: status.limits.autoMerge ? "auto" : "workspace",
-          badge: status.limits.autoMerge ? "Auto-merge" : "COO · GATE",
-          title: PT_BR.pipelines.mergeLabel,
-          help: "Após CI verde + Revisor L-01, o coordenador valida CI pós-merge sobre a main (com auto-revert se falhar) e integra. Etapas finais: fila_merge → promocao → vigilancia. Se travar: L1 COO Bento → L2 CEO/Conselho → L3 Bestie OrgFy Iris.",
-          items: mergeItems,
-          width: "142px",
-          footer: h(
-            "span",
-            { className: "of-muted", style: { fontSize: "10px" } },
-            mergeItems.length > 0 ? status.limits.autoMerge ? "CI pós-merge + push" : "Bento → Conselho → Iris" : "fila de merge vazia"
-          )
-        }),
-        Arrow(true),
-        Node({
-          keyId: "promocao-vigilancia",
-          kind: "checks",
-          badge: "Promoção · Vigilância",
-          title: "Promoção & Vigilância",
-          help: "Etapas promocao e vigilancia: promove o commit integrado e monitora regressões pós-merge.",
-          items: [...promocaoItems, ...vigilanciaItems],
-          width: "136px",
-          footer: h(
-            "span",
-            { className: "of-muted", style: { fontSize: "10px" } },
-            promocaoItems.length + vigilanciaItems.length > 0 ? `${promocaoItems.length} promoção · ${vigilanciaItems.length} vigilância` : "sem alertas"
-          )
-        }),
-        blockedItems.length > 0 && Arrow(true),
-        blockedItems.length > 0 && Node({
-          keyId: "bloqueado",
+          keyId: "board-dispatch",
           kind: "human",
-          badge: "Bloqueado",
-          title: "Bloqueios ativos",
-          help: "Cards na etapa bloqueado exibem o motivo_bloqueio registrado pela esteira.",
-          items: blockedItems,
-          width: "144px",
+          badge: "Despacho / Bestie",
+          title: "Decisão Final",
+          help: "Dentro da alçada: volta ao CEO/COO da subsidiária. Acima da alçada: somente a Bestie (OrgFy Iris) envia DM/Question Card ao Fundador.",
+          items: mergeItems,
+          width: "134px",
           footer: h(
             "span",
-            { style: { fontSize: "9.5px", color: "var(--status-waiting)", fontWeight: 600 } },
-            String(((_c = blockedItems[0]) == null ? void 0 : _c.motivoBloqueio) || ((_d = blockedItems[0]) == null ? void 0 : _d.reason) || "bloqueado")
+            { className: "of-muted", style: { fontSize: "10px" } },
+            "Subsidiária ou Iris → DM"
           )
-        }),
-        Arrow(true),
-        (() => {
-          var _a2, _b2;
-          const scItems = Array.isArray((_a2 = status.spotChecks) == null ? void 0 : _a2.items) ? status.spotChecks.items : [];
-          const pendingSc = scItems.filter((s) => s.status === "pending_iris");
-          const evaluatedSc = scItems.filter((s) => s.status === "evaluated" && typeof s.score === "number");
-          const avgScore = evaluatedSc.length > 0 ? (evaluatedSc.reduce((acc, s) => acc + Number(s.score || 0), 0) / evaluatedSc.length).toFixed(1) : null;
-          const scWorkItems = pendingSc.map((s) => ({
-            id: String(s.issue_id || s.pr_id || s.id),
-            title: `Spot-check 10% · PR #${String(s.pr_id || s.id).slice(0, 8)} (${s.executor || "Executor"})`,
-            workKey: `spotcheck:${s.id}`,
-            stage: "watching",
-            step: "spot_check",
-            type: "feature",
-            attempts: 1,
-            sessionId: null,
-            activeSessionId: null,
-            reason: "Aguardando auditoria 0–10 da CEO OrgFy Iris",
-            note: `Auditor: ${s.auditor || "OrgFy Iris"} · Commit ${String(s.merge_commit || s.sha || "").slice(0, 7)}`,
-            updatedAt: s.merged_at ? Date.parse(s.merged_at) || Date.now() : Date.now()
-          }));
-          return Node({
-            keyId: "ship-spot-check",
-            kind: "llm",
-            badge: `SHIP · ${((_b2 = status.spotChecks) == null ? void 0 : _b2.percent) ?? 10}%`,
-            title: "Auditoria Iris",
-            help: "Pós-merge real: após integrar na main (e liberar o executor automaticamente), 10% dos merges vão direto para OrgFy Iris auditar (nota 0–10 + lições recursivas).",
-            items: scWorkItems,
-            width: "128px",
-            footer: h(
-              "span",
-              { className: "of-muted", style: { fontSize: "10px" } },
-              pendingSc.length > 0 ? `${pendingSc.length} aguardando Iris` : avgScore ? `média ${avgScore}/10 · em dia` : "10% → Iris · em dia"
-            )
-          });
-        })()
+        })
       )
     )
   );
@@ -20876,8 +20645,8 @@ function renderFactoryOverviewPanel(props) {
     setScorecardDays
   } = props;
   const stopped = status.killSwitch || status.globalKillSwitch || status.loopState === "stopped";
-  const loopTone = stopped ? "failed" : status.loopState === "paused" || status.loopState === "draining" ? "waiting" : status.loopState === "building" || status.loopState === "discovering" ? "running" : "idle";
-  const loopLabel = PT_BR.loopState[stopped ? "stopped" : status.loopState] || status.loopState;
+  stopped ? "failed" : status.loopState === "paused" || status.loopState === "draining" ? "waiting" : status.loopState === "building" || status.loopState === "discovering" ? "running" : "idle";
+  PT_BR.loopState[stopped ? "stopped" : status.loopState] || status.loopState;
   const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
   const readyCount = status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
   const qualidade = ((_b = status.kpis) == null ? void 0 : _b.qualidade) || null;
@@ -21381,23 +21150,18 @@ function renderFactoryOverviewPanel(props) {
             status.globalKillSwitch ? "Kill switch global ativado: nenhuma fábrica da Holding está rodando." : status.pausedReason ? `Pausado: ${status.pausedReason}` : ((_k = status.wip) == null ? void 0 : _k.holding) && ((_l = status.wip) == null ? void 0 : _l.note) ? status.wip.note : `${stalledInProgress.length} issue${stalledInProgress.length > 1 ? "s" : ""} parada${stalledInProgress.length > 1 ? "s" : ""} sem agente ativo e sem PR há mais de 20m — clique no #id para inspecionar, reatribuir ou fechar.`
           )
         ),
-        // Pipelines ao vivo
-        h(
+        // Pipeline de Deliberação do Conselho (apenas board; painéis legados da fábrica removidos)
+        props.isBoardTenant ? h(
           "div",
           null,
           h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "6px" } },
-            h("span", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted-foreground)" } }, PT_BR.pipelines.title),
-            h("span", { className: "of-muted", style: { fontSize: "11px" } }, "Clique em um #id para abrir o detalhe ou sessão"),
-            h(
-              "div",
-              { style: { marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px" } },
-              status.drain && !stopped ? h("span", { className: "of-pill", "data-tone": "waiting" }, `Drenando: ${status.drain.inFlight} em andamento`) : !stopped && workingNow === 0 && stalledInProgress.length > 0 ? h("span", { className: "of-pill", "data-tone": "waiting" }, `⚠ ${stalledInProgress.length} parado${stalledInProgress.length > 1 ? "s" : ""} (0 agentes)`) : !stopped && workingNow === 0 && status.loopState === "building" ? h("span", { className: "of-pill", "data-tone": "idle" }, "Aguardando agente") : h("span", { className: "of-pill", "data-tone": loopTone }, `Loop ${loopLabel.toLowerCase()}`)
-            )
+            h("span", { style: { fontSize: "12px", fontWeight: 600, color: "var(--muted-foreground)" } }, "Pipeline de Deliberação do Conselho"),
+            h("span", { className: "of-muted", style: { fontSize: "11px" } }, "Clique em um #id para abrir o detalhe ou sessão")
           ),
-          renderPipelineDiagram({ h, status, isBoardTenant: props.isBoardTenant, workingNowCount: workingNow, activeTurnPubkeys, activeHelpKey, onToggleHelp, onSelectItem })
-        ),
+          renderPipelineDiagram({ h, status, isBoardTenant: true, workingNowCount: workingNow, activeTurnPubkeys, activeHelpKey, onToggleHelp, onSelectItem })
+        ) : null,
         // 5 Meters com barras de progresso
         h(
           "div",
@@ -21807,295 +21571,6 @@ function renderFactoryOverviewPanel(props) {
                 )
               )
             ),
-            // 2b. Cartões Fluxo (T78, fallback kpis.fluxo) + Verificador (sombra)
-            h(
-              "div",
-              { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "10px" } },
-              // Card Fluxo (T78 + T87: inclui espera pr_fila_ci e fila_ci_inicio mantendo pr_ci total)
-              (() => {
-                var _a3;
-                const pf = (painel == null ? void 0 : painel.fluxo) || null;
-                const kf = ((_a3 = status.kpis) == null ? void 0 : _a3.fluxo) || null;
-                const metaMin = (pf == null ? void 0 : pf.meta_ci_verde_gate_min) ?? 10;
-                const ciGateOk = (pf == null ? void 0 : pf.ci_verde_gate_dentro_meta) ?? null;
-                const resumoFase = (fase) => {
-                  const n = typeof (fase == null ? void 0 : fase.amostras) === "number" && Number.isFinite(fase.amostras) ? fase.amostras : 0;
-                  const med = formatarDuracaoMinutos(fase == null ? void 0 : fase.mediana_min, fase == null ? void 0 : fase.mediana_s);
-                  const p90 = formatarDuracaoMinutos(fase == null ? void 0 : fase.p90_min, fase == null ? void 0 : fase.p90_s);
-                  return {
-                    med,
-                    sub: n > 0 ? `n=${n} · p90 ${p90}` : "0 amostras"
-                  };
-                };
-                const etapas = pf ? [
-                  (() => {
-                    const r = resumoFase(pf.despacho_pr);
-                    return { key: "despacho_pr", label: "Despacho→PR", val: r.med, sub: r.sub, ok: null };
-                  })(),
-                  (() => {
-                    const r = resumoFase(pf.pr_ci);
-                    return { key: "pr_ci", label: "PR→CI (total)", val: r.med, sub: r.sub, ok: null };
-                  })(),
-                  (() => {
-                    const r = resumoFase(pf.pr_fila_ci);
-                    return { key: "pr_fila_ci", label: "PR→Fila CI", val: r.med, sub: r.sub, ok: null };
-                  })(),
-                  (() => {
-                    const r = resumoFase(pf.fila_ci_inicio);
-                    return { key: "fila_ci_inicio", label: "Fila→CI início", val: r.med, sub: r.sub, ok: null };
-                  })(),
-                  (() => {
-                    const r = resumoFase(pf.ci_verde_gate);
-                    return { key: "ci_verde_gate", label: `CI verde→GATE (<${metaMin}m)`, val: r.med, sub: r.sub, ok: ciGateOk };
-                  })(),
-                  (() => {
-                    const r = resumoFase(pf.gate_merge);
-                    return { key: "gate_merge", label: "GATE→Merge", val: r.med, sub: r.sub, ok: null };
-                  })()
-                ] : kf ? [
-                  { key: "lead_time", label: "Lead time mediano", val: kf.lead_time_mediano_h != null ? `${Number(kf.lead_time_mediano_h).toFixed(1)}h` : "—", ok: null },
-                  { key: "prs_abertos", label: "PRs abertos", val: String(kf.prs_abertos ?? status.wip.openPrs), ok: null },
-                  { key: "merges_7d", label: "Merges 7d", val: String(kf.merges_7d ?? status.stats.merged7d), ok: null }
-                ] : [];
-                return h(
-                  "div",
-                  { className: "of-surface", "data-painel-fluxo-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
-                  h(
-                    "div",
-                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
-                    h("strong", null, "Fluxo da esteira"),
-                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, pf ? `meta CI→GATE < ${metaMin} min` : kf ? "fallback kpis.fluxo" : "sem painel")
-                  ),
-                  etapas.length === 0 ? h("div", { className: "of-muted", "data-fluxo-empty": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg) : h(
-                    "div",
-                    { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px" } },
-                    etapas.map(
-                      (et) => h(
-                        "div",
-                        {
-                          key: et.key,
-                          "data-fluxo-fase": et.key,
-                          style: { padding: "6px 8px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "2px" }
-                        },
-                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, et.label),
-                        h(
-                          "span",
-                          {
-                            className: "of-mono of-num",
-                            style: {
-                              fontSize: "13px",
-                              fontWeight: 700,
-                              color: et.ok === true ? "var(--status-done)" : et.ok === false ? "var(--status-failed)" : "var(--foreground)"
-                            }
-                          },
-                          et.val
-                        ),
-                        et.sub ? h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, et.sub) : null
-                      )
-                    )
-                  )
-                );
-              })(),
-              // Card Verificador (sombra) — T84: taxa de concordância + últimos pareceres + vazio explícito
-              (() => {
-                const ver = (painel == null ? void 0 : painel.verificador) || null;
-                const pareceres = Array.isArray(ver == null ? void 0 : ver.ultimos_pareceres) ? ver.ultimos_pareceres : [];
-                const semAmostras = !ver || (ver.total_avaliados ?? 0) === 0 && pareceres.length === 0;
-                return h(
-                  "div",
-                  { className: "of-surface", "data-painel-verificador-card": "true", style: { padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" } },
-                  h(
-                    "div",
-                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
-                    h("strong", null, "Verificador (sombra)"),
-                    ver ? h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${ver.dias ?? 30}d`) : null
-                  ),
-                  !ver ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, `${painelAusenteMsg} · 0 amostras ainda`) : h(
-                    "div",
-                    { style: { display: "flex", flexDirection: "column", gap: "8px" } },
-                    h(
-                      "div",
-                      { style: { display: "flex", alignItems: "baseline", gap: "16px", flexWrap: "wrap" } },
-                      h(
-                        "div",
-                        { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Concordância"),
-                        h("span", { className: "of-mono of-num", style: { fontSize: "18px", fontWeight: 700 } }, fmtPct(ver.concordancia_pct))
-                      ),
-                      h(
-                        "div",
-                        { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                        h("span", { className: "of-muted", style: { fontSize: "10.5px" } }, "Amostras"),
-                        h("span", { className: "of-mono of-num", style: { fontSize: "14px", fontWeight: 600 } }, `${ver.total_comparados} comparados / ${ver.total_avaliados} avaliados`)
-                      )
-                    ),
-                    semAmostras ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, "0 amostras ainda") : pareceres.length === 0 ? h("div", { className: "of-muted", "data-verificador-empty": "true", style: { fontSize: "11.5px" } }, "0 amostras ainda") : h(
-                      "div",
-                      { style: { display: "flex", flexDirection: "column", gap: "4px", borderTop: "1px solid var(--border)", paddingTop: "6px" } },
-                      pareceres.slice(0, 8).map((p, idx) => {
-                        const veredito = String(p.veredito || p.decisao || "—");
-                        const tone = veredito.toLowerCase() === "aceito" ? "done" : veredito.toLowerCase() === "recusado" ? "failed" : "waiting";
-                        const quandoTxt = formatarDataPainel(p.quando ?? p.em ?? p.criado_em ?? p.ts);
-                        return h(
-                          "div",
-                          {
-                            key: `${p.pr_id || idx}-${idx}`,
-                            "data-verificador-parecer-row": String(p.pr_id || idx),
-                            style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px", fontSize: "11px" }
-                          },
-                          h("span", { className: "of-mono", style: { fontWeight: 600 } }, `#${String(p.pr_id || "—").slice(0, 8)}`),
-                          h("span", { className: "of-pill", "data-tone": tone, style: { fontSize: "10px", padding: "0 6px" } }, veredito),
-                          h("span", { className: "of-mono of-muted" }, String(p.familia || "—")),
-                          h("span", { className: "of-mono" }, String(p.modelo_real || "—")),
-                          h("span", { className: "of-mono of-muted", style: { marginLeft: "auto" } }, quandoTxt)
-                        );
-                      })
-                    )
-                  )
-                );
-              })()
-            ),
-            // 2b2. Cartão Adesão ao GATE (T87): 7d e 30d com classes e destaque para merge_sem_gate > 0
-            (() => {
-              var _a3, _b3, _c2, _d2, _e2, _f3;
-              const ag = (painel == null ? void 0 : painel.adesao_gate) || null;
-              const j7 = ((_a3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _a3["7"]) || null;
-              const j30 = ((_b3 = ag == null ? void 0 : ag.janelas) == null ? void 0 : _b3["30"]) || null;
-              const temDados = Boolean(ag && (((j7 == null ? void 0 : j7.total_prs) ?? 0) > 0 || ((j30 == null ? void 0 : j30.total_prs) ?? 0) > 0));
-              const classesMeta = [
-                { key: "gate_l01", label: "GATE L-01" },
-                { key: "merge_host_manutencao", label: "Merge host (manutenção)" },
-                { key: "merge_sem_gate", label: "Merge sem GATE" },
-                { key: "aberto", label: "Aberto" }
-              ];
-              const violacoesMap = /* @__PURE__ */ new Map();
-              for (const j of [j7, j30]) {
-                if (j && Array.isArray(j.violacoes)) {
-                  for (const v2 of j.violacoes) {
-                    if ((v2 == null ? void 0 : v2.pr_id) && !violacoesMap.has(v2.pr_id)) violacoesMap.set(v2.pr_id, v2);
-                  }
-                }
-              }
-              const violacoes = Array.from(violacoesMap.values());
-              const totalViolacoes = (((_c2 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _c2.merge_sem_gate) ?? 0) + (((_d2 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _d2.merge_sem_gate) ?? 0);
-              return h(
-                "div",
-                {
-                  className: "of-surface",
-                  "data-painel-adesao-gate-card": "true",
-                  style: {
-                    padding: "10px 12px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                    ...totalViolacoes > 0 ? { borderColor: "rgba(239,68,68,0.45)" } : {}
-                  }
-                },
-                h(
-                  "div",
-                  { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
-                  h("strong", null, "Adesão ao GATE"),
-                  totalViolacoes > 0 ? h(
-                    "span",
-                    { className: "of-pill", "data-tone": "failed", "data-adesao-gate-alerta": "true", style: { fontSize: "10.5px", fontWeight: 700 } },
-                    `⚠ ${((_e2 = j7 == null ? void 0 : j7.contagens) == null ? void 0 : _e2.merge_sem_gate) ?? 0} sem GATE (7d) · ${((_f3 = j30 == null ? void 0 : j30.contagens) == null ? void 0 : _f3.merge_sem_gate) ?? 0} (30d)`
-                  ) : h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, "L-01 · 7d e 30d")
-                ),
-                !temDados ? h(
-                  "div",
-                  { className: "of-muted", "data-adesao-gate-empty": "true", style: { fontSize: "11.5px" } },
-                  ag ? "Sem PRs registrados para adesão ao GATE (7d e 30d)." : "Seção adesao_gate ainda não publicada no painel."
-                ) : h(
-                  "div",
-                  { style: { display: "flex", flexDirection: "column", gap: "8px" } },
-                  h(
-                    "div",
-                    { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "8px" } },
-                    [
-                      { dias: "7", dados: j7 },
-                      { dias: "30", dados: j30 }
-                    ].map(({ dias, dados }) => {
-                      var _a4;
-                      const semGateCount = ((_a4 = dados == null ? void 0 : dados.contagens) == null ? void 0 : _a4.merge_sem_gate) ?? 0;
-                      return h(
-                        "div",
-                        {
-                          key: dias,
-                          "data-adesao-gate-janela": dias,
-                          style: { padding: "8px 10px", borderRadius: "7px", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: "6px" }
-                        },
-                        h(
-                          "div",
-                          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11.5px" } },
-                          h("strong", null, `${dias} dias`),
-                          h(
-                            "span",
-                            { className: "of-mono of-num", style: { fontWeight: 700 } },
-                            `${fmtPct(dados == null ? void 0 : dados.adesao_l01_pct)} L-01 · ${(dados == null ? void 0 : dados.total_prs) ?? 0} PRs`
-                          )
-                        ),
-                        !dados || dados.total_prs === 0 ? h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Sem PRs na janela") : h(
-                          "div",
-                          { style: { display: "flex", flexDirection: "column", gap: "3px" } },
-                          classesMeta.map((cm) => {
-                            var _a5, _b4;
-                            const cnt = ((_a5 = dados.contagens) == null ? void 0 : _a5[cm.key]) ?? 0;
-                            const pct = (_b4 = dados.percentuais) == null ? void 0 : _b4[cm.key];
-                            const isViol = cm.key === "merge_sem_gate" && cnt > 0;
-                            return h(
-                              "div",
-                              {
-                                key: cm.key,
-                                "data-adesao-classe": cm.key,
-                                style: {
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "space-between",
-                                  fontSize: "11px",
-                                  color: isViol ? "var(--status-failed)" : "var(--foreground)",
-                                  fontWeight: isViol ? 700 : 400
-                                }
-                              },
-                              h("span", null, cm.label),
-                              h("span", { className: "of-mono of-num" }, `${fmtPct(pct)} (${cnt})`)
-                            );
-                          })
-                        ),
-                        semGateCount > 0 ? h("div", { style: { fontSize: "10.5px", color: "var(--status-failed)", fontWeight: 600 } }, `${semGateCount} violação(ões) merge_sem_gate`) : null
-                      );
-                    })
-                  ),
-                  violacoes.length > 0 ? h(
-                    "div",
-                    {
-                      "data-adesao-gate-violacoes": "true",
-                      style: {
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "4px",
-                        borderTop: "1px solid rgba(239,68,68,0.35)",
-                        paddingTop: "6px"
-                      }
-                    },
-                    h("div", { style: { fontSize: "11px", fontWeight: 700, color: "var(--status-failed)" } }, `PRs com merge sem GATE (${violacoes.length})`),
-                    violacoes.slice(0, 10).map(
-                      (v2) => h(
-                        "div",
-                        {
-                          key: v2.pr_id,
-                          "data-adesao-violacao-row": v2.pr_id,
-                          style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", fontSize: "11px" }
-                        },
-                        h("span", { className: "of-mono", style: { fontWeight: 600, color: "var(--status-failed)" } }, v2.pr_id),
-                        h("span", { className: "of-mono of-muted" }, v2.card_id || "—"),
-                        h("span", null, v2.executor || "—"),
-                        h("span", { className: "of-mono of-muted", style: { marginLeft: "auto" } }, v2.sha ? v2.sha.slice(0, 8) : "—")
-                      )
-                    )
-                  ) : null
-                )
-              );
-            })(),
             // 2c. Cartão Retros da semana (T84) + datas legíveis do painel (America/Sao_Paulo)
             (() => {
               var _a3, _b3;
@@ -22754,7 +22229,7 @@ function sanitizeBoardMetaText(raw) {
   return String(raw || "").replace(/\s*\(pubkey\s+[0-9a-f]{12,64}[^)]*\)/gi, "").replace(/\b[0-9a-f]{32,64}\b/gi, (hex2) => `${hex2.slice(0, 8)}…`).replace(/\s{2,}/g, " ").trim();
 }
 function renderFactoryBoardAndFloor(props) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a;
   const {
     h,
     tenant,
@@ -22770,11 +22245,14 @@ function renderFactoryBoardAndFloor(props) {
     onRefresh,
     loading
   } = props;
+  const cardsForgejo = montarCartoesMetricasForgejo(status.forgejoSnapshot ?? null);
   const allItems = [...status.backlog, ...status.inProgress, ...status.recent];
-  const needsYou = allItems.filter((i) => i.stage === "escalated" || i.stage === "failed" || i.stage === "reverted");
-  const failedCount = allItems.filter((i) => i.stage === "failed" || i.stage === "reverted").length;
-  const qualidade = ((_a = status.kpis) == null ? void 0 : _a.qualidade) || null;
-  const budgetUsd = ((_b = status.limits.dailyBudget) == null ? void 0 : _b.usd) ?? 50;
+  const numOuNull = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : null;
+  const needsYou = numOuNull(cardsForgejo.precisamDeVoce.valor);
+  const mergesHojeNum = numOuNull(cardsForgejo.mergesHoje.valor);
+  const prsParadosNum = numOuNull(cardsForgejo.prsParados2h.valor);
+  const failedCount = numOuNull(cardsForgejo.falhas.valor);
+  const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
   const byStage = {
     intake: [],
     classify: [],
@@ -22796,39 +22274,39 @@ function renderFactoryBoardAndFloor(props) {
       color: "var(--primary)"
     },
     {
-      label: "Merges (7d)",
-      value: String(status.stats.merged7d),
-      detail: `hoje: ${status.mergesToday}`,
-      pct: Math.min(100, status.mergesToday / Math.max(1, status.limits.maxMergesPerDay) * 100),
-      color: "var(--status-done)"
+      label: "Merges hoje",
+      value: String(cardsForgejo.mergesHoje.valor),
+      detail: `fonte: ${cardsForgejo.mergesHoje.fonte}`,
+      pct: mergesHojeNum !== null ? Math.min(100, mergesHojeNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
+      color: cardsForgejo.mergesHoje.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
       label: "FPY real",
-      value: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : PT_BR.labels.unavailable,
-      detail: typeof (qualidade == null ? void 0 : qualidade.pct_desconhecido) === "number" ? `${qualidade.pct_desconhecido.toFixed(0)}% sem hist.` : "",
-      pct: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? qualidade.fpy_real_pct : 0,
-      color: "var(--status-done)"
+      value: String(cardsForgejo.fpyReal.valor),
+      detail: `fonte: ${cardsForgejo.fpyReal.fonte}`,
+      pct: 0,
+      color: "var(--status-idle)"
     },
     {
-      label: "Agentes da empresa",
-      value: `${(((_c = status.tenantManifest) == null ? void 0 : _c.agentes) || []).filter((a) => a.running).length}/${(((_d = status.tenantManifest) == null ? void 0 : _d.agentes) || []).length || liveCrew.length}`,
-      detail: `${(((_e = status.tenantManifest) == null ? void 0 : _e.agentes) || []).filter((a) => a.inBuzz).length} no Buzz`,
-      pct: Math.min(100, (((_f = status.tenantManifest) == null ? void 0 : _f.agentes) || []).filter((a) => a.running).length / Math.max(1, status.limits.maxConcurrentSessions) * 100),
+      label: "Trabalhadores da ponte",
+      value: String(cardsForgejo.trabalhadoresPonte.valor),
+      detail: `fonte: ${cardsForgejo.trabalhadoresPonte.fonte}`,
+      pct: cardsForgejo.trabalhadoresPonte.fonte === "forgejo" ? Math.min(100, Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[0] || 0) / Math.max(1, Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[1] || 1)) * 100) : 0,
       color: "var(--status-running)"
     },
     {
-      label: "PRs abertos",
-      value: `${status.wip.openPrs}/${status.wip.limit}`,
-      detail: status.wip.holding ? "segurando fila" : "livre",
-      pct: Math.min(100, status.wip.openPrs / Math.max(1, status.wip.limit) * 100),
-      color: "var(--status-running)"
+      label: "PRs parados > 2h",
+      value: String(cardsForgejo.prsParados2h.valor),
+      detail: `fonte: ${cardsForgejo.prsParados2h.fonte}`,
+      pct: prsParadosNum !== null ? Math.min(100, prsParadosNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
+      color: cardsForgejo.prsParados2h.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
-      label: "Quarentena / Falhas",
-      value: String((status.quarentenaCount ?? 0) + failedCount),
-      detail: `falhas seguidas: ${status.consecutiveFailures}`,
-      pct: Math.min(100, status.consecutiveFailures / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100),
-      color: failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)"
+      label: "Falhas",
+      value: String(cardsForgejo.falhas.valor),
+      detail: `fonte: ${cardsForgejo.falhas.fonte}`,
+      pct: failedCount !== null ? Math.min(100, failedCount / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100) : 0,
+      color: failedCount !== null && failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)"
     }
   ];
   liveCrew.find((a) => a.key === selectedAgentKey) || null;
@@ -22852,13 +22330,13 @@ function renderFactoryBoardAndFloor(props) {
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": needsYou.length > 0 ? "waiting" : "idle" },
-        `${needsYou.length} precisam de você`
+        { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
+        `${needsYou ?? CARTAO_SEM_DADOS} precisam de você`
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": failedCount > 0 ? "failed" : "idle" },
-        `${failedCount} falhas`
+        { className: "of-pill", "data-tone": failedCount !== null && failedCount > 0 ? "failed" : "idle" },
+        `${failedCount ?? CARTAO_SEM_DADOS} falhas`
       ),
       h(
         "div",
@@ -23008,39 +22486,15 @@ function renderFactoryBoardAndFloor(props) {
     viewMode === "board" ? h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: "12px" } },
-      // Faixa "Precisa de você" (NeedsYou)
-      needsYou.length === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
+      // Faixa "Precisa de você" (NeedsYou) — contagem do Forgejo
+      needsYou === null ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, `👤 ${CARTAO_SEM_DADOS}`) : needsYou === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
         "section",
         { className: "of-needs-you" },
         h(
           "div",
           { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-waiting)" } },
-          h("span", null, `👤 Precisa de você (${needsYou.length})`),
-          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana")
-        ),
-        h(
-          "div",
-          { className: "of-grid-3" },
-          needsYou.map(
-            (item) => h(
-              "button",
-              {
-                key: item.id,
-                type: "button",
-                className: "of-view-card",
-                "data-state": cardStateOf(item),
-                onClick: () => onSelectItem(item)
-              },
-              h(
-                "div",
-                { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 } },
-                h("span", { className: "of-mono", style: { fontSize: "11px", color: "var(--status-waiting)" } }, `#${item.id.slice(0, 8)}`),
-                h("span", { className: "of-pill", "data-tone": "waiting" }, item.stage)
-              ),
-              h("div", { style: { fontSize: "12px", fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
-              item.reason && h("div", { className: "of-muted", style: { fontSize: "11px", overflowWrap: "anywhere", wordBreak: "break-word" } }, sanitizeBoardMetaText(item.reason))
-            )
-          )
+          h("span", null, `👤 Precisa de você (${needsYou})`),
+          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana (dados do Forgejo)")
         )
       ),
       // 6 Colunas (pipeline-board.tsx)
@@ -73091,7 +72545,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-loop-radar",
     pluginScriptPath: "scripts/goose_loop_radar.py",
-    sha256: "ce4b50d9d83b6c5eae40a3cfe83c1827629c99c7ab3f1dd959c30669efe81466"
+    sha256: "7166e36fb7aae4065dae11642c7359c554c054db0a679bac2bb92db627cd9bba"
   },
   {
     id: "orgfy-claude-identidade",
@@ -74163,7 +73617,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
         const readFile = (_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile;
         if (typeof readFile !== "function") return null;
         const decode = (raw) => raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
-        const repoRoot = `/Users/heltonfraga/.buzz/REPOS/${expectedDtag}`;
+        const repoRoot = joinHome(".buzz", "REPOS", expectedDtag);
         try {
           const rawIdx = decode(await readFile(`${repoRoot}/cards/.index.json`));
           const parsed = JSON.parse(rawIdx);
@@ -74965,14 +74419,14 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const out = [];
       if (boardFiles[low]) {
         const fn = boardFiles[low];
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${fn}`, label: `holding/agentes/${fn}` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/conselho/agentes/${fn}`, label: `orgfy/empresas/conselho/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", fn), label: `holding/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", "conselho", "agentes", fn), label: `orgfy/empresas/conselho/agentes/${fn}` });
       }
       const slug = low.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       if (slug) {
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/subsidiarias/${targetTenant}/agentes/${slug}.md`, label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${slug}.md`, label: `holding/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/${targetTenant}/agentes/${slug}.md`, label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "subsidiarias", targetTenant, "agentes", `${slug}.md`), label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", `${slug}.md`), label: `holding/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", targetTenant, "agentes", `${slug}.md`), label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
       }
       return out;
     }, []);
@@ -77571,6 +77025,7 @@ export {
   BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
+  CARTAO_SEM_DADOS,
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
@@ -77660,6 +77115,7 @@ export {
   isUnsupportedAgentModel,
   listActiveLocks,
   listBuzzDocs,
+  montarCartoesMetricasForgejo,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,

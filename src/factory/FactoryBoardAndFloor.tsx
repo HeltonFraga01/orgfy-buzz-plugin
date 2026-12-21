@@ -5,6 +5,7 @@ import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveRepoEntityDetail } from "../services/buzz-repos-live";
 import { PT_BR } from "../i18n/pt-BR";
+import { montarCartoesMetricasForgejo, CARTAO_SEM_DADOS } from "../services/kanban-forgejo";
 
 export interface LiveCrewAgent {
   key: string;
@@ -113,10 +114,13 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
     loading,
   } = props;
 
+  const cardsForgejo = montarCartoesMetricasForgejo(status.forgejoSnapshot ?? null);
   const allItems = [...status.backlog, ...status.inProgress, ...status.recent];
-  const needsYou = allItems.filter((i) => i.stage === "escalated" || i.stage === "failed" || i.stage === "reverted");
-  const failedCount = allItems.filter((i) => i.stage === "failed" || i.stage === "reverted").length;
-  const qualidade = status.kpis?.qualidade || null;
+  const numOuNull = (v: string | number): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const needsYou = numOuNull(cardsForgejo.precisamDeVoce.valor);
+  const mergesHojeNum = numOuNull(cardsForgejo.mergesHoje.valor);
+  const prsParadosNum = numOuNull(cardsForgejo.prsParados2h.valor);
+  const failedCount = numOuNull(cardsForgejo.falhas.valor);
   const budgetUsd = status.limits.dailyBudget?.usd ?? 50;
 
   const byStage: Record<string, FactoryWorkItem[]> = {
@@ -141,39 +145,39 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       color: "var(--primary)",
     },
     {
-      label: "Merges (7d)",
-      value: String(status.stats.merged7d),
-      detail: `hoje: ${status.mergesToday}`,
-      pct: Math.min(100, (status.mergesToday / Math.max(1, status.limits.maxMergesPerDay)) * 100),
-      color: "var(--status-done)",
+      label: "Merges hoje",
+      value: String(cardsForgejo.mergesHoje.valor),
+      detail: `fonte: ${cardsForgejo.mergesHoje.fonte}`,
+      pct: mergesHojeNum !== null ? Math.min(100, (mergesHojeNum / Math.max(1, status.limits.maxMergesPerDay)) * 100) : 0,
+      color: cardsForgejo.mergesHoje.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)",
     },
     {
       label: "FPY real",
-      value: typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : PT_BR.labels.unavailable,
-      detail: typeof qualidade?.pct_desconhecido === "number" ? `${qualidade.pct_desconhecido.toFixed(0)}% sem hist.` : "",
-      pct: typeof qualidade?.fpy_real_pct === "number" ? qualidade.fpy_real_pct : 0,
-      color: "var(--status-done)",
+      value: String(cardsForgejo.fpyReal.valor),
+      detail: `fonte: ${cardsForgejo.fpyReal.fonte}`,
+      pct: 0,
+      color: "var(--status-idle)",
     },
     {
-      label: "Agentes da empresa",
-      value: `${(status.tenantManifest?.agentes || []).filter((a) => a.running).length}/${(status.tenantManifest?.agentes || []).length || liveCrew.length}`,
-      detail: `${(status.tenantManifest?.agentes || []).filter((a) => a.inBuzz).length} no Buzz`,
-      pct: Math.min(100, ((status.tenantManifest?.agentes || []).filter((a) => a.running).length / Math.max(1, status.limits.maxConcurrentSessions)) * 100),
+      label: "Trabalhadores da ponte",
+      value: String(cardsForgejo.trabalhadoresPonte.valor),
+      detail: `fonte: ${cardsForgejo.trabalhadoresPonte.fonte}`,
+      pct: cardsForgejo.trabalhadoresPonte.fonte === "forgejo" ? Math.min(100, (Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[0] || 0) / Math.max(1, Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[1] || 1))) * 100) : 0,
       color: "var(--status-running)",
     },
     {
-      label: "PRs abertos",
-      value: `${status.wip.openPrs}/${status.wip.limit}`,
-      detail: status.wip.holding ? "segurando fila" : "livre",
-      pct: Math.min(100, (status.wip.openPrs / Math.max(1, status.wip.limit)) * 100),
-      color: "var(--status-running)",
+      label: "PRs parados > 2h",
+      value: String(cardsForgejo.prsParados2h.valor),
+      detail: `fonte: ${cardsForgejo.prsParados2h.fonte}`,
+      pct: prsParadosNum !== null ? Math.min(100, (prsParadosNum / Math.max(1, status.limits.maxMergesPerDay)) * 100) : 0,
+      color: cardsForgejo.prsParados2h.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)",
     },
     {
-      label: "Quarentena / Falhas",
-      value: String((status.quarentenaCount ?? 0) + failedCount),
-      detail: `falhas seguidas: ${status.consecutiveFailures}`,
-      pct: Math.min(100, (status.consecutiveFailures / Math.max(1, status.limits.pauseAfterConsecutiveFailures)) * 100),
-      color: failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)",
+      label: "Falhas",
+      value: String(cardsForgejo.falhas.valor),
+      detail: `fonte: ${cardsForgejo.falhas.fonte}`,
+      pct: failedCount !== null ? Math.min(100, (failedCount / Math.max(1, status.limits.pauseAfterConsecutiveFailures)) * 100) : 0,
+      color: failedCount !== null && failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)",
     },
   ];
 
@@ -199,13 +203,13 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": needsYou.length > 0 ? "waiting" : "idle" },
-        `${needsYou.length} precisam de você`
+        { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
+        `${needsYou ?? CARTAO_SEM_DADOS} precisam de você`
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": failedCount > 0 ? "failed" : "idle" },
-        `${failedCount} falhas`
+        { className: "of-pill", "data-tone": failedCount !== null && failedCount > 0 ? "failed" : "idle" },
+        `${failedCount ?? CARTAO_SEM_DADOS} falhas`
       ),
       h(
         "div",
@@ -375,8 +379,10 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
       ? h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: "12px" } },
-          // Faixa "Precisa de você" (NeedsYou)
-          needsYou.length === 0
+          // Faixa "Precisa de você" (NeedsYou) — contagem do Forgejo
+          needsYou === null
+            ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, `👤 ${CARTAO_SEM_DADOS}`)
+            : needsYou === 0
             ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.")
             : h(
                 "section",
@@ -384,32 +390,8 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                 h(
                   "div",
                   { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-waiting)" } },
-                  h("span", null, `👤 Precisa de você (${needsYou.length})`),
-                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana")
-                ),
-                h(
-                  "div",
-                  { className: "of-grid-3" },
-                  needsYou.map((item) =>
-                    h(
-                      "button",
-                      {
-                        key: item.id,
-                        type: "button",
-                        className: "of-view-card",
-                        "data-state": cardStateOf(item),
-                        onClick: () => onSelectItem(item),
-                      },
-                      h(
-                        "div",
-                        { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 } },
-                        h("span", { className: "of-mono", style: { fontSize: "11px", color: "var(--status-waiting)" } }, `#${item.id.slice(0, 8)}`),
-                        h("span", { className: "of-pill", "data-tone": "waiting" }, item.stage)
-                      ),
-                      h("div", { style: { fontSize: "12px", fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
-                      item.reason && h("div", { className: "of-muted", style: { fontSize: "11px", overflowWrap: "anywhere", wordBreak: "break-word" } }, sanitizeBoardMetaText(item.reason))
-                    )
-                  )
+                  h("span", null, `👤 Precisa de você (${needsYou})`),
+                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana (dados do Forgejo)")
                 )
               ),
 

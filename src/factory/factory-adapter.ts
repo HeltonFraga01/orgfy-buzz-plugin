@@ -1,9 +1,10 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: packages/contracts/src/factory-api.ts
 import type { Context } from "@buzz/author";
-import { FABRICA_STATUS_SCRIPT_PATH, getControlePath } from "../config";
+import { FABRICA_STATUS_SCRIPT_PATH, getControlePath, joinHome } from "../config";
 import { fetchKpisEsteira } from "../services/kpi-service";
 import { fetchLiveKanbanCards, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
 import { findBuzzChannelIdByName } from "../services/buzz-channel-live";
+import { getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 
 export type AutonomyMode = "manual" | "assisted" | "software_factory" | "dark_factory";
 export type FactoryLoopState = "idle" | "discovering" | "building" | "verifying" | "paused" | "stopped" | "draining";
@@ -623,6 +624,7 @@ export interface FactoryStatusPayload {
     }>;
   } | null;
   snapshot?: SnapshotEsteiraV1 | null;
+  forgejoSnapshot?: ForgejoSnapshot | null;
   indisponivel: string[];
 }
 
@@ -830,9 +832,22 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     readPainelOrgfy(ctx, slug),
   ]);
 
+  // Forgejo snapshot (kanban-forgejo.json): fonte dos KPIs dos cartões da Visão da Fábrica.
+  let forgejoSnapshot: ForgejoSnapshot | null = null;
+  if (typeof host?.readFile === "function") {
+    try {
+      const rawF = await host.readFile(getKanbanForgejoPath());
+      const txtF = rawF instanceof Uint8Array ? new TextDecoder().decode(rawF) : String(rawF || "");
+      const parsedF = JSON.parse(txtF);
+      if (parsedF && typeof parsedF === "object" && Array.isArray(parsedF.cards)) {
+        forgejoSnapshot = parsedF as ForgejoSnapshot;
+      }
+    } catch {}
+  }
+
   let modelControlPlane: FactoryStatusPayload["modelControlPlane"] = null;
   if (typeof host?.readFile === "function") {
-    for (const cpPath of ["~/.buzz/.scratch/model-control-plane.json", "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"]) {
+    for (const cpPath of [joinHome(".buzz", ".scratch", "model-control-plane.json")]) {
       try {
         const rawCp = await host.readFile(cpPath);
         if (!rawCp) continue;
@@ -849,7 +864,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     // mantendo paridade exata com local_router.py (RouterState.get_effective_tier_groups)
     if (modelControlPlane) {
       let routingPolicy: any = null;
-      for (const polPath of ["~/.buzz/.scratch/nexusmind-routing-policy.json", "/Users/heltonfraga/.buzz/.scratch/nexusmind-routing-policy.json"]) {
+      for (const polPath of [joinHome(".buzz", ".scratch", "nexusmind-routing-policy.json")]) {
         try {
           const rawPol = await host.readFile(polPath);
           if (!rawPol) continue;
@@ -1565,6 +1580,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     lastDigest: digestJson || null,
     painel: painelRes.painel,
     painelAusenteMotivo: painelRes.painelAusenteMotivo,
+    forgejoSnapshot,
     ...(spotChecksJson ? { spotChecks: spotChecksJson } : {}),
     modelos,
     modelControlPlane,

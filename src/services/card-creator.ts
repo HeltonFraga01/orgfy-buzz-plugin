@@ -10,6 +10,7 @@
 
 import type { Context } from "@buzz/author";
 import { ORGFY_ABS_PATH } from "./orgfy-bridge";
+import { joinHome } from "../config";
 import {
   triageCardWithDecisions,
   buildBuzzAttentionContract,
@@ -651,7 +652,7 @@ export async function resolveSpecsfyMetadata(
 ): Promise<{ status?: string; definitionGate?: string; planGate?: string; effort?: number } | null> {
   if (!specPath || !ctx.host.readFile) return null;
   try {
-    const abs = specPath.startsWith("/") ? specPath : `/Users/heltonfraga/.buzz/REPOS/orgfy/${specPath}`;
+    const abs = specPath.startsWith("/") ? specPath : joinHome(".buzz", "REPOS", "orgfy", specPath);
     const raw = await ctx.host.readFile(abs);
     const md = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
     const status = md.match(/\|\s*Status\s*\|\s*([^|\n]+)\|/i)?.[1]?.trim();
