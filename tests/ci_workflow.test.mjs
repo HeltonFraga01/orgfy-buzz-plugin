@@ -1,0 +1,74 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PROJECT_ROOT = resolve(fileURLToPath(import.meta.url), "../..");
+
+/**
+ * Teste para FM8-PLUGIN-CI
+ * Verifica se o workflow de CI está configurado corretamente
+ */
+describe("CI Workflow - FM8-PLUGIN-CI", () => {
+  it("workflow ci.yml existe na pasta .forgejo/workflows", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    assert.ok(existsSync(workflowPath), "ci.yml deve existir");
+  });
+
+  it("workflow ci.yml tem trigger pull_request para main", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("pull_request:"), "workflow deve ter trigger pull_request");
+    assert.ok(content.includes("branches:"), "workflow deve ter branches");
+    assert.ok(content.includes("main"), "workflow deve acionar em main");
+  });
+
+  it("workflow ci.yml tem trigger push para main", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("push:"), "workflow deve ter trigger push");
+  });
+
+  it("workflow ci.yml tem step de typecheck", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("tsc") || content.includes("check"), "workflow deve ter step de typecheck");
+  });
+
+  it("workflow ci.yml tem step de build", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("pnpm build") || content.includes("vite"), "workflow deve ter step de build");
+  });
+
+  it("workflow ci.yml verifica se plugin.js está atualizado", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("git diff") || content.includes("plugin.js"), "workflow deve verificar plugin.js");
+  });
+
+  it("workflow ci.yml tem step de testes Node.js", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("pnpm test") || content.includes("node --test"), "workflow deve ter step de testes Node");
+  });
+
+  it("workflow ci.yml tem step de testes Python", () => {
+    const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
+    const content = readFileSync(workflowPath, "utf-8");
+    assert.ok(content.includes("pytest") || content.includes("python3 -m pytest"), "workflow deve ter step de testes Python");
+  });
+
+  it("script test em package.json cobre todos globs de teste", () => {
+    const pkgPath = join(PROJECT_ROOT, "package.json");
+    const pkgContent = readFileSync(pkgPath, "utf-8");
+    const pkg = JSON.parse(pkgContent);
+    
+    assert.ok(pkg.scripts.test, "package.json deve ter script test");
+    assert.ok(pkg.scripts.test.includes("\"*.test.mjs\""), "script test deve cobrir *.test.mjs na raiz");
+    assert.ok(pkg.scripts.test.includes("src/**/*.test.mjs"), "script test deve cobrir src/**/*.test.mjs");
+    assert.ok(pkg.scripts.test.includes("skills/**/*.test.mjs"), "script test deve cobrir skills/**/*.test.mjs");
+    assert.ok(pkg.scripts.test.includes("tests/**/*.test.mjs"), "script test deve cobrir tests/**/*.test.mjs");
+  });
+});
