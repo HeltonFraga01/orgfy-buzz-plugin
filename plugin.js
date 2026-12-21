@@ -17232,13 +17232,7 @@ function inferCardSlugCandidates(card) {
   }
   return Array.from(new Set(candidates));
 }
-async function hydrateIssueDetail(ctx, card) {
-  var _a, _b, _c, _d, _e, _f, _g;
-  const fullId = String(card.fullIssueId || card.issueId || "").trim();
-  const shortId = fullId.slice(0, 8).toLowerCase();
-  const empresa = String(card.empresa || "orgfy").trim().toLowerCase();
-  const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
-  const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
+async function lerCardDoDisco(ctx, card, isForgejoCard) {
   let cardMd = null;
   let cardFileFound = null;
   if (!isForgejoCard) {
@@ -17252,6 +17246,16 @@ async function hydrateIssueDetail(ctx, card) {
       }
     }
   }
+  return { cardMd, cardFileFound };
+}
+async function hydrateIssueDetail(ctx, card) {
+  var _a, _b, _c, _d, _e, _f, _g;
+  const fullId = String(card.fullIssueId || card.issueId || "").trim();
+  const shortId = fullId.slice(0, 8).toLowerCase();
+  const empresa = String(card.empresa || "orgfy").trim().toLowerCase();
+  const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+  const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
+  const { cardMd, cardFileFound } = await lerCardDoDisco(ctx, card, isForgejoCard);
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] = await Promise.all([
     fullId ? safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
       (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)

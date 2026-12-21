@@ -121,6 +121,29 @@ function inferCardSlugCandidates(card: PipelineCard): string[] {
   return Array.from(new Set(candidates));
 }
 
+/* Lê cards/<SLUG>.md em disco. IDs do Forgejo (dono/repo#N) nao possuem card
+   em disco: isForgejoCard verdadeiro retorna vazio sem tocar no filesystem. */
+async function lerCardDoDisco(
+  ctx: Context,
+  card: PipelineCard,
+  isForgejoCard: boolean
+): Promise<{ cardMd: string | null; cardFileFound: string | null }> {
+  let cardMd: string | null = null;
+  let cardFileFound: string | null = null;
+  if (!isForgejoCard) {
+    for (const slug of inferCardSlugCandidates(card)) {
+      const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
+      const txt = await safeReadText(ctx, path);
+      if (txt) {
+        cardMd = txt;
+        cardFileFound = `cards/${slug}.md`;
+        break;
+      }
+    }
+  }
+  return { cardMd, cardFileFound };
+}
+
 export async function hydrateIssueDetail(
   ctx: Context,
   card: PipelineCard
@@ -136,20 +159,9 @@ export async function hydrateIssueDetail(
   const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
   const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
 
-  // 1. Tentar ler cards/<SLUG>.md real em disco (ids antigos apenas)
-  let cardMd: string | null = null;
-  let cardFileFound: string | null = null;
-  if (!isForgejoCard) {
-    for (const slug of inferCardSlugCandidates(card)) {
-      const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
-      const txt = await safeReadText(ctx, path);
-      if (txt) {
-        cardMd = txt;
-        cardFileFound = `cards/${slug}.md`;
-        break;
-      }
-    }
-  }
+  // 1. Tentar ler cards/<SLUG>.md real em disco (ids antigos apenas;
+  // ids do Forgejo pulam essa leitura inteiramente).
+  const { cardMd, cardFileFound } = await lerCardDoDisco(ctx, card, isForgejoCard);
 
   // 2. Leituras paralelas de aceite real, locks, manifesto da empresa, identidades e transições
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] =
