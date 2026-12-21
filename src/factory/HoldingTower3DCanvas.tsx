@@ -17,6 +17,7 @@ import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { buildCustomAvatar3D, type Avatar3DHandle } from "./Avatar3DBuilder";
+import { createRenderGate } from "./render-gate";
 
 export interface TowerLivePacket {
   id: string;
@@ -2244,12 +2245,17 @@ export function createHoldingTower3DComponent(ctx: Context) {
       dom.addEventListener("wheel", onWheel, { passive: false });
 
       let rafId = 0;
+      const gate = createRenderGate(renderer.domElement, () => {
+        if (!rafId) rafId = requestAnimationFrame(animate);
+      });
       const clock = new THREE.Clock();
       const confDummy = new THREE.Object3D();
 
       const animate = () => {
+        rafId = 0;
+        if (!gate.drawable) return;
         rafId = requestAnimationFrame(animate);
-      if (typeof document !== "undefined" && document.hidden) return;
+        if (!gate.shouldDraw(performance.now())) return;
         const t = clock.getElapsedTime();
 
         const explodeGap = explodedRef.current ? 1.95 : 0;
@@ -2365,7 +2371,10 @@ export function createHoldingTower3DComponent(ctx: Context) {
           phi += (desiredPhiRef.current - phi) * 0.12;
           camDirty = true;
         }
-        if (camDirty) updateCamera();
+        if (camDirty) {
+          updateCamera();
+          gate.markBusy();
+        }
 
         for (const a of avatars) {
           const isDemoWork = dPhase !== null && dPhase >= 2 && dPhase <= 3 && a.floorIndex === demoTargetFloorIdx;
@@ -2427,6 +2436,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
       return () => {
         cancelAnimationFrame(rafId);
+        gate.dispose();
         ro?.disconnect();
         dom.removeEventListener("contextmenu", onContextMenu);
         dom.removeEventListener("mousedown", onDown);

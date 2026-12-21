@@ -14,6 +14,7 @@ import type { FactoryStatusPayload } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { buildCustomAvatar3D, type Avatar3DHandle } from "./Avatar3DBuilder";
+import { createRenderGate } from "./render-gate";
 
 export interface BoardroomSeat {
   id: string;
@@ -1360,11 +1361,16 @@ export function createBoardroom3DComponent(ctx: Context) {
       dom.addEventListener("wheel", onWheel, { passive: false });
 
       let rafId = 0;
+      const gate = createRenderGate(renderer.domElement, () => {
+        if (!rafId) rafId = requestAnimationFrame(animate);
+      });
       const clock = new THREE.Clock();
       const headVec = new THREE.Vector3();
       const animate = () => {
+        rafId = 0;
+        if (!gate.drawable) return;
         rafId = requestAnimationFrame(animate);
-      if (typeof document !== "undefined" && document.hidden) return;
+        if (!gate.shouldDraw(performance.now())) return;
         const t = clock.getElapsedTime();
         const cw = container.clientWidth || width;
         const ch = container.clientHeight || height;
@@ -1379,7 +1385,10 @@ export function createBoardroom3DComponent(ctx: Context) {
           frustum += (desiredFrustum - frustum) * 0.09;
           camDirty = true;
         }
-        if (camDirty) updateCamera();
+        if (camDirty) {
+          updateCamera();
+          gate.markBusy();
+        }
 
         // Anima holograma central
         holoCore.rotation.y = t * 0.85;
@@ -1435,6 +1444,7 @@ export function createBoardroom3DComponent(ctx: Context) {
 
       return () => {
         cancelAnimationFrame(rafId);
+        gate.dispose();
         resizeObserver?.disconnect();
         dom.removeEventListener("mousedown", onDown);
         dom.removeEventListener("mousemove", onMove);
