@@ -4,6 +4,7 @@ import { FABRICA_STATUS_SCRIPT_PATH, getControlePath } from "../config";
 import { fetchKpisEsteira } from "../services/kpi-service";
 import { fetchLiveKanbanCards, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
 import { findBuzzChannelIdByName } from "../services/buzz-channel-live";
+import { getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 
 export type AutonomyMode = "manual" | "assisted" | "software_factory" | "dark_factory";
 export type FactoryLoopState = "idle" | "discovering" | "building" | "verifying" | "paused" | "stopped" | "draining";
@@ -623,6 +624,7 @@ export interface FactoryStatusPayload {
     }>;
   } | null;
   snapshot?: SnapshotEsteiraV1 | null;
+  forgejoSnapshot?: ForgejoSnapshot | null;
   indisponivel: string[];
 }
 
@@ -829,6 +831,19 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     readOrgfyJson<any>(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null),
     readPainelOrgfy(ctx, slug),
   ]);
+
+  // Forgejo snapshot (kanban-forgejo.json): fonte dos KPIs dos cartões da Visão da Fábrica.
+  let forgejoSnapshot: ForgejoSnapshot | null = null;
+  if (typeof host?.readFile === "function") {
+    try {
+      const rawF = await host.readFile(getKanbanForgejoPath());
+      const txtF = rawF instanceof Uint8Array ? new TextDecoder().decode(rawF) : String(rawF || "");
+      const parsedF = JSON.parse(txtF);
+      if (parsedF && typeof parsedF === "object" && Array.isArray(parsedF.cards)) {
+        forgejoSnapshot = parsedF as ForgejoSnapshot;
+      }
+    } catch {}
+  }
 
   let modelControlPlane: FactoryStatusPayload["modelControlPlane"] = null;
   if (typeof host?.readFile === "function") {
@@ -1565,6 +1580,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     lastDigest: digestJson || null,
     painel: painelRes.painel,
     painelAusenteMotivo: painelRes.painelAusenteMotivo,
+    forgejoSnapshot,
     ...(spotChecksJson ? { spotChecks: spotChecksJson } : {}),
     modelos,
     modelControlPlane,

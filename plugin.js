@@ -84,6 +84,42 @@ function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
+const CARTAO_SEM_DADOS = "sem dados";
+function montarCartoesMetricasForgejo(snap) {
+  if (!snap) {
+    const semFonte = "sem-dados";
+    const semValor = CARTAO_SEM_DADOS;
+    return {
+      mergesHoje: { label: "Merges hoje", valor: semValor, fonte: semFonte },
+      precisamDeVoce: { label: "Precisam de você", valor: semValor, fonte: semFonte },
+      prsParados2h: { label: "PRs parados > 2h", valor: semValor, fonte: semFonte },
+      falhas: { label: "Falhas", valor: semValor, fonte: semFonte },
+      trabalhadoresPonte: { label: "Trabalhadores da ponte", valor: semValor, fonte: semFonte },
+      fpyReal: { label: "FPY real", valor: semValor, fonte: semFonte }
+    };
+  }
+  const kpis = snap.kpis && typeof snap.kpis === "object" ? snap.kpis : {};
+  const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
+  const kpiCard = (label, raw) => {
+    if (typeof raw === "number" && Number.isFinite(raw)) {
+      return { label, valor: raw, fonte: "forgejo" };
+    }
+    return { label, valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  };
+  const trabalhadoresPonte = ag.length > 0 ? {
+    label: "Trabalhadores da ponte",
+    valor: `${ag.filter((a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido").length}/${ag.length}`,
+    fonte: "forgejo"
+  } : { label: "Trabalhadores da ponte", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" };
+  return {
+    mergesHoje: kpiCard("Merges hoje", kpis.merges_hoje),
+    precisamDeVoce: kpiCard("Precisam de você", kpis.precisam_de_voce),
+    prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
+    falhas: kpiCard("Falhas", kpis.falhas),
+    trabalhadoresPonte,
+    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" }
+  };
+}
 const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
 function getKanbanForgejoPath() {
   return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
@@ -10080,6 +10116,18 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     readOrgfyJson(ctx, `.esteira/estado/digest-${slug}.json`, null).catch(() => null),
     readPainelOrgfy(ctx, slug)
   ]);
+  let forgejoSnapshot = null;
+  if (typeof (host == null ? void 0 : host.readFile) === "function") {
+    try {
+      const rawF = await host.readFile(getKanbanForgejoPath());
+      const txtF = rawF instanceof Uint8Array ? new TextDecoder().decode(rawF) : String(rawF || "");
+      const parsedF = JSON.parse(txtF);
+      if (parsedF && typeof parsedF === "object" && Array.isArray(parsedF.cards)) {
+        forgejoSnapshot = parsedF;
+      }
+    } catch {
+    }
+  }
   let modelControlPlane = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const cpPath of ["~/.buzz/.scratch/model-control-plane.json", "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"]) {
@@ -10646,6 +10694,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     lastDigest: digestJson || null,
     painel: painelRes.painel,
     painelAusenteMotivo: painelRes.painelAusenteMotivo,
+    forgejoSnapshot,
     ...spotChecksJson ? { spotChecks: spotChecksJson } : {},
     modelos,
     modelControlPlane,
@@ -22713,7 +22762,7 @@ function sanitizeBoardMetaText(raw) {
   return String(raw || "").replace(/\s*\(pubkey\s+[0-9a-f]{12,64}[^)]*\)/gi, "").replace(/\b[0-9a-f]{32,64}\b/gi, (hex2) => `${hex2.slice(0, 8)}…`).replace(/\s{2,}/g, " ").trim();
 }
 function renderFactoryBoardAndFloor(props) {
-  var _a, _b, _c, _d, _e, _f;
+  var _a;
   const {
     h,
     tenant,
@@ -22729,11 +22778,14 @@ function renderFactoryBoardAndFloor(props) {
     onRefresh,
     loading
   } = props;
+  const cardsForgejo = montarCartoesMetricasForgejo(status.forgejoSnapshot ?? null);
   const allItems = [...status.backlog, ...status.inProgress, ...status.recent];
-  const needsYou = allItems.filter((i) => i.stage === "escalated" || i.stage === "failed" || i.stage === "reverted");
-  const failedCount = allItems.filter((i) => i.stage === "failed" || i.stage === "reverted").length;
-  const qualidade = ((_a = status.kpis) == null ? void 0 : _a.qualidade) || null;
-  const budgetUsd = ((_b = status.limits.dailyBudget) == null ? void 0 : _b.usd) ?? 50;
+  const numOuNull = (v2) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : null;
+  const needsYou = numOuNull(cardsForgejo.precisamDeVoce.valor);
+  const mergesHojeNum = numOuNull(cardsForgejo.mergesHoje.valor);
+  const prsParadosNum = numOuNull(cardsForgejo.prsParados2h.valor);
+  const failedCount = numOuNull(cardsForgejo.falhas.valor);
+  const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
   const byStage = {
     intake: [],
     classify: [],
@@ -22755,39 +22807,39 @@ function renderFactoryBoardAndFloor(props) {
       color: "var(--primary)"
     },
     {
-      label: "Merges (7d)",
-      value: String(status.stats.merged7d),
-      detail: `hoje: ${status.mergesToday}`,
-      pct: Math.min(100, status.mergesToday / Math.max(1, status.limits.maxMergesPerDay) * 100),
-      color: "var(--status-done)"
+      label: "Merges hoje",
+      value: String(cardsForgejo.mergesHoje.valor),
+      detail: `fonte: ${cardsForgejo.mergesHoje.fonte}`,
+      pct: mergesHojeNum !== null ? Math.min(100, mergesHojeNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
+      color: cardsForgejo.mergesHoje.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
       label: "FPY real",
-      value: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : PT_BR.labels.unavailable,
-      detail: typeof (qualidade == null ? void 0 : qualidade.pct_desconhecido) === "number" ? `${qualidade.pct_desconhecido.toFixed(0)}% sem hist.` : "",
-      pct: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? qualidade.fpy_real_pct : 0,
-      color: "var(--status-done)"
+      value: String(cardsForgejo.fpyReal.valor),
+      detail: `fonte: ${cardsForgejo.fpyReal.fonte}`,
+      pct: 0,
+      color: "var(--status-idle)"
     },
     {
-      label: "Agentes da empresa",
-      value: `${(((_c = status.tenantManifest) == null ? void 0 : _c.agentes) || []).filter((a) => a.running).length}/${(((_d = status.tenantManifest) == null ? void 0 : _d.agentes) || []).length || liveCrew.length}`,
-      detail: `${(((_e = status.tenantManifest) == null ? void 0 : _e.agentes) || []).filter((a) => a.inBuzz).length} no Buzz`,
-      pct: Math.min(100, (((_f = status.tenantManifest) == null ? void 0 : _f.agentes) || []).filter((a) => a.running).length / Math.max(1, status.limits.maxConcurrentSessions) * 100),
+      label: "Trabalhadores da ponte",
+      value: String(cardsForgejo.trabalhadoresPonte.valor),
+      detail: `fonte: ${cardsForgejo.trabalhadoresPonte.fonte}`,
+      pct: cardsForgejo.trabalhadoresPonte.fonte === "forgejo" ? Math.min(100, Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[0] || 0) / Math.max(1, Number(String(cardsForgejo.trabalhadoresPonte.valor).split("/")[1] || 1)) * 100) : 0,
       color: "var(--status-running)"
     },
     {
-      label: "PRs abertos",
-      value: `${status.wip.openPrs}/${status.wip.limit}`,
-      detail: status.wip.holding ? "segurando fila" : "livre",
-      pct: Math.min(100, status.wip.openPrs / Math.max(1, status.wip.limit) * 100),
-      color: "var(--status-running)"
+      label: "PRs parados > 2h",
+      value: String(cardsForgejo.prsParados2h.valor),
+      detail: `fonte: ${cardsForgejo.prsParados2h.fonte}`,
+      pct: prsParadosNum !== null ? Math.min(100, prsParadosNum / Math.max(1, status.limits.maxMergesPerDay) * 100) : 0,
+      color: cardsForgejo.prsParados2h.fonte === "forgejo" ? "var(--status-done)" : "var(--status-idle)"
     },
     {
-      label: "Quarentena / Falhas",
-      value: String((status.quarentenaCount ?? 0) + failedCount),
-      detail: `falhas seguidas: ${status.consecutiveFailures}`,
-      pct: Math.min(100, status.consecutiveFailures / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100),
-      color: failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)"
+      label: "Falhas",
+      value: String(cardsForgejo.falhas.valor),
+      detail: `fonte: ${cardsForgejo.falhas.fonte}`,
+      pct: failedCount !== null ? Math.min(100, failedCount / Math.max(1, status.limits.pauseAfterConsecutiveFailures) * 100) : 0,
+      color: failedCount !== null && failedCount > 0 ? "var(--status-failed)" : "var(--status-idle)"
     }
   ];
   liveCrew.find((a) => a.key === selectedAgentKey) || null;
@@ -22811,13 +22863,13 @@ function renderFactoryBoardAndFloor(props) {
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": needsYou.length > 0 ? "waiting" : "idle" },
-        `${needsYou.length} precisam de você`
+        { className: "of-pill", "data-tone": needsYou !== null && needsYou > 0 ? "waiting" : "idle" },
+        `${needsYou ?? CARTAO_SEM_DADOS} precisam de você`
       ),
       h(
         "span",
-        { className: "of-pill", "data-tone": failedCount > 0 ? "failed" : "idle" },
-        `${failedCount} falhas`
+        { className: "of-pill", "data-tone": failedCount !== null && failedCount > 0 ? "failed" : "idle" },
+        `${failedCount ?? CARTAO_SEM_DADOS} falhas`
       ),
       h(
         "div",
@@ -22967,39 +23019,15 @@ function renderFactoryBoardAndFloor(props) {
     viewMode === "board" ? h(
       "div",
       { style: { display: "flex", flexDirection: "column", gap: "12px" } },
-      // Faixa "Precisa de você" (NeedsYou)
-      needsYou.length === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
+      // Faixa "Precisa de você" (NeedsYou) — contagem do Forgejo
+      needsYou === null ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, `👤 ${CARTAO_SEM_DADOS}`) : needsYou === 0 ? h("div", { className: "of-muted", style: { padding: "2px 4px" } }, "👤 Nada esperando por você agora.") : h(
         "section",
         { className: "of-needs-you" },
         h(
           "div",
           { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-waiting)" } },
-          h("span", null, `👤 Precisa de você (${needsYou.length})`),
-          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana")
-        ),
-        h(
-          "div",
-          { className: "of-grid-3" },
-          needsYou.map(
-            (item) => h(
-              "button",
-              {
-                key: item.id,
-                type: "button",
-                className: "of-view-card",
-                "data-state": cardStateOf(item),
-                onClick: () => onSelectItem(item)
-              },
-              h(
-                "div",
-                { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", minWidth: 0 } },
-                h("span", { className: "of-mono", style: { fontSize: "11px", color: "var(--status-waiting)" } }, `#${item.id.slice(0, 8)}`),
-                h("span", { className: "of-pill", "data-tone": "waiting" }, item.stage)
-              ),
-              h("div", { style: { fontSize: "12px", fontWeight: 600, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
-              item.reason && h("div", { className: "of-muted", style: { fontSize: "11px", overflowWrap: "anywhere", wordBreak: "break-word" } }, sanitizeBoardMetaText(item.reason))
-            )
-          )
+          h("span", null, `👤 Precisa de você (${needsYou})`),
+          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana (dados do Forgejo)")
         )
       ),
       // 6 Colunas (pipeline-board.tsx)
@@ -77530,6 +77558,7 @@ export {
   BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
+  CARTAO_SEM_DADOS,
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
@@ -77619,6 +77648,7 @@ export {
   isUnsupportedAgentModel,
   listActiveLocks,
   listBuzzDocs,
+  montarCartoesMetricasForgejo,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,
