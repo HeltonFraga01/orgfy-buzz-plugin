@@ -27,6 +27,7 @@ import {
 } from "../factory/buzz-live-telemetry";
 import { fetchGooseLoopRadar, type GooseLoopSession } from "../services/kpi-service";
 import { getTelemetrySnapshot, subscribeTelemetry, type TelemetrySnapshot } from "../services/telemetry-otel";
+import { joinHome } from "../config";
 
 const FALLBACK_EVAL_WINNERS = new Set(["gemini-2.5-flash", "gpt-6.1-terra", "claude-opus-4-6-thinking"]);
 
@@ -232,8 +233,7 @@ export async function loadLiveGatewayModelCatalog(ctx: Context): Promise<LiveGat
   let updatedAt: string | undefined;
   if (typeof host?.readFile === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-quality-bench.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-quality-bench.json",
+      joinHome(".buzz", ".scratch", "nexusmind-quality-bench.json"),
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -291,8 +291,7 @@ export async function loadLiveGatewayModelCatalog(ctx: Context): Promise<LiveGat
   let rankingParsed: any = null;
   if (typeof host?.readFile === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-model-ranking.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-model-ranking.json",
+      joinHome(".buzz", ".scratch", "nexusmind-model-ranking.json"),
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -455,8 +454,7 @@ export async function loadLiveGatewayModelCatalog(ctx: Context): Promise<LiveGat
   let controlPlaneParsed: any = null;
   if (typeof host?.readFile === "function") {
     for (const p of [
-      "~/.buzz/.scratch/model-control-plane.json",
-      "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json",
+      joinHome(".buzz", ".scratch", "model-control-plane.json"),
     ]) {
       try {
         const raw = await host.readFile(p);

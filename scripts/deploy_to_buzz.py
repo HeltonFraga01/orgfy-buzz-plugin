@@ -10,8 +10,9 @@ import os
 import sys
 import json
 import hashlib
+from pathlib import Path
 
-PLUGIN_DIR = os.path.expanduser("/Users/heltonfraga/.buzz/REPOS/orgfy-buzz-plugin")
+PLUGIN_DIR = Path.home() / ".buzz" / "REPOS" / "orgfy-buzz-plugin"
 MANIFEST_PATH = os.path.join(PLUGIN_DIR, "manifest.json")
 PLUGIN_JS_PATH = os.path.join(PLUGIN_DIR, "plugin.js")
 README_PATH = os.path.join(PLUGIN_DIR, "README.md")

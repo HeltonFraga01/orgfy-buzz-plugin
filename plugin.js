@@ -2622,8 +2622,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let updatedAt;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-quality-bench.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-quality-bench.json"
+      joinHome(".buzz", ".scratch", "nexusmind-quality-bench.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -2676,8 +2675,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let rankingParsed = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/nexusmind-model-ranking.json",
-      "/Users/heltonfraga/.buzz/.scratch/nexusmind-model-ranking.json"
+      joinHome(".buzz", ".scratch", "nexusmind-model-ranking.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -2817,8 +2815,7 @@ async function loadLiveGatewayModelCatalog(ctx) {
   let controlPlaneParsed = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
     for (const p of [
-      "~/.buzz/.scratch/model-control-plane.json",
-      "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"
+      joinHome(".buzz", ".scratch", "model-control-plane.json")
     ]) {
       try {
         const raw = await host.readFile(p);
@@ -10130,7 +10127,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   }
   let modelControlPlane = null;
   if (typeof (host == null ? void 0 : host.readFile) === "function") {
-    for (const cpPath of ["~/.buzz/.scratch/model-control-plane.json", "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"]) {
+    for (const cpPath of [joinHome(".buzz", ".scratch", "model-control-plane.json")]) {
       try {
         const rawCp = await host.readFile(cpPath);
         if (!rawCp) continue;
@@ -10145,7 +10142,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     }
     if (modelControlPlane) {
       let routingPolicy = null;
-      for (const polPath of ["~/.buzz/.scratch/nexusmind-routing-policy.json", "/Users/heltonfraga/.buzz/.scratch/nexusmind-routing-policy.json"]) {
+      for (const polPath of [joinHome(".buzz", ".scratch", "nexusmind-routing-policy.json")]) {
         try {
           const rawPol = await host.readFile(polPath);
           if (!rawPol) continue;
@@ -73078,7 +73075,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-loop-radar",
     pluginScriptPath: "scripts/goose_loop_radar.py",
-    sha256: "ce4b50d9d83b6c5eae40a3cfe83c1827629c99c7ab3f1dd959c30669efe81466"
+    sha256: "7166e36fb7aae4065dae11642c7359c554c054db0a679bac2bb92db627cd9bba"
   },
   {
     id: "orgfy-claude-identidade",
@@ -74150,7 +74147,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
         const readFile = (_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile;
         if (typeof readFile !== "function") return null;
         const decode = (raw) => raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
-        const repoRoot = `/Users/heltonfraga/.buzz/REPOS/${expectedDtag}`;
+        const repoRoot = joinHome(".buzz", "REPOS", expectedDtag);
         try {
           const rawIdx = decode(await readFile(`${repoRoot}/cards/.index.json`));
           const parsed = JSON.parse(rawIdx);
@@ -74952,14 +74949,14 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const out = [];
       if (boardFiles[low]) {
         const fn = boardFiles[low];
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${fn}`, label: `holding/agentes/${fn}` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/conselho/agentes/${fn}`, label: `orgfy/empresas/conselho/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", fn), label: `holding/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", "conselho", "agentes", fn), label: `orgfy/empresas/conselho/agentes/${fn}` });
       }
       const slug = low.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
       if (slug) {
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/subsidiarias/${targetTenant}/agentes/${slug}.md`, label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${slug}.md`, label: `holding/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/${targetTenant}/agentes/${slug}.md`, label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "subsidiarias", targetTenant, "agentes", `${slug}.md`), label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", `${slug}.md`), label: `holding/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", targetTenant, "agentes", `${slug}.md`), label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
       }
       return out;
     }, []);
