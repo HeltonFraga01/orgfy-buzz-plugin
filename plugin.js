@@ -13721,6 +13721,10 @@ function createCodeDenInspectorDrawer(React) {
       onApproveHumanGate,
       onClose
     } = props;
+    const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+    const forgejoM = (item == null ? void 0 : item.id) && FORGEJO_CARD_RX.test(String(item.id)) ? String(item.id).match(/^([^/]+)\/([^#]+)#(\d+)$/) : null;
+    const isForgejoCard = Boolean(forgejoM);
+    const forgejoUrl = forgejoM ? `https://git.fragaai.com.br/${forgejoM[1]}/${forgejoM[2]}/issues/${forgejoM[3]}` : null;
     const [activeTab, setActiveTab] = React.useState("pr");
     const [approvingGate, setApprovingGate] = React.useState(false);
     const [previewUrlInput, setPreviewUrlInput] = React.useState("");
@@ -14691,7 +14695,8 @@ function createCodeDenInspectorDrawer(React) {
               )
             ),
             // ── SEÇÃO REVISÕES & DISCUSSÃO NIP-34 · N (1:1 CodeDen Reviews + Thread nativa sob demanda) ──
-            h(
+            // IDs do Forgejo (dono/repo#N) usam apenas o snapshot do Forgejo: nao leem o relay NIP-34.
+            !isForgejoCard && h(
               "section",
               null,
               renderSectionHeader(
@@ -14784,6 +14789,34 @@ function createCodeDenInspectorDrawer(React) {
                     h("div", { style: { whiteSpace: "pre-wrap", lineHeight: 1.45, color: "var(--muted-foreground)" } }, c.content)
                   )
                 )
+              )
+            ),
+            // ── LINK DIRETO PARA A ISSUE NO FORGEJO (ids dono/repo#N) ──
+            isForgejoCard && h(
+              "section",
+              null,
+              renderSectionHeader("Abrir no Forgejo"),
+              h(
+                "a",
+                {
+                  href: forgejoUrl,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  style: {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--border)",
+                    background: "var(--card)",
+                    fontSize: "12px",
+                    color: "var(--primary)",
+                    textDecoration: "none"
+                  }
+                },
+                Icon({ h, name: "external", size: 13 }),
+                h("span", null, forgejoUrl)
               )
             ),
             // ── DESCRIÇÃO ESTRUTURADA DO CARD ORGFY (campos nativos + Markdown original colapsável) ──
@@ -17204,15 +17237,19 @@ async function hydrateIssueDetail(ctx, card) {
   const fullId = String(card.fullIssueId || card.issueId || "").trim();
   const shortId = fullId.slice(0, 8).toLowerCase();
   const empresa = String(card.empresa || "orgfy").trim().toLowerCase();
+  const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+  const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
   let cardMd = null;
   let cardFileFound = null;
-  for (const slug of inferCardSlugCandidates(card)) {
-    const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
-    const txt = await safeReadText(ctx, path);
-    if (txt) {
-      cardMd = txt;
-      cardFileFound = `cards/${slug}.md`;
-      break;
+  if (!isForgejoCard) {
+    for (const slug of inferCardSlugCandidates(card)) {
+      const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
+      const txt = await safeReadText(ctx, path);
+      if (txt) {
+        cardMd = txt;
+        cardFileFound = `cards/${slug}.md`;
+        break;
+      }
     }
   }
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] = await Promise.all([

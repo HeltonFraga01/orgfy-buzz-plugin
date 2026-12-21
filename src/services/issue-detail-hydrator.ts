@@ -129,16 +129,25 @@ export async function hydrateIssueDetail(
   const shortId = fullId.slice(0, 8).toLowerCase();
   const empresa = String(card.empresa || "orgfy").trim().toLowerCase();
 
-  // 1. Tentar ler cards/<SLUG>.md real em disco
+  // IDs do Forgejo (dono/repo#N, ex.: orgfy/orgfy#412) nao possuem card em
+  // cards/<SLUG>.md: usam so os campos do snapshot (titulo, etapa, prioridade,
+  // executor, revisores, ultimo_efeito_em, url) e nao leem nenhum arquivo de
+  // cards em disco nem a thread NIP-34 do relay.
+  const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+  const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
+
+  // 1. Tentar ler cards/<SLUG>.md real em disco (ids antigos apenas)
   let cardMd: string | null = null;
   let cardFileFound: string | null = null;
-  for (const slug of inferCardSlugCandidates(card)) {
-    const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
-    const txt = await safeReadText(ctx, path);
-    if (txt) {
-      cardMd = txt;
-      cardFileFound = `cards/${slug}.md`;
-      break;
+  if (!isForgejoCard) {
+    for (const slug of inferCardSlugCandidates(card)) {
+      const path = `${ORGFY_REPO_ROOT}/cards/${slug}.md`;
+      const txt = await safeReadText(ctx, path);
+      if (txt) {
+        cardMd = txt;
+        cardFileFound = `cards/${slug}.md`;
+        break;
+      }
     }
   }
 
