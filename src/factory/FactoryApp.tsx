@@ -963,7 +963,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return () => {
         cancelled = true;
       };
-    }, [ctx]);
+    }, [ctx, status.lastTickAt]);
 
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => buildEffectiveTenantAgents(status.tenantManifest?.agentes || [], liveChannelAgents),

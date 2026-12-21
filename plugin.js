@@ -226,7 +226,10 @@ function buildLiveCrewPonte(snapshot) {
   const crew = [];
   for (const a of agentes) {
     if (!a || typeof a !== "object") continue;
-    if (String(a.papel || "").trim().toLowerCase() !== "ponte") continue;
+    const papelRaw = String(a.papel || "").trim().toLowerCase();
+    if (papelRaw !== "ponte" && papelRaw !== "executor") continue;
+    const etapaAtualRaw = String(a.etapa_atual || "").trim().toLowerCase();
+    if (etapaAtualRaw === "sumido") continue;
     const cardAtual = String(a.card_atual || "").trim();
     if (!cardAtual) continue;
     const etapa = etapaDoCard(cardPorId, cardAtual, a.etapa_atual);
@@ -74162,7 +74165,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return () => {
         cancelled = true;
       };
-    }, [ctx]);
+    }, [ctx, status.lastTickAt]);
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => {
         var _a2;

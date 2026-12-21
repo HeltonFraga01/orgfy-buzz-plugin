@@ -247,12 +247,15 @@ function etapaDoCard(
 }
 
 /**
- * Transforma os `agentes` de papel 'ponte' do snapshot Forgejo em `LiveCrewAgent`.
+ * Transforma os `agentes` da ponte do snapshot Forgejo em `LiveCrewAgent`.
  *
- * Somente agentes com `card_atual` preenchido entram na crew ao vivo: o 'sumido'
- * (sem card corrente) fica de fora. A etapa do card corrente e' preservada em
- * `config.etapa` e `running` reflete se a etapa e' ativa. Sem snapshot (ou sem
- * `agentes`), devolve lista vazia.
+ * O exportador real (`ferramentas/kanban/exportar_quadro.py`) emite
+ * `papel: "executor"` para todos os trabalhadores da ponte; tambem aceitamos
+ * `papel: "ponte"`. Agentes com `etapa_atual: "sumido"` ficam SEMPRE de fora
+ * (mesmo que ainda guardem `card_atual` obsoleto), assim como agentes sem
+ * `card_atual`. A etapa do card corrente e' preservada em `config.etapa` e
+ * `running` reflete se a etapa e' ativa. Sem snapshot (ou sem `agentes`),
+ * devolve lista vazia.
  */
 export function buildLiveCrewPonte(snapshot: ForgejoSnapshot | null | undefined): LiveCrewAgent[] {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return [];
@@ -268,7 +271,10 @@ export function buildLiveCrewPonte(snapshot: ForgejoSnapshot | null | undefined)
   const crew: LiveCrewAgent[] = [];
   for (const a of agentes) {
     if (!a || typeof a !== "object") continue;
-    if (String(a.papel || "").trim().toLowerCase() !== "ponte") continue;
+    const papelRaw = String(a.papel || "").trim().toLowerCase();
+    if (papelRaw !== "ponte" && papelRaw !== "executor") continue;
+    const etapaAtualRaw = String(a.etapa_atual || "").trim().toLowerCase();
+    if (etapaAtualRaw === "sumido") continue;
     const cardAtual = String(a.card_atual || "").trim();
     if (!cardAtual) continue;
     const etapa = etapaDoCard(cardPorId, cardAtual, a.etapa_atual);
