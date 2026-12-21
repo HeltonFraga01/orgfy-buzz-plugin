@@ -9,7 +9,8 @@ import type { Context } from "@buzz/author";
 
 export interface Wake {
   channel: string;
-  root: string;
+  root?: string;
+  topLevel?: boolean;
   text: string;
   keepAwake?: boolean;
 }
@@ -59,15 +60,42 @@ function mensagemDe(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);
 }
 
+const HEX64_RX = /^[0-9a-f]{64}$/i;
+
 function extrairWake(src: unknown): Wake | null {
   if (!ehObjeto(src)) return null;
-  const channel = String(src.channel ?? src.channel_id ?? "");
-  const root = String(src.root ?? src.root_id ?? "");
+  const channel = String(src.channel ?? src.channel_id ?? "").trim();
+  const root = String(src.root ?? src.root_id ?? "").trim();
   const text = String(src.text ?? src.texto ?? "");
-  if (!channel || !root) return null;
-  const wake: Wake = { channel, root, text };
+  if (!channel) return null;
+  let wake: Wake;
+  if (src.topLevel === true && !HEX64_RX.test(root)) {
+    wake = { channel, topLevel: true, text };
+  } else if (root) {
+    wake = { channel, root, text };
+  } else {
+    return null;
+  }
   if (src.keepAwake !== undefined) wake.keepAwake = Boolean(src.keepAwake);
   return wake;
+}
+
+function resolverChaveAgenteWake(ctx: Context, chaveBruta: string): string {
+  try {
+    const snap = typeof (ctx.agents as any)?.snapshot === "function" ? (ctx.agents as any).snapshot() : null;
+    const agentes: any[] = Array.isArray(snap?.agents) ? snap.agents : [];
+    const alvo = chaveBruta.trim().toLowerCase();
+    const encontrado = agentes.find(
+      (a) =>
+        String(a?.key || "").toLowerCase() === alvo ||
+        String(a?.pubkey || "").toLowerCase() === alvo ||
+        String(a?.name || "").trim().toLowerCase() === alvo
+    );
+    if (encontrado?.key) return String(encontrado.key);
+  } catch {
+    // Fallback para a chave original se snapshot indisponivel
+  }
+  return chaveBruta;
 }
 
 function validarPayload(cardId: string | undefined, payload: unknown): { chave: string; wake: Wake } | null {
@@ -254,7 +282,8 @@ async function processarEventoWakeOutbox(ctx: Context, nome: string): Promise<vo
   }
 
   try {
-    ctx.agents.wake(chave, wake);
+    const chaveResolvida = resolverChaveAgenteWake(ctx, chave);
+    ctx.agents.wake(chaveResolvida, wake);
     await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
   } catch (err) {
     console.warn("[ORGFY] wake falhou para " + nome + ": " + mensagemDe(err) + " — arquivo mantido para retentativa");

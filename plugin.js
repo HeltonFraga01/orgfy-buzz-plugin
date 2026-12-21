@@ -17485,15 +17485,37 @@ function ehObjeto(v2) {
 function mensagemDe(erro) {
   return erro instanceof Error ? erro.message : String(erro);
 }
+const HEX64_RX = /^[0-9a-f]{64}$/i;
 function extrairWake(src) {
   if (!ehObjeto(src)) return null;
-  const channel = String(src.channel ?? src.channel_id ?? "");
-  const root = String(src.root ?? src.root_id ?? "");
+  const channel = String(src.channel ?? src.channel_id ?? "").trim();
+  const root = String(src.root ?? src.root_id ?? "").trim();
   const text = String(src.text ?? src.texto ?? "");
-  if (!channel || !root) return null;
-  const wake = { channel, root, text };
+  if (!channel) return null;
+  let wake;
+  if (src.topLevel === true && !HEX64_RX.test(root)) {
+    wake = { channel, topLevel: true, text };
+  } else if (root) {
+    wake = { channel, root, text };
+  } else {
+    return null;
+  }
   if (src.keepAwake !== void 0) wake.keepAwake = Boolean(src.keepAwake);
   return wake;
+}
+function resolverChaveAgenteWake(ctx, chaveBruta) {
+  var _a;
+  try {
+    const snap = typeof ((_a = ctx.agents) == null ? void 0 : _a.snapshot) === "function" ? ctx.agents.snapshot() : null;
+    const agentes = Array.isArray(snap == null ? void 0 : snap.agents) ? snap.agents : [];
+    const alvo = chaveBruta.trim().toLowerCase();
+    const encontrado = agentes.find(
+      (a) => String((a == null ? void 0 : a.key) || "").toLowerCase() === alvo || String((a == null ? void 0 : a.pubkey) || "").toLowerCase() === alvo || String((a == null ? void 0 : a.name) || "").trim().toLowerCase() === alvo
+    );
+    if (encontrado == null ? void 0 : encontrado.key) return String(encontrado.key);
+  } catch {
+  }
+  return chaveBruta;
 }
 function startWakeOutboxBridge(ctx, opts = {}) {
   var _a, _b, _c;
@@ -17561,7 +17583,8 @@ async function processarEventoWakeOutbox(ctx, nome) {
     return;
   }
   try {
-    ctx.agents.wake(chave, wake);
+    const chaveResolvida = resolverChaveAgenteWake(ctx, chave);
+    ctx.agents.wake(chaveResolvida, wake);
     await ctx.host.runCommand("orgfy-wake-outbox", JSON.stringify({ action: "remover", caminho: nome }));
   } catch (err) {
     console.warn("[ORGFY] wake falhou para " + nome + ": " + mensagemDe(err) + " — arquivo mantido para retentativa");
