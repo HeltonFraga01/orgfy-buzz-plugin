@@ -67,6 +67,7 @@ import {
 import { openIssueInBuzz, openSystemUri } from "../services/orgfy-bridge";
 import { fetchHoldingControlPlane, type HoldingControlPlaneSnapshot } from "../services/holding-service";
 import { executeCardProgress } from "../services/card-progress";
+import { buildLiveCrewPonte, getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 import { renderCommandPalette, renderFactorySidebar, type FactorySidebarProps } from "./FactorySidebar";
 import { buildAutomationFromSession, buildDefaultAutomations, DEFAULT_GUARDS, exportAutomationToBuzzWorkflowYaml, exportAutomationToMarkdown, ORGFY_AUTOMATION_TEMPLATES, type OrgfyAutomation } from "./AutomationEditor";
 import { createQuestionCardsPanel } from "./QuestionCardsPanel";
@@ -168,6 +169,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     }, []);
     const [savingWorkspaceDetails, setSavingWorkspaceDetails] = React.useState<boolean>(false);
     const [liveChannelAgents, setLiveChannelAgents] = React.useState<LiveCrewAgent[]>([]);
+    const [ponteCrew, setPonteCrew] = React.useState<LiveCrewAgent[]>([]);
     const [savingEnterpriseLink, setSavingEnterpriseLink] = React.useState<boolean>(false);
     const [agentEditDraft, setAgentEditDraftState] = React.useState<{ provider: string; model: string; instructions: string }>({ provider: "", model: "", instructions: "" });
     const setAgentEditDraft = React.useCallback((patch: Partial<{ provider: string; model: string; instructions: string }>) => {
@@ -893,7 +895,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       try {
         const snap = (ctx as any)?.agents?.snapshot?.() || {};
         const runningSet = new Set((snap.running || []).map((a: any) => String(a?.key || a?.name)));
-        return (snap.agents || []).map((a: any) => ({
+        const base = (snap.agents || []).map((a: any) => ({
           key: String(a?.key || a?.name || ""),
           pubkey: typeof a?.pubkey === "string" ? a.pubkey : "",
           name: String(a?.name || a?.key || "Agente"),
@@ -905,10 +907,12 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           configBase: a?.configBase,
           running: runningSet.has(String(a?.key || a?.name)),
         }));
+        // Somando os trabalhadores da ponte (papel 'ponte') do snapshot ao vivo do Forgejo.
+        return [...base, ...ponteCrew];
       } catch {
-        return [];
+        return ponteCrew;
       }
-    }, [status.lastTickAt, relayTick]);
+    }, [status.lastTickAt, relayTick, ponteCrew]);
 
     const liveCrewRef = React.useRef(liveCrew);
     liveCrewRef.current = liveCrew;
@@ -931,6 +935,35 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         cancelled = true;
       };
     }, [linkedChannelId, status.tenantManifest?.canal, liveCrew.length]);
+
+    // Trabalhadores da ponte (papel 'ponte') do snapshot ao vivo do Forgejo, somados ao time de cena.
+    React.useEffect(() => {
+      let cancelled = false;
+      (async () => {
+        try {
+          const readFile = ctx.host.readFile;
+          if (!readFile) {
+            if (!cancelled) setPonteCrew([]);
+            return;
+          }
+          const raw = await readFile(getKanbanForgejoPath());
+          const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+          const snap = JSON.parse(text);
+          if (!cancelled) {
+            setPonteCrew(
+              snap && typeof snap === "object" && !Array.isArray(snap) && Array.isArray((snap as ForgejoSnapshot).cards)
+                ? buildLiveCrewPonte(snap as ForgejoSnapshot)
+                : []
+            );
+          }
+        } catch {
+          if (!cancelled) setPonteCrew([]);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [ctx]);
 
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => buildEffectiveTenantAgents(status.tenantManifest?.agentes || [], liveChannelAgents),

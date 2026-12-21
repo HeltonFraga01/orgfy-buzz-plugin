@@ -201,6 +201,40 @@ async function fetchLiveKanbanForgejo(ctx, opts = {}) {
   }
   return { fonte: "forgejo", cards, ...aviso ? { aviso } : {}, ...avisoSemGeradoEm ? { avisoSemGeradoEm: true } : {} };
 }
+function etapaIndicaAtiva(etapa) {
+  const e = String(etapa || "").trim().toLowerCase();
+  return e !== "" && e !== "sumido" && e !== "ocioso" && e !== "desconhecida";
+}
+function buildLiveCrewPonte(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return [];
+  const agentes = snapshot.agentes;
+  if (!Array.isArray(agentes)) return [];
+  const cards = Array.isArray(snapshot.cards) ? snapshot.cards : [];
+  const cardPorId = /* @__PURE__ */ new Map();
+  for (const c of cards) {
+    if (c && typeof c === "object" && typeof c.id === "string") {
+      cardPorId.set(String(c.id), c);
+    }
+  }
+  const crew = [];
+  for (const a of agentes) {
+    if (!a || typeof a !== "object") continue;
+    if (String(a.papel || "").trim().toLowerCase() !== "ponte") continue;
+    const cardAtual = String(a.card_atual || "").trim();
+    if (!cardAtual) continue;
+    const card = cardPorId.get(cardAtual);
+    const etapa = card && typeof card.etapa === "string" && card.etapa.trim() !== "" ? card.etapa.trim() : String(a.etapa_atual || "").trim() || "desconhecida";
+    crew.push({
+      key: String(a.nome || cardAtual),
+      name: String(a.nome || "Agente Ponte"),
+      model: "ponte",
+      provider: "forgejo",
+      running: etapaIndicaAtiva(etapa),
+      config: { papel: "ponte", etapa, card: cardAtual }
+    });
+  }
+  return crew;
+}
 const ORGFY_ABS_PATH = ORGFY_REPO_ROOT;
 const ESTADO_PREFIX = ".esteira/estado/";
 function resolveEstadoVivoPath(relativePath) {
@@ -73350,6 +73384,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     }, []);
     const [savingWorkspaceDetails, setSavingWorkspaceDetails] = React.useState(false);
     const [liveChannelAgents, setLiveChannelAgents] = React.useState([]);
+    const [ponteCrew, setPonteCrew] = React.useState([]);
     const [savingEnterpriseLink, setSavingEnterpriseLink] = React.useState(false);
     const [agentEditDraft, setAgentEditDraftState] = React.useState({ provider: "", model: "", instructions: "" });
     const setAgentEditDraft = React.useCallback((patch) => {
@@ -74017,7 +74052,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       try {
         const snap = ((_b2 = (_a2 = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _a2.snapshot) == null ? void 0 : _b2.call(_a2)) || {};
         const runningSet = new Set((snap.running || []).map((a) => String((a == null ? void 0 : a.key) || (a == null ? void 0 : a.name))));
-        return (snap.agents || []).map((a) => {
+        const base = (snap.agents || []).map((a) => {
           var _a3, _b3, _c2;
           return {
             key: String((a == null ? void 0 : a.key) || (a == null ? void 0 : a.name) || ""),
@@ -74032,10 +74067,11 @@ function createFactoryAppComponent(ctx, opts = {}) {
             running: runningSet.has(String((a == null ? void 0 : a.key) || (a == null ? void 0 : a.name)))
           };
         });
+        return [...base, ...ponteCrew];
       } catch {
-        return [];
+        return ponteCrew;
       }
-    }, [status.lastTickAt, relayTick]);
+    }, [status.lastTickAt, relayTick, ponteCrew]);
     const liveCrewRef = React.useRef(liveCrew);
     liveCrewRef.current = liveCrew;
     React.useEffect(() => {
@@ -74055,6 +74091,31 @@ function createFactoryAppComponent(ctx, opts = {}) {
         cancelled = true;
       };
     }, [linkedChannelId, (_j = status.tenantManifest) == null ? void 0 : _j.canal, liveCrew.length]);
+    React.useEffect(() => {
+      let cancelled = false;
+      (async () => {
+        try {
+          const readFile = ctx.host.readFile;
+          if (!readFile) {
+            if (!cancelled) setPonteCrew([]);
+            return;
+          }
+          const raw = await readFile(getKanbanForgejoPath());
+          const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+          const snap = JSON.parse(text);
+          if (!cancelled) {
+            setPonteCrew(
+              snap && typeof snap === "object" && !Array.isArray(snap) && Array.isArray(snap.cards) ? buildLiveCrewPonte(snap) : []
+            );
+          }
+        } catch {
+          if (!cancelled) setPonteCrew([]);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [ctx]);
     const { agents: tenantAgents, source: tenantAgentsSource } = React.useMemo(
       () => {
         var _a2;
@@ -77022,6 +77083,7 @@ export {
   buildEmptyFactoryStatus,
   buildHandoffPack,
   buildLiveAgentRoster,
+  buildLiveCrewPonte,
   buildOrgfyStatus,
   buildQuickViewItems,
   buildUnifiedOrgfyTools,

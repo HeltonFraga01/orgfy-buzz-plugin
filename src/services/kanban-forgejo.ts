@@ -8,6 +8,7 @@
 // Ausente: comportamento de hoje. Clicar no card abre `url`.
 // ─────────────────────────────────────────────────────────────────────────────
 import { joinHome } from "../config";
+import type { LiveCrewAgent } from "../factory/FactoryBoardAndFloor";
 import type { PipelineCard } from "../types/orgfy";
 
 /**
@@ -100,10 +101,21 @@ export interface ForgejoCard {
   sessoes?: unknown[];
 }
 
+export interface ForgejoAgent {
+  nome: string;
+  papel?: string | null;
+  card_atual?: string | null;
+  etapa_atual?: string | null;
+  label_status?: string | null;
+  sessao_contida?: boolean;
+}
+
 export interface ForgejoSnapshot {
   schema_version?: string | null;
   gerado_em?: number | string | null;
   cards: ForgejoCard[];
+  /** Agentes da esteira (papel, card corrente e etapa). Origem: exportacao do quadro Forgejo. */
+  agentes?: ForgejoAgent[] | null;
   [k: string]: unknown;
 }
 
@@ -213,4 +225,52 @@ export async function fetchLiveKanbanForgejo(
     if (card) cards.push(card);
   }
   return { fonte: "forgejo", cards, ...(aviso ? { aviso } : {}), ...(avisoSemGeradoEm ? { avisoSemGeradoEm: true } : {}) };
+}
+
+/** Etapas que indicam um agente com trabalho corrente (nao 'sumido' nem 'ocioso'). */
+function etapaIndicaAtiva(etapa: string | null | undefined): boolean {
+  const e = String(etapa || "").trim().toLowerCase();
+  return e !== "" && e !== "sumido" && e !== "ocioso" && e !== "desconhecida";
+}
+
+/**
+ * Transforma os `agentes` de papel 'ponte' do snapshot Forgejo em `LiveCrewAgent`.
+ *
+ * Somente agentes com `card_atual` preenchido entram na crew ao vivo: o 'sumido'
+ * (sem card corrente) fica de fora. A etapa do card corrente e' preservada em
+ * `config.etapa` e `running` reflete se a etapa e' ativa. Sem snapshot (ou sem
+ * `agentes`), devolve lista vazia.
+ */
+export function buildLiveCrewPonte(snapshot: ForgejoSnapshot | null | undefined): LiveCrewAgent[] {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return [];
+  const agentes = snapshot.agentes;
+  if (!Array.isArray(agentes)) return [];
+  const cards = Array.isArray(snapshot.cards) ? snapshot.cards : [];
+  const cardPorId = new Map<string, ForgejoCard>();
+  for (const c of cards) {
+    if (c && typeof c === "object" && typeof c.id === "string") {
+      cardPorId.set(String(c.id), c as ForgejoCard);
+    }
+  }
+  const crew: LiveCrewAgent[] = [];
+  for (const a of agentes) {
+    if (!a || typeof a !== "object") continue;
+    if (String(a.papel || "").trim().toLowerCase() !== "ponte") continue;
+    const cardAtual = String(a.card_atual || "").trim();
+    if (!cardAtual) continue;
+    const card = cardPorId.get(cardAtual);
+    const etapa =
+      card && typeof card.etapa === "string" && card.etapa.trim() !== ""
+        ? card.etapa.trim()
+        : String(a.etapa_atual || "").trim() || "desconhecida";
+    crew.push({
+      key: String(a.nome || cardAtual),
+      name: String(a.nome || "Agente Ponte"),
+      model: "ponte",
+      provider: "forgejo",
+      running: etapaIndicaAtiva(etapa),
+      config: { papel: "ponte", etapa, card: cardAtual },
+    });
+  }
+  return crew;
 }
