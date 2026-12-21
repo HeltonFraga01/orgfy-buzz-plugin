@@ -7,6 +7,8 @@
 // esteira antiga. Mais velho que isso: avisa "quadro sem atualizacao desde HH:MM".
 // Ausente: comportamento de hoje. Clicar no card abre `url`.
 // ─────────────────────────────────────────────────────────────────────────────
+import { joinHome } from "../config";
+import type { PipelineCard } from "../types/orgfy";
 
 /**
  * Cards de métricas derivados do snapshot do Forgejo.
@@ -89,8 +91,7 @@ export function montarCartoesMetricasForgejo(
   };
 }
 
-import { joinHome } from "../config";
-import type { PipelineCard } from "../types/orgfy";
+
 
 export const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1000;
 
