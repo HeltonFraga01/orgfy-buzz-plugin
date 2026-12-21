@@ -1,6 +1,6 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: packages/contracts/src/factory-api.ts
 import type { Context } from "@buzz/author";
-import { FABRICA_STATUS_SCRIPT_PATH, getControlePath } from "../config";
+import { FABRICA_STATUS_SCRIPT_PATH, getControlePath, joinHome } from "../config";
 import { fetchKpisEsteira } from "../services/kpi-service";
 import { fetchLiveKanbanCards, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
 import { findBuzzChannelIdByName } from "../services/buzz-channel-live";
@@ -832,7 +832,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
 
   let modelControlPlane: FactoryStatusPayload["modelControlPlane"] = null;
   if (typeof host?.readFile === "function") {
-    for (const cpPath of ["~/.buzz/.scratch/model-control-plane.json", "/Users/heltonfraga/.buzz/.scratch/model-control-plane.json"]) {
+    for (const cpPath of [joinHome(".buzz", ".scratch", "model-control-plane.json")]) {
       try {
         const rawCp = await host.readFile(cpPath);
         if (!rawCp) continue;
@@ -849,7 +849,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     // mantendo paridade exata com local_router.py (RouterState.get_effective_tier_groups)
     if (modelControlPlane) {
       let routingPolicy: any = null;
-      for (const polPath of ["~/.buzz/.scratch/nexusmind-routing-policy.json", "/Users/heltonfraga/.buzz/.scratch/nexusmind-routing-policy.json"]) {
+      for (const polPath of [joinHome(".buzz", ".scratch", "nexusmind-routing-policy.json")]) {
         try {
           const rawPol = await host.readFile(polPath);
           if (!rawPol) continue;

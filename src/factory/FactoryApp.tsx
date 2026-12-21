@@ -2,7 +2,7 @@
 // Shell nativo do Buzz para a OrgFy Factory: Sidebar global (CEO Master via mainAgent, Conselho, Inbox, Uso & Custos, Automações, Empresas com unread real) + Menu Superior com abas por Empresa + Telemetria ao vivo (session.agentActivity) + Painel lateral nativo (ctx.conversation.ui.Tabs).
 
 import type { Context } from "@buzz/author";
-import { ORGFY_ESTADO_DIR } from "../config";
+import { ORGFY_ESTADO_DIR, joinHome } from "../config";
 import { PT_BR } from "../i18n/pt-BR";
 import {
   buildEmptyFactoryStatus,
@@ -423,7 +423,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         const readFile = (ctx as any)?.host?.readFile;
         if (typeof readFile !== "function") return null;
         const decode = (raw: any) => (raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || ""));
-        const repoRoot = `/Users/heltonfraga/.buzz/REPOS/${expectedDtag}`;
+        const repoRoot = joinHome(".buzz", "REPOS", expectedDtag);
         try {
           const rawIdx = decode(await readFile(`${repoRoot}/cards/.index.json`));
           const parsed = JSON.parse(rawIdx);
@@ -1285,8 +1285,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const out: Array<{ abs: string; label: string }> = [];
       if (boardFiles[low]) {
         const fn = boardFiles[low];
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${fn}`, label: `holding/agentes/${fn}` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/conselho/agentes/${fn}`, label: `orgfy/empresas/conselho/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", fn), label: `holding/agentes/${fn}` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", "conselho", "agentes", fn), label: `orgfy/empresas/conselho/agentes/${fn}` });
       }
       const slug = low
         .normalize("NFD")
@@ -1294,9 +1294,9 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
       if (slug) {
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/subsidiarias/${targetTenant}/agentes/${slug}.md`, label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/holding/agentes/${slug}.md`, label: `holding/agentes/${slug}.md` });
-        out.push({ abs: `/Users/heltonfraga/.buzz/REPOS/orgfy/empresas/${targetTenant}/agentes/${slug}.md`, label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "subsidiarias", targetTenant, "agentes", `${slug}.md`), label: `holding/subsidiarias/${targetTenant}/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "holding", "agentes", `${slug}.md`), label: `holding/agentes/${slug}.md` });
+        out.push({ abs: joinHome(".buzz", "REPOS", "orgfy", "empresas", targetTenant, "agentes", `${slug}.md`), label: `orgfy/empresas/${targetTenant}/agentes/${slug}.md` });
       }
       return out;
     }, []);
