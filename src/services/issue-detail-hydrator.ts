@@ -166,7 +166,7 @@ export async function hydrateIssueDetail(
   // 2. Leituras paralelas de aceite real, locks, manifesto da empresa, identidades e transições
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] =
     await Promise.all([
-      fullId
+      fullId && !isForgejoCard
         ? safeReadJson<any>(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
             (v) => v ?? safeReadJson<any>(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
           )

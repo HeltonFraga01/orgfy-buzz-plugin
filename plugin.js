@@ -17303,7 +17303,7 @@ async function hydrateIssueDetail(ctx, card) {
   const isForgejoCard = FORGEJO_CARD_RX.test(fullId);
   const { cardMd, cardFileFound } = await lerCardDoDisco(ctx, card, isForgejoCard);
   const [aceiteFile, esteiraState, locksData, empresaManifest, identitiesData, transicoesTxt] = await Promise.all([
-    fullId ? safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
+    fullId && !isForgejoCard ? safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/aceites/${fullId}.json`).then(
       (v2) => v2 ?? safeReadJson(ctx, `${ORGFY_REPO_ROOT}/.esteira/estado/aceites/${fullId}.json`)
     ) : Promise.resolve(null),
     safeReadJson(ctx, `${ORGFY_ESTADO_DIR}/esteira-minima-state.json`).then(
