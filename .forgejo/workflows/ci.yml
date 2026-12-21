@@ -21,13 +21,9 @@ jobs:
     runs-on: orgfy-ci-swarm
     timeout-minutes: 40
     env:
-      PYTHONFAULTHANDLER: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
-      CI_SKIP_HOLDOUT: "1"
-      CI_PARALELO: "1"
-      CI_PYTEST_WORKERS: "3"
-      PYTEST_XDIST_AUTO_NUM_WORKERS: "3"
-      ORGFY_TEST_REAL_HOME: ${{ github.workspace }}
+      CHECKOUT_DIR: "${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin"
+    defaults-run:
+      working-directory: ${{ env.CHECKOUT_DIR }}
     steps:
       - name: Checkout
         env:
@@ -43,7 +39,6 @@ jobs:
 
           CHECKOUT_DIR="${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin"
           mkdir -p "$CHECKOUT_DIR"
-          cd "$CHECKOUT_DIR"
 
           if [ ! -d .git ]; then
             git init -q .
