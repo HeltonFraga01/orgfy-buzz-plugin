@@ -2860,7 +2860,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                   "div",
                   { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
                   h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
-                  h("span", { className: "of-mono of-muted" }, "· Cortexx")
+                  h("span", { className: "of-mono of-muted" }, "· NexusMind")
                 )
               : h(
                   "div",

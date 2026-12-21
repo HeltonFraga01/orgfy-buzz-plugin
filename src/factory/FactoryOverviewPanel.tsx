@@ -541,8 +541,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               props.isBoardTenant
                 ? "Pautas escaladas → comitês técnicos · Bestie (OrgFy Iris) aciona o Fundador."
                 : status.limits.autoMerge
-                ? "Issues NIP-34 nas pipelines · auto-merge ativo quando os checks passam."
-                : "Issues NIP-34 nas pipelines · revisão L-01 e aprovação manual."
+                ? "Cards Forgejo na esteira · auto-merge ativo quando os checks passam."
+                : "Cards Forgejo na esteira · revisão L-01 e aprovação manual."
             )
           ),
           h(

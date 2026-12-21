@@ -339,6 +339,7 @@ export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos } from "./factory/factory-adapter";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
 export { buildLiveCrewPonte, fetchLiveKanbanForgejo, getKanbanForgejoPath, KANBAN_FORGEJO_MAX_AGE_MS, montarCartoesMetricasForgejo, CARTAO_SEM_DADOS } from "./services/kanban-forgejo";
+export { deveExibirRotuloEixoX } from "./factory/FactoryUsageAndCostPage";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
