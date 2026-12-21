@@ -20,9 +20,6 @@ jobs:
     name: plugin/ci
     runs-on: orgfy-ci-swarm
     timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin
     env:
       PYTHONFAULTHANDLER: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -80,25 +77,31 @@ jobs:
           npm install -g pnpm@10.32.1
 
       - name: Instalar dependências (node_modules)
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           pnpm install --frozen-lockfile
 
       - name: Typecheck TypeScript
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           ./node_modules/.bin/tsc --noEmit
 
       - name: Build plugin
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           pnpm build
 
       - name: Verificar plugin.js atualizado
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           git diff --exit-code plugin.js
 
       - name: Testes Node.js (njs)
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           pnpm test
 
       - name: Testes Python
+        working-directory: .buzz/REPOS/orgfy-buzz-plugin
         run: |
           python3 -m pytest -q scripts/tests
