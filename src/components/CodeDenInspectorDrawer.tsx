@@ -721,6 +721,19 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
       onClose,
     } = props;
 
+    // IDs do Forgejo (dono/repo#N, ex.: orgfy/orgfy#412): o detalhe exibe so
+    // os campos do snapshot (titulo, etapa, prioridade, executor, revisores,
+    // ultimo_efeito_em, url) e nao mostra a secao NIP-34 (relay) nem cards
+    // antigos. Link direto para a issue no Forgejo.
+    const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
+    const forgejoM = item?.id && FORGEJO_CARD_RX.test(String(item.id))
+      ? String(item.id).match(/^([^/]+)\/([^#]+)#(\d+)$/)
+      : null;
+    const isForgejoCard = Boolean(forgejoM);
+    const forgejoUrl = forgejoM
+      ? `https://git.fragaai.com.br/${forgejoM[1]}/${forgejoM[2]}/issues/${forgejoM[3]}`
+      : null;
+
     const [activeTab, setActiveTab] = React.useState<InspectorTab>("pr");
     const [approvingGate, setApprovingGate] = React.useState<boolean>(false);
     const [previewUrlInput, setPreviewUrlInput] = React.useState<string>("");
@@ -1810,9 +1823,11 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
               ),
 
               // ── SEÇÃO REVISÕES & DISCUSSÃO NIP-34 · N (1:1 CodeDen Reviews + Thread nativa sob demanda) ──
-              h(
-                "section",
-                null,
+              // IDs do Forgejo (dono/repo#N) usam apenas o snapshot do Forgejo: nao leem o relay NIP-34.
+              !isForgejoCard &&
+                h(
+                  "section",
+                  null,
                 renderSectionHeader(
                   `Revisões & Comentários NIP-34 · ${repoDetail?.comments?.length || 0}`,
                   h(
@@ -1932,6 +1947,36 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                       )
                     )
               ),
+
+              // ── LINK DIRETO PARA A ISSUE NO FORGEJO (ids dono/repo#N) ──
+              isForgejoCard &&
+                h(
+                  "section",
+                  null,
+                  renderSectionHeader("Abrir no Forgejo"),
+                  h(
+                    "a",
+                    {
+                      href: forgejoUrl,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                      style: {
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid var(--border)",
+                        background: "var(--card)",
+                        fontSize: "12px",
+                        color: "var(--primary)",
+                        textDecoration: "none",
+                      },
+                    },
+                    Icon({ h, name: "external", size: 13 }),
+                    h("span", null, forgejoUrl)
+                  )
+                ),
 
               // ── DESCRIÇÃO ESTRUTURADA DO CARD ORGFY (campos nativos + Markdown original colapsável) ──
               repoDetail?.content &&
