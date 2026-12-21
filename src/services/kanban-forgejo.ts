@@ -8,6 +8,87 @@
 // Ausente: comportamento de hoje. Clicar no card abre `url`.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Cards de métricas derivados do snapshot do Forgejo.
+ * Quando não há snapshot, todos os valores são "sem dados".
+ */
+export const CARTAO_SEM_DADOS = "sem dados";
+
+export interface MetricaForgejoCard {
+  label: string;
+  valor: string | number;
+  detalhe?: string;
+  fonte: "forgejo" | "sem-dados";
+}
+
+export interface CartoesMetricasForgejo {
+  mergesHoje: MetricaForgejoCard;
+  precisamDeVoce: MetricaForgejoCard;
+  prsParados2h: MetricaForgejoCard;
+  falhas: MetricaForgejoCard;
+  trabalhadoresPonte: MetricaForgejoCard;
+  fpyReal: MetricaForgejoCard;
+}
+
+/**
+ * Constrói os 6 cards de métricas a partir de um SnapshotEsteiraV1.
+ * Se `snap` for nulo ou não tiver `kpis`/`agentes`, todos os cards mostram "sem dados".
+ */
+export function montarCartoesMetricasForgejo(
+  snap: ForgejoSnapshot | null
+): CartoesMetricasForgejo {
+  if (!snap) {
+    const semFonte = "sem-dados";
+    const semValor = CARTAO_SEM_DADOS;
+    return {
+      mergesHoje: { label: "Merges hoje", valor: semValor, fonte: semFonte },
+      precisamDeVoce: { label: "Precisam de você", valor: semValor, fonte: semFonte },
+      prsParados2h: { label: "PRs parados > 2h", valor: semValor, fonte: semFonte },
+      falhas: { label: "Falhas", valor: semValor, fonte: semFonte },
+      trabalhadoresPonte: { label: "Trabalhadores da ponte", valor: semValor, fonte: semFonte },
+      fpyReal: { label: "FPY real", valor: semValor, fonte: semFonte },
+    };
+  }
+
+  const kpis = (snap.kpis ?? {}) as Record<string, unknown>;
+  const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
+
+  const mergesHoje = Number(kpis.merges_hoje ?? 0);
+  const precisamDeVoce = Number(kpis.precisam_de_voce ?? 0);
+  const prsParados2h = Number(kpis.prs_parados_2h ?? 0);
+  const falhas = Number(kpis.falhas ?? 0);
+
+  const ativos = ag.filter(
+    (a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido"
+  ).length;
+  const total = Math.max(1, ag.length);
+
+  return {
+    mergesHoje: {
+      label: "Merges hoje",
+      valor: mergesHoje,
+      fonte: "forgejo",
+    },
+    precisamDeVoce: {
+      label: "Precisam de você",
+      valor: precisamDeVoce,
+      fonte: "forgejo",
+    },
+    prsParados2h: {
+      label: "PRs parados > 2h",
+      valor: prsParados2h,
+      fonte: "forgejo",
+    },
+    falhas: { label: "Falhas", valor: falhas, fonte: "forgejo" },
+    trabalhadoresPonte: {
+      label: "Trabalhadores da ponte",
+      valor: `${ativos}/${total}`,
+      fonte: "forgejo",
+    },
+    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" },
+  };
+}
+
 import { joinHome } from "../config";
 import type { PipelineCard } from "../types/orgfy";
 

@@ -84,6 +84,55 @@ function getControlePath(tenant) {
   const slug = (tenant || "orgfy").trim().toLowerCase() || "orgfy";
   return `${ORGFY_ESTADO_DIR}/controle-${slug}.json`;
 }
+const CARTAO_SEM_DADOS = "sem dados";
+function montarCartoesMetricasForgejo(snap) {
+  if (!snap) {
+    const semFonte = "sem-dados";
+    const semValor = CARTAO_SEM_DADOS;
+    return {
+      mergesHoje: { label: "Merges hoje", valor: semValor, fonte: semFonte },
+      precisamDeVoce: { label: "Precisam de você", valor: semValor, fonte: semFonte },
+      prsParados2h: { label: "PRs parados > 2h", valor: semValor, fonte: semFonte },
+      falhas: { label: "Falhas", valor: semValor, fonte: semFonte },
+      trabalhadoresPonte: { label: "Trabalhadores da ponte", valor: semValor, fonte: semFonte },
+      fpyReal: { label: "FPY real", valor: semValor, fonte: semFonte }
+    };
+  }
+  const kpis = snap.kpis ?? {};
+  const ag = Array.isArray(snap.agentes) ? snap.agentes : [];
+  const mergesHoje = Number(kpis.merges_hoje ?? 0);
+  const precisamDeVoce = Number(kpis.precisam_de_voce ?? 0);
+  const prsParados2h = Number(kpis.prs_parados_2h ?? 0);
+  const falhas = Number(kpis.falhas ?? 0);
+  const ativos = ag.filter(
+    (a) => String(a.etapa_atual ?? "").trim().toLowerCase() !== "sumido"
+  ).length;
+  const total = Math.max(1, ag.length);
+  return {
+    mergesHoje: {
+      label: "Merges hoje",
+      valor: mergesHoje,
+      fonte: "forgejo"
+    },
+    precisamDeVoce: {
+      label: "Precisam de você",
+      valor: precisamDeVoce,
+      fonte: "forgejo"
+    },
+    prsParados2h: {
+      label: "PRs parados > 2h",
+      valor: prsParados2h,
+      fonte: "forgejo"
+    },
+    falhas: { label: "Falhas", valor: falhas, fonte: "forgejo" },
+    trabalhadoresPonte: {
+      label: "Trabalhadores da ponte",
+      valor: `${ativos}/${total}`,
+      fonte: "forgejo"
+    },
+    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" }
+  };
+}
 const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
 function getKanbanForgejoPath() {
   return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
@@ -77530,6 +77579,7 @@ export {
   BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
+  CARTAO_SEM_DADOS,
   FACTORY_SHADOW_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
@@ -77619,6 +77669,7 @@ export {
   isUnsupportedAgentModel,
   listActiveLocks,
   listBuzzDocs,
+  montarCartoesMetricasForgejo,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,
