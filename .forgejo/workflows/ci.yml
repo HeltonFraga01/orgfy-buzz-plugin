@@ -20,6 +20,9 @@ jobs:
     name: plugin/ci
     runs-on: orgfy-ci-swarm
     timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}/.buzz/REPOS/orgfy-buzz-plugin
     env:
       PYTHONFAULTHANDLER: "1"
       PYTHONDONTWRITEBYTECODE: "1"

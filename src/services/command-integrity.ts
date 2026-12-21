@@ -45,7 +45,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-status",
     scriptPath: "ferramentas/esteira/quadro.py",
-    sha256: "21c7adff33e0610b956d018027d779f77ce9c7c1fd6fa3bf2ab05b3ab6df5786",
+    sha256: "d8001ae907e9f05012ffa95dabc213afa4212f61f2ebb4e7e4a6dff12fa85db1",
   },
   {
     id: "fabrica-status",
@@ -88,7 +88,7 @@ export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object
   {
     id: "orgfy-loop-radar",
     pluginScriptPath: "scripts/goose_loop_radar.py",
-    sha256: "ce4b50d9d83b6c5eae40a3cfe83c1827629c99c7ab3f1dd959c30669efe81466",
+    sha256: "39f1af8c0dee5b9c4dddc3e857dab2643c05ef0edadebad144baa8d2a13ab32a",
   },
   {
     id: "orgfy-claude-identidade",
@@ -99,11 +99,6 @@ export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object
     id: "orgfy-mcp-descoberta-write",
     pluginScriptPath: "scripts/mcp_descoberta_write.py",
     sha256: "e9c27c0817abbb57406b5e97e5ef0500277520f701a7afb8ae881f9d04817294",
-  },
-  {
-    id: "orgfy-wake-outbox",
-    pluginScriptPath: "scripts/wake_outbox_io.py",
-    sha256: "51f799c9549d90c7df13c49fd124fe26d945f7c60bad8cfbad4609bf9b4dfa26",
   },
 ]);
 
