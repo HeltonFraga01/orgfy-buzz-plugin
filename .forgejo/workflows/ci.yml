@@ -108,6 +108,8 @@ jobs:
 
       - name: Testes Node.js (njs)
         working-directory: .buzz/REPOS/orgfy-buzz-plugin
+        env:
+          NODE_OPTIONS: "--experimental-strip-types"
         run: |
           set -o pipefail
           echo '=== pnpm test ===' >> /tmp/plugin-ci-last.log
