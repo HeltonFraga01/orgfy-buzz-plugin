@@ -242,7 +242,8 @@ def test_ficha_junta_card_pr_dependencias_e_filhas(monkeypatch):
     assert [h["etapa"] for h in f["historico"]] == ["ideia", "andamento"]
     assert [c["texto"] for c in f["conversa"]] == ["oi"]
     assert [(a["numero"], a["fechado"]) for a in f["antes"]] == [(7, True)] and f["mae"]["numero"] == 5 and [x["numero"] for x in f["filhas"]] == [11]
-    assert [(a["nome"], a["trecho"]) for a in f["prs"][0]["arquivos"]] == [("a.py", "@@ -1 +1 @@\n+x"), ("plugin.js", None)]
+    assert [(a["nome"], a["trecho"]) for a in f["prs"][0]["arquivos"]] == [("a.py", "@@ -1 +1 @@\n+x"), ("plugin.js", "@@ -1 +1 @@\n+y")]
+    assert fp._diff_por_arquivo("diff --git a/plugin.js b/plugin.js\n@@ -1 +1 @@\n+y\n", "plugin.js") == {}
 
 
 def test_ficha_so_mostra_fala_do_agente(tmp_path, monkeypatch):
@@ -264,3 +265,20 @@ def test_ficha_cabe_nos_5_segundos_com_forgejo_lento(lento):
     como_o_app, _ = lento
     r = como_o_app({"acao": "ficha", "repo": "orgfy/orgfy", "numero": 1})
     assert r["ok"] and r["ficha"] is None and r["coletando"] is True
+
+
+def test_fala_do_agente_sai_sem_segredo():
+    chave = "MC4CAQAwBQYDK2VuBCIEIGhx7k2VtZXN0ZQo9PTEyMzQ1Njc4"
+    fala = f"A chave é {chave} e o nsec1qqqsyqcyq5rqwzqf. Rodei testes/despachante/test_pasta_do_card.py no 3cdf7b1c, 19 passaram."
+    limpa = fp._sem_segredo(fala + "\n-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----")
+    assert chave not in limpa and "nsec1" not in limpa and "PRIVATE" not in limpa
+    assert "testes/despachante/test_pasta_do_card.py no 3cdf7b1c, 19 passaram." in limpa
+
+
+def test_falha_inesperada_fica_anotada_e_a_tela_ve_o_tipo(tmp_path, monkeypatch):
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    monkeypatch.setattr(fp, "_montar_ficha", lambda *a: {}["sumiu"])
+    fp.coletar_ficha("orgfy/orgfy", 3)
+    g = json.loads(fp._arquivo_ficha("orgfy/orgfy", 3).read_text())
+    assert g["erro"] == "A leitura do card falhou (KeyError)" and "sumiu" in (tmp_path / "forgejo_painel.erros.log").read_text()
+    assert fp._arquivo_ficha("orgfy/orgfy", 3).stat().st_mode & 0o777 == 0o600
