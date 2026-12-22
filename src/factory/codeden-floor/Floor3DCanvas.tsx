@@ -18,7 +18,7 @@ import {
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
-import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, VAGAS_CI } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -164,11 +164,14 @@ export function adaptStatusFor3D(
     sessions.set(primaryExec.key, { status: "running", progress: demoItem.title, progressAt: new Date().toISOString(), provider: primaryExec.provider, providerId: primaryExec.provider, model: primaryExec.model, workKey: null });
     stages.building.push(cartao(demoItem, "building", primaryExec.key));
   }
+  // A caixa da demonstração precisa de uma máquina: com todas ocupadas, a última de verdade sai da tela só enquanto ela está lá.
+  const ocupadas = real.caixas.filter((c) => c.lugar === "rodando");
+  const reais = passo?.caixa?.lugar === "rodando" ? real.caixas.filter((c) => c.lugar !== "rodando" || ocupadas.indexOf(c) < VAGAS_CI - 1) : real.caixas;
   const esteira: Esteira = {
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
-    caixas: passo?.caixa ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }] : real.caixas,
+    caixas: passo?.caixa ? [...reais, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }] : real.caixas,
   };
   // O robô revisor só aparece quando há PR para ler.
   const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
@@ -970,7 +973,7 @@ export function createFloor3DComponent(ctx: Context) {
               key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
               "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),
               style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums" },
-            }, c.numero ? `#${c.numero}` : "demo"))
+            }, c.rotulo ?? (c.numero ? `#${c.numero}` : "demo")))
         ),
         // Camada de balões de chat ao vivo ancorados sobre a cabeça dos bonequinhos 3D
         h(
