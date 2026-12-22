@@ -86,11 +86,13 @@ const cardDoPr = (pr: PrVivo, stage: FactoryWorkItem["stage"], step: string, not
   ({ id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || pr.revisao?.em || pr.criado || 0) * 1000 }) as unknown as FactoryWorkItem;
 
 /** Troca no status os blocos que vinham da esteira antiga pelos do Forgejo. O resto passa intacto. */
-export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | null, agoraMs: number): FactoryStatusPayload {
+export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | null, agoraMs: number, dePrimeiraPct: number | null = null): FactoryStatusPayload {
   const painelVelho = status.painel && agoraMs - (Date.parse(String((status.painel as any).gerado_em || "")) || 0) > 3600_000;
   // Card do Forgejo tem id dono/repo#n; id em hexadecimal é sobra da esteira antiga.
   const inProgress = status.inProgress.filter((w) => /^[\w.-]+\/[\w.-]+#\d+$/.test(String(w.id)));
-  const base = painelVelho ? { ...status, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, inProgress };
+  // O FPY antigo vinha da esteira parada e contradizia o Forgejo; sem boletim, o cartão fica sem número.
+  const kpis = status.kpis ? { ...status.kpis, qualidade: { ...(status.kpis as any).qualidade, fpy_real_pct: dePrimeiraPct } } : status.kpis;
+  const base = painelVelho ? { ...status, kpis, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, kpis, inProgress };
   if (!v || v.repos.length === 0) return { ...base, pullRequests: [], mergeChecks: [] };
   const abertos = v.repos.flatMap((r) => r.abertos);
   const mesclados = v.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));

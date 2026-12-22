@@ -20143,10 +20143,11 @@ const cardDoPr = (pr, stage, step, note) => {
   var _a;
   return { id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || ((_a = pr.revisao) == null ? void 0 : _a.em) || pr.criado || 0) * 1e3 };
 };
-function aplicarForgejo(status, v2, agoraMs) {
+function aplicarForgejo(status, v2, agoraMs, dePrimeiraPct = null) {
   const painelVelho = status.painel && agoraMs - (Date.parse(String(status.painel.gerado_em || "")) || 0) > 36e5;
   const inProgress = status.inProgress.filter((w) => /^[\w.-]+\/[\w.-]+#\d+$/.test(String(w.id)));
-  const base = painelVelho ? { ...status, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, inProgress };
+  const kpis = status.kpis ? { ...status.kpis, qualidade: { ...status.kpis.qualidade, fpy_real_pct: dePrimeiraPct } } : status.kpis;
+  const base = painelVelho ? { ...status, kpis, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, kpis, inProgress };
   if (!v2 || v2.repos.length === 0) return { ...base, pullRequests: [], mergeChecks: [] };
   const abertos = v2.repos.flatMap((r) => r.abertos);
   const mesclados = v2.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
@@ -20403,6 +20404,7 @@ function renderAlertas(h, alertas, a, agoraMs) {
   );
 }
 function renderTurno(h, p) {
+  var _a;
   const t = p.turno, erro = t.state === "error";
   const estado = erro ? "com erro" : t.state === "waiting" ? "esperando" : t.state === "typing" ? "escrevendo" : "trabalhando";
   const para = (f) => (e) => {
@@ -20430,6 +20432,7 @@ function renderTurno(h, p) {
         { className: "ov-acoes", style: { marginTop: "10px" } },
         p.onAtividade && h("button", { type: "button", className: "of-btn", "aria-label": `Ver atividade de ${t.agentName}`, onClick: para(p.onAtividade) }, "Atividade"),
         p.onParar && t.stoppable && h("button", { type: "button", className: "of-btn", "data-variant": "danger", onClick: para(p.onParar) }, "Parar"),
+        ((_a = p.desempenho) == null ? void 0 : _a.primeira) != null && h("span", { className: "ov-mudo ov-num", style: { fontSize: "11.5px" }, title: `${p.desempenho.prs} PRs em 7 dias` }, `${Math.round(p.desempenho.primeira)}% de primeira`),
         t.queuedCount ? h("span", { className: "ov-mudo", style: { fontSize: "11.5px" } }, `mais ${t.queuedCount} na fila dele`) : null
       )
     )
@@ -20536,6 +20539,97 @@ ${(c == null ? void 0 : c.texto) || "sem CI"}` }, h("span", { className: "ov-mud
     )
   );
 }
+const comSinal = (n) => n > 0 ? `+${n}` : String(n);
+function partesDoBoletim(b) {
+  const p = b == null ? void 0 : b.prova, c = b == null ? void 0 : b.codigo, k = b == null ? void 0 : b.caminho, d = b == null ? void 0 : b.depois;
+  const prova = !p ? ["nada", "não medido"] : p.negativa === "falhou" ? ["failed", "o teste passa mesmo sem a mudança"] : p.mexe_em_codigo === false ? ["done", "não mexe em código"] : p.tem_teste === false ? ["failed", "mexe em código sem teste"] : p.negativa === "passou" ? ["done", "o teste cai sem a mudança"] : p.tem_teste ? ["waiting", `tem teste${p.testes_novos ? `, ${p.testes_novos} ${p.testes_novos === 1 ? "novo" : "novos"}` : ""}; falta provar que ele cai sem a mudança`] : ["nada", "não medido"];
+  const codigo = (c == null ? void 0 : c.complexidade) == null ? ["nada", "complexidade não medida"] : [c.complexidade <= 0 ? "done" : c.complexidade <= 10 ? "waiting" : "failed", `complexidade ${comSinal(c.complexidade)}${c.linhas == null ? "" : `, linhas ${comSinal(c.linhas)}`}`];
+  const caminho = (k == null ? void 0 : k.de_primeira) == null ? ["nada", "não medido"] : k.de_primeira ? ["done", "passou de primeira"] : [(k.devolucoes || 0) >= 3 ? "failed" : "waiting", [`${k.devolucoes || 0} ${k.devolucoes === 1 ? "devolução" : "devoluções"}`, k.ci_vermelhos ? `CI vermelho em ${k.ci_vermelhos}` : ""].filter(Boolean).join(", ")];
+  const depois = (d == null ? void 0 : d.revertido) == null || !(b == null ? void 0 : b.mesclado_em) ? ["nada", "ainda não dá para saber"] : d.revertido ? ["failed", "foi desfeito"] : ["done", "segue na main"];
+  return [["prova", "Prova", prova], ["codigo", "Código", codigo], ["caminho", "Caminho", caminho], ["depois", "Depois", depois]].map(([id, nome, [tom, texto]]) => ({ id, nome, tom, texto }));
+}
+const mediaDe = (v2) => v2.length ? v2.reduce((a, b) => a + b, 0) / v2.length : null;
+const percentual = (v2) => {
+  const s = v2.filter((x) => x != null);
+  return s.length ? 100 * s.filter(Boolean).length / s.length : null;
+};
+function indicadores(d, repos, agoraMs) {
+  if (!d) return [];
+  const prs = Object.entries(d.prs).filter(([id, b]) => repos.includes(id.split("#")[0]) && b.mesclado_em).map(([, b]) => b);
+  const dias = Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(agoraMs);
+    x.setHours(12, 0, 0, 0);
+    x.setDate(x.getDate() - 6 + i);
+    return x;
+  });
+  const porDia = dias.map((x) => prs.filter((b) => new Date(b.mesclado_em * 1e3).toDateString() === x.toDateString()));
+  const semana = porDia.flat();
+  const monta = (id, nome, unidade, melhorSe, ajuda, calc, conta) => {
+    const antes = porDia.slice(0, 4).flat().filter(conta), agora = porDia.slice(4).flat().filter(conta);
+    const a = calc(antes), b = calc(agora);
+    return { id, nome, unidade, melhorSe, ajuda, valor: calc(semana), amostra: semana.filter(conta).length, mudou: antes.length >= 5 && agora.length >= 5 && a != null && b != null ? b - a : null, serie: porDia.map((l, i) => ({ dia: `${String(dias[i].getDate()).padStart(2, "0")}/${String(dias[i].getMonth() + 1).padStart(2, "0")}`, valor: calc(l), n: l.filter(conta).length })) };
+  };
+  const codigo = (b) => b.prova.mexe_em_codigo === true;
+  return [
+    monta("primeira", "Passou de primeira", "%", "sobe", "Sem devolução e sem CI vermelho", (l) => percentual(l.map((b) => b.caminho.de_primeira)), (b) => b.caminho.de_primeira != null),
+    monta("devolucoes", "Devoluções por PR", "", "desce", "Quantas vezes a revisão pediu mudança", (l) => mediaDe(l.map((b) => b.caminho.devolucoes).filter((x) => x != null)), (b) => b.caminho.devolucoes != null),
+    monta("negativa", "Teste que prova", "%", "sobe", "O teste novo cai quando a mudança é desfeita", (l) => percentual(l.filter(codigo).map((b) => b.prova.negativa == null ? null : b.prova.negativa === "passou")), (b) => codigo(b) && b.prova.negativa != null),
+    monta("teste", "Código com teste", "%", "sobe", "PRs que mexem em código e trazem teste", (l) => percentual(l.filter(codigo).map((b) => b.prova.tem_teste)), (b) => codigo(b) && b.prova.tem_teste != null),
+    monta("complexidade", "Complexidade por PR", "", "desce", "Quanto cada PR soma ou tira de complexidade", (l) => mediaDe(l.map((b) => b.codigo.complexidade).filter((x) => x != null)), (b) => b.codigo.complexidade != null),
+    monta("desfeitos", "Desfeitos", "%", "desce", "PRs revertidos depois de entrar", (l) => percentual(l.map((b) => b.depois.revertido)), (b) => b.depois.revertido != null)
+  ];
+}
+function porAgente(d, repos) {
+  const m = /* @__PURE__ */ new Map();
+  for (const [id, b] of Object.entries((d == null ? void 0 : d.prs) || {})) if (b.agente && b.mesclado_em && repos.includes(id.split("#")[0])) m.set(b.agente, [...m.get(b.agente) || [], b]);
+  return new Map([...m].map(([a, l]) => [a, { prs: l.length, primeira: percentual(l.map((b) => b.caminho.de_primeira)) }]));
+}
+const QUALIDADE_CSS = `
+.oq-grade { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+.oq-ind { min-width: 0; padding: 2px 16px; border-left: 1px solid var(--border); } .oq-ind:first-child { border-left: 0; padding-left: 0; }
+.oq-nome { font-size: 12px; color: var(--muted-foreground); }
+.oq-valor { display: flex; align-items: baseline; gap: 8px; margin: 3px 0 8px; font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.oq-valor small { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.oq-valor[data-vazio="true"] { font-size: 14px; font-weight: 500; line-height: 28px; color: var(--muted-foreground); }
+.oq-barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; height: 38px; align-items: end; }
+.oq-barras i { display: block; border-radius: 3px 3px 1px 1px; min-height: 2px; background: var(--border-strong); transition: height .4s cubic-bezier(.2,.8,.2,1); }
+.oq-barras i[data-hoje="true"] { background: var(--oq-cor); } .oq-barras i[data-n="0"] { background: var(--border); }
+.oq-selo { display: inline-grid; grid-template-columns: repeat(4, 13px); gap: 3px; vertical-align: middle; cursor: help; }
+.oq-selo i { height: 15px; border-radius: 3px; background: var(--border); }
+.oq-selo i[data-t="done"] { background: var(--status-done); } .oq-selo i[data-t="waiting"] { background: var(--status-waiting); } .oq-selo i[data-t="failed"] { background: var(--status-failed); }
+@media (max-width: 1080px) { .oq-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; } .oq-ind:nth-child(4) { border-left: 0; padding-left: 0; } }
+`;
+const n1 = (v2, u) => `${u === "%" ? Math.round(v2) : (Math.round(v2 * 10) / 10).toString().replace(".", ",")}${u}`;
+function renderSelo(h, b) {
+  const p = partesDoBoletim(b);
+  const texto = p.map((x) => `${x.nome}: ${x.texto}`).join("\n");
+  return h("span", { className: "oq-selo", role: "img", title: texto, "aria-label": texto }, p.map((x) => h("i", { key: x.id, "data-t": x.tom })));
+}
+function renderQualidade(h, itens, medidoHa) {
+  return h(
+    "section",
+    { className: "ov-card", "data-qualidade": itens.length },
+    h("style", null, QUALIDADE_CSS),
+    h("h2", { className: "ov-tit" }, "Qualidade", h("small", null, itens.length ? `PRs que entraram em 7 dias, medido ${medidoHa}` : "")),
+    itens.length === 0 ? h("p", { className: "ov-mudo", style: { margin: 0 } }, "O boletim dos PRs ainda não foi medido neste Mac.") : h("div", { className: "oq-grade" }, itens.map((i) => {
+      const teto = i.unidade === "%" ? 100 : Math.max(1, ...i.serie.map((s) => Math.abs(s.valor || 0)));
+      const parado = i.mudou == null || Math.abs(i.mudou) < (i.unidade === "%" ? 1 : 0.05);
+      const bom = !parado && i.mudou > 0 === (i.melhorSe === "sobe");
+      return h(
+        "div",
+        { key: i.id, className: "oq-ind", title: i.ajuda, style: { "--oq-cor": parado ? "var(--foreground)" : bom ? "var(--status-done)" : "var(--status-failed)" } },
+        h("div", { className: "oq-nome" }, i.nome),
+        h(
+          "div",
+          { className: "oq-valor", "data-vazio": String(i.valor == null) },
+          i.valor == null ? "não medido" : n1(i.valor, i.unidade),
+          i.valor != null && i.mudou != null && h("small", { style: { color: parado ? "var(--muted-foreground)" : bom ? "var(--status-done)" : "var(--status-failed)" }, title: "3 últimos dias contra os 4 anteriores" }, parado ? "estável" : `${bom ? "melhorou" : "piorou"} ${n1(Math.abs(i.mudou), i.unidade === "%" ? " pontos" : "").replace(/^(\d+) pontos$/, "$1 pontos")}`)
+        ),
+        h("div", { className: "oq-barras", "aria-hidden": true }, i.serie.map((s, k) => h("i", { key: s.dia, "data-hoje": String(k === 6), "data-n": s.valor == null ? "0" : "1", title: `${s.dia}: ${s.valor == null ? "sem medição" : `${n1(s.valor, i.unidade)} em ${s.n} PRs`}`, style: { height: s.valor == null ? "2px" : `${Math.max(3, Math.abs(s.valor) / teto * 38)}px` } })))
+      );
+    }))
+  );
+}
 const prComCiVermelho = (p) => {
   var _a, _b;
   return ((_a = p.ci) == null ? void 0 : _a.estado) === "failure" || ((_b = p.ci) == null ? void 0 : _b.estado) === "error";
@@ -20590,9 +20684,9 @@ function renderTabelaPrs(h, p) {
     vistos.length === 0 ? h("p", { className: "ov-mudo", style: { padding: "14px", margin: 0 } }, p.busca ? "Nenhum PR com essa busca neste filtro." : "Nenhum PR neste filtro.") : h("div", { className: "ov-tb-rola" }, h(
       "table",
       { className: "ov-tb ov-num" },
-      h("thead", null, h("tr", null, ["PR", "Título", "Situação", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
+      h("thead", null, h("tr", null, ["PR", "Título", "Situação", "Qualidade", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
       h("tbody", null, vistos.slice(0, 150).map((pr) => {
-        var _a;
+        var _a, _b;
         const e = pr.mesclado ? { rotulo: "na main", tom: "done", corrigir: false } : estadoPr(pr);
         const c = (_a = pr.ci) == null ? void 0 : _a.checks[0];
         return h(
@@ -20601,6 +20695,7 @@ function renderTabelaPrs(h, p) {
           h("td", { style: { whiteSpace: "nowrap" } }, h("a", { className: "ov-lk", href: pr.url, target: "_blank", rel: "noopener noreferrer", style: { fontWeight: 600, color: "var(--primary-text)" } }, `#${pr.numero}`), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, nomeCurto(pr.repo))),
           h("td", { style: { minWidth: "220px" }, title: pr.titulo }, tituloLimpo(pr.titulo), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, pr.autor)),
           h("td", { style: { whiteSpace: "nowrap" } }, h("span", { className: "of-pill", "data-tone": e.tom }, e.rotulo)),
+          h("td", null, renderSelo(h, (_b = p.boletins) == null ? void 0 : _b.prs[`${pr.repo}#${pr.numero}`])),
           h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? "rodando" : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
           h("td", { style: { whiteSpace: "nowrap" } }, pr.mais == null ? "—" : h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`))),
           h("td", { style: { whiteSpace: "nowrap" }, title: pr.mesclado ? "Da abertura até a main" : "Aberto há" }, pr.criado ? duracao((pr.mesclado || Date.now() / 1e3) - pr.criado) : "—"),
@@ -21250,7 +21345,7 @@ function renderFactoryOverviewPanel(props) {
   stopped ? "failed" : status.loopState === "paused" || status.loopState === "draining" ? "waiting" : status.loopState === "building" || status.loopState === "discovering" ? "running" : "idle";
   PT_BR.loopState[stopped ? "stopped" : status.loopState] || status.loopState;
   const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
-  const readyCount = status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
+  status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
   const qualidade = ((_b = status.kpis) == null ? void 0 : _b.qualidade) || null;
   const economia = ((_c = status.kpis) == null ? void 0 : _c.economia) || null;
   const modelos = status.modelos || [];
@@ -21417,7 +21512,7 @@ function renderFactoryOverviewPanel(props) {
             "data-now-two-rows": "true"
           },
           activeTurns.map((t) => {
-            var _a2;
+            var _a2, _b2;
             const membro = (props.liveCrew || []).find((c) => {
               var _a3;
               return ((_a3 = c.pubkey) == null ? void 0 : _a3.toLowerCase()) === t.agentPubkey.toLowerCase();
@@ -21427,6 +21522,7 @@ function renderFactoryOverviewPanel(props) {
               foto: membro == null ? void 0 : membro.picture,
               papel: (_a2 = tenantAgents.find((a) => (a.name || "").toLowerCase() === t.agentName.toLowerCase())) == null ? void 0 : _a2.papel,
               modelo: membro == null ? void 0 : membro.model,
+              desempenho: (_b2 = props.desempenho) == null ? void 0 : _b2.get(t.agentName),
               onAbrir: () => onOpenTurnInSideChat == null ? void 0 : onOpenTurnInSideChat(t),
               onPerfil: () => {
                 var _a3;
@@ -21496,6 +21592,7 @@ function renderFactoryOverviewPanel(props) {
       )
     ),
     props.linhaSlot || null,
+    props.qualidadeSlot || null,
     props.pulsoSlot || null,
     // ── FEED DE UPDATES PARA O COO (Print 4) ──
     props.onToggleCooUpdates && props.onSendUpdatesToCoo && renderCooUpdatesFeedCard({
@@ -21728,7 +21825,7 @@ function renderFactoryOverviewPanel(props) {
             label: "FPY real",
             value: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? qualidade.fpy_real_pct : 0,
             max: 100,
-            display: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : `${readyCount} PRs`,
+            display: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado",
             warn: false
           }),
           Meter(h, {
@@ -74568,6 +74665,16 @@ function evaluateHoldingSystemHealth(input) {
     evaluatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
+async function lerBoletins(ctx) {
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) !== "function") return null;
+  try {
+    const d = JSON.parse(decodePlacarBytes(await ctx.host.readFile(joinHome(".local", "state", "orgfy", "estado", "orgfy", "boletins.json"))) || "null");
+    return (d == null ? void 0 : d.schema) === 1 && d.prs && typeof d.prs === "object" ? d : null;
+  } catch {
+    return null;
+  }
+}
 const GLOBAL_TABS = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -74586,7 +74693,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp(pageProps) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState("");
@@ -75022,6 +75129,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const [forgejoVivo, setForgejoVivo] = React.useState(null);
     const [forgejoErro, setForgejoErro] = React.useState(null);
     const [acaoEmCurso, setAcaoEmCurso] = React.useState(null);
+    const [boletins, setBoletins] = React.useState(null);
     const [filtroPr, setFiltroPr] = React.useState("abertos");
     const [buscaPr, setBuscaPr] = React.useState("");
     const lendoForgejoRef = React.useRef(false);
@@ -75032,6 +75140,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
       ultimaLeituraRef.current = Date.now();
+      void lerBoletins(ctx).then(setBoletins);
       try {
         setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
         setForgejoErro(null);
@@ -76983,7 +77092,9 @@ Nota: ${evidence.note}`
         alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
         linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
         pulsoSlot: renderPulso(h, vivo, agoraMs),
-        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes }) : null
+        qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1e3).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
+        desempenho: porAgente(boletins, repos),
+        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null
       };
     };
     const projectTabs = [
@@ -77242,7 +77353,7 @@ Nota: ${evidence.note}`
                 h,
                 tenant,
                 isBoardTenant,
-                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
+                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now(), ((_w = indicadores(boletins, reposDaEmpresa(tenant), Date.now())[0]) == null ? void 0 : _w.valor) ?? null) : effectiveStatus,
                 ...slotsVivos(),
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
@@ -77620,18 +77731,18 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         item: selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
-        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant,
+        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_y2 = status.tenantManifest) == null ? void 0 : _y2.repoId) || tenant,
         repoDetail: selectedItemDetail,
         repoLoading: selectedItemDetailLoading,
-        linkedPr: selectedItem && ((_y2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _y2.length) ? liveRepo.prs.find(
+        linkedPr: selectedItem && ((_z2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _z2.length) ? liveRepo.prs.find(
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-        EmbeddedThread: (_A = (_z2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Thread,
-        threadChannelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
+        EmbeddedThread: (_B = (_A = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _A.ui) == null ? void 0 : _B.Thread,
+        threadChannelId: ((_C = status.tenantManifest) == null ? void 0 : _C.canal) || ((_D = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _D.canal) || null,
         relaySession: relaySnap == null ? void 0 : relaySnap.session,
         relayScope: typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" ? relaySnap.scope : null,
         onOpenInBuzz: handleOpenInBuzz,
@@ -77730,8 +77841,8 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           const ag = liveCrew.find((a) => a.key === selectedAgentKey);
           return (ag == null ? void 0 : ag.pubkey) ? telemetry.byPubkey[ag.pubkey.toLowerCase()] || null : null;
         })(),
-        TranscriptComponent: (_E = (_D = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _D.ui) == null ? void 0 : _E.Transcript,
-        channelId: ((_F = status.tenantManifest) == null ? void 0 : _F.canal) || ((_G = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _G.canal) || null,
+        TranscriptComponent: (_F = (_E = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _E.ui) == null ? void 0 : _F.Transcript,
+        channelId: ((_G = status.tenantManifest) == null ? void 0 : _G.canal) || ((_H = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _H.canal) || null,
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
@@ -77760,7 +77871,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           status,
           telemetry,
           masterAgentName,
-          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_H = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _H.pubkey) || "",
+          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_I = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _I.pubkey) || "",
           masterTurn,
           pendingApprovals,
           inboxCount,
@@ -78504,10 +78615,12 @@ export {
   getTelemetrySnapshot,
   hexToNpub,
   hydrateIssueDetail,
+  indicadores,
   inject,
   insertOrgfyPickerEntry,
   isAgentTurnActive,
   isUnsupportedAgentModel,
+  lerBoletins,
   linhaDeProducao,
   listActiveLocks,
   listBuzzDocs,
@@ -78529,10 +78642,12 @@ export {
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
   parseSnapshotEsteira,
+  partesDoBoletim,
   particionarFasesPlacar,
   pedirAoForgejo,
   persistMcpDiscovery,
   placarComForgejo,
+  porAgente,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   readPainelOrgfy,
@@ -78547,6 +78662,8 @@ export {
   renderLinha,
   renderPrsVivos,
   renderPulso,
+  renderQualidade,
+  renderSelo,
   renderTabelaPrs,
   renderTurno,
   requestModelFailover,

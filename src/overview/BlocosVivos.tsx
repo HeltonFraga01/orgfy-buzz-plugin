@@ -115,7 +115,7 @@ export function renderAlertas(h: any, alertas: Alerta[], a: AcoesVivas, agoraMs:
       h("span", { className: "ov-acoes" }, x.pr && Corrigir(h, x.pr, a), x.pr && RefazerCi(h, x.pr, a)))));
 }
 
-export interface TurnoProps { turno: LiveAgentTurn; foto?: string; papel?: string; modelo?: string; onAbrir: () => void; onPerfil?: () => void; onAtividade?: () => void; onParar?: () => void }
+export interface TurnoProps { turno: LiveAgentTurn; desempenho?: { prs: number; primeira: number | null }; foto?: string; papel?: string; modelo?: string; onAbrir: () => void; onPerfil?: () => void; onAtividade?: () => void; onParar?: () => void }
 export function renderTurno(h: any, p: TurnoProps) {
   const t = p.turno, erro = t.state === "error";
   const estado = erro ? "com erro" : t.state === "waiting" ? "esperando" : t.state === "typing" ? "escrevendo" : "trabalhando";
@@ -130,6 +130,7 @@ export function renderTurno(h: any, p: TurnoProps) {
       h("div", { className: "ov-acoes", style: { marginTop: "10px" } },
         p.onAtividade && h("button", { type: "button", className: "of-btn", "aria-label": `Ver atividade de ${t.agentName}`, onClick: para(p.onAtividade) }, "Atividade"),
         p.onParar && t.stoppable && h("button", { type: "button", className: "of-btn", "data-variant": "danger", onClick: para(p.onParar) }, "Parar"),
+        p.desempenho?.primeira != null && h("span", { className: "ov-mudo ov-num", style: { fontSize: "11.5px" }, title: `${p.desempenho.prs} PRs em 7 dias` }, `${Math.round(p.desempenho.primeira)}% de primeira`),
         t.queuedCount ? h("span", { className: "ov-mudo", style: { fontSize: "11.5px" } }, `mais ${t.queuedCount} na fila dele`) : null)));
 }
 
