@@ -2815,6 +2815,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         pulsoSlot: renderPulso(h, vivo, agoraMs),
         qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
         desempenho: porAgente(boletins, repos),
+        vivo,
         prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null,
       };
     };

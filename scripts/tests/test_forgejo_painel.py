@@ -108,3 +108,18 @@ def test_duracao_e_saida_de_erro(monkeypatch, capsys):
     monkeypatch.setattr(fp.sys, "stdin", type("I", (), {"read": staticmethod(lambda: "não é json")}))
     fp.main()
     assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_servicos_dizem_o_estado_real():
+    s = {x["nome"]: x for x in fp.servicos("PID\tStatus\tLabel\n10\t-15\txyz.orgfy.despachante\n-\t0\txyz.orgfy.revisor-ronda\n-\t1\tcom.orgfy.fila-ci\n")}
+    assert [s[n]["estado"] for n in ("xyz.orgfy.despachante", "xyz.orgfy.revisor-ronda", "com.orgfy.fila-ci", "xyz.orgfy.coord-avisos")] == ["rodando", "em_espera", "falhou", "ausente"]
+    assert s["com.orgfy.fila-ci"]["saida"] == "1"
+    assert fp.servicos("") == []
+
+
+def test_retros_contam_so_os_achados(tmp_path, monkeypatch):
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    assert fp.retros() == []
+    (tmp_path / "retros").mkdir()
+    (tmp_path / "retros" / "retro-2026-12-21.md").write_text("# R\n\n## Achados\n\n1. a\n2. b\n\n## Ações\n\n1. c\n")
+    assert [(r["dia"], r["achados"]) for r in fp.retros()] == [("2026-12-21", 2)]

@@ -337,7 +337,7 @@ export { createTabErrorBoundary } from "./components/TabErrorBoundary";
 export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddressesFromMetadata, filterBuzzDocsForTenant, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos, filtrarOpenIssuesLegados } from "./factory/factory-adapter";
-export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo } from "./overview/forgejo-vivo";
+export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, sorteados } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
 export { lerBoletins } from "./overview/boletins";
 export { indicadores, partesDoBoletim, porAgente } from "./overview/qualidade";

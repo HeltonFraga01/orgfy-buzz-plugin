@@ -9,6 +9,8 @@ import { renderPipelineDiagram } from "./PipelineDiagram";
 import { renderTurno } from "../overview/BlocosVivos";
 import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdatesFeed";
 
+import { nomeCurto, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
+
 export interface FactoryOverviewProps {
   h: any;
   tenant: string;
@@ -50,6 +52,7 @@ export interface FactoryOverviewProps {
   linhaSlot?: any;
   pulsoSlot?: any;
   qualidadeSlot?: any;
+  vivo?: ForgejoVivo | null;
   desempenho?: Map<string, { prs: number; primeira: number | null }>;
   prsSlot?: any;
 }
@@ -140,6 +143,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const qualidade = status.kpis?.qualidade || null;
   const economia = status.kpis?.economia || null;
   const modelos = status.modelos || [];
+  const custo7d = (economia as any)?.por_janela?.["7d"]?.custo_usd ?? null;
   const porModelo = Array.isArray(economia?.por_modelo) ? economia.por_modelo : [];
   const tenantAgents = status.tenantManifest?.agentes || [];
   const rawActiveTurns = telemetry?.activeTurns || [];
@@ -1034,12 +1038,15 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   ico(["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"], 14, "var(--muted-foreground)"),
                   h("strong", null, "Spot-checks"),
                   h("span", { className: "of-muted", style: { fontWeight: 400 } }, "· 10% dos merges automáticos, além de entregas de autores não confiáveis e mudanças grandes"),
-                  h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, scPending > 0 ? `${scPending} para checar` : "nenhum pendente")
+                  h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, scPending > 0 ? `${scPending} para checar` : props.vivo ? `${sorteados(props.vivo).length} sorteados em 7 dias` : "nenhum pendente")
                 ),
                 h(
                   "div",
                   { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px" } },
-                  scItems.length === 0
+                  scItems.length === 0 && props.vivo
+                    ? [h("div", { key: "aviso", style: { marginBottom: "6px" } }, "Vale conferir à mão. Quem já conferiu ainda não fica registrado."),
+                       ...sorteados(props.vivo).slice(0, 8).map((pr) => h("a", { key: `${pr.repo}${pr.numero}`, href: pr.url, target: "_blank", rel: "noreferrer", style: { display: "block", padding: "4px 0", color: "var(--foreground)", textDecoration: "none" } }, h("span", { className: "of-mono of-muted" }, `${nomeCurto(pr.repo)}#${pr.numero} `), tituloLimpo(pr.titulo)))]
+                    : scItems.length === 0
                     ? "Nenhum merge automático pendente de auditoria amostral no momento."
                     : scItems.slice(0, 5).map((s) =>
                         h("div", { key: s.id, style: { padding: "4px 0", borderBottom: "1px solid var(--border)" } },
@@ -1090,9 +1097,11 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   "div",
                   { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", fontSize: "12px" } },
                   h("strong", null, "Retros da semana"),
-                  h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${retros.length} agente(s)`)
+                  h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, retros.length === 0 && props.vivo?.retros?.length ? `${props.vivo.retros.length} registrada(s)` : `${retros.length} agente(s)`)
                 ),
-                retros.length === 0
+                retros.length === 0 && props.vivo?.retros?.length
+                  ? props.vivo.retros.map((r) => h("div", { key: r.dia, style: { display: "flex", gap: "8px", fontSize: "11.5px" } }, h("strong", null, r.dia.split("-").reverse().join("/")), h("span", null, r.achados == null ? "sem lista de achados" : `${r.achados} achados`), h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px", marginLeft: "auto" } }, r.arquivo.split("/").pop())))
+                  : retros.length === 0
                   ? h("div", { className: "of-muted", "data-painel-retros-empty": "true", style: { fontSize: "11.5px" } }, "Nenhuma retro semanal registrada ainda.")
                   : h(
                       "div",
@@ -1504,11 +1513,11 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
         h(
           "div",
           null,
-          h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Amostra (kpis)"),
+          h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Últimos 7 dias"),
           h(
             "div",
             { className: "of-num", style: { fontSize: "20px", fontWeight: 700, marginTop: "2px" } },
-            typeof economia?.custo_usd_total_amostra === "number" ? `$${economia.custo_usd_total_amostra.toFixed(2)}` : "$0.00"
+            typeof custo7d === "number" ? `$${custo7d.toFixed(2)}` : "sem dado"
           )
         ),
         h(
@@ -1688,7 +1697,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
       h(
         "div",
         { className: "of-list-card" },
-        [
+        (props.vivo?.servicos?.length
+          ? props.vivo.servicos.map((x) => ({ id: x.nome, name: x.faz, desc: x.nome, ...({ rodando: { tone: "done", badge: "Rodando" }, em_espera: { tone: "done", badge: "Em dia" }, falhou: { tone: "failed", badge: `Erro ${x.saida}` }, ausente: { tone: "failed", badge: "Não instalado" } } as const)[x.estado] }))
+          : [
           {
             id: "launch-agent",
             name: status.launchAgent || "com.orgfy.esteira-minima",
@@ -1710,7 +1721,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             tone: "done",
             badge: status.tenantManifest?.probesObrigatorios ? `${status.tenantManifest.probesCount} probes` : "Habilitado",
           },
-        ].map((auto) =>
+        ]).map((auto) =>
           h(
             "button",
             {

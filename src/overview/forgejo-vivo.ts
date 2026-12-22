@@ -15,7 +15,9 @@ export interface PrVivo {
 }
 export interface RodadaMain { sha: string; titulo: string; em: number | null; url: string; ci: CiVivo }
 export interface RepoVivo { repo: string; main: { sha: string; ci: CiVivo; titulo?: string; url?: string; historico: RodadaMain[] }; abertos: PrVivo[]; mesclados: PrVivo[] }
-export interface ForgejoVivo { lido_em: number; despachante: boolean; repos: RepoVivo[] }
+export interface ServicoVivo { nome: string; faz: string; estado: "rodando" | "em_espera" | "falhou" | "ausente"; saida: string | null }
+export interface RetroViva { arquivo: string; dia: string; achados: number | null }
+export interface ForgejoVivo { lido_em: number; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[] }
 export type AcaoForgejo = { acao: "liberar" | "guardar" | "refazer_ci"; repo: string; numero: number } | { acao: "corrigir"; repo: string; numero: number; agente: string };
 
 export async function pedirAoForgejo(ctx: any, pedido: AcaoForgejo | { acao: "ler" }): Promise<any> {
@@ -69,6 +71,7 @@ export function montarAlertas(v: ForgejoVivo | null, erro: string | null, cards:
     }
   }
   if (v && !v.despachante) a.push({ id: "despachante", tom: "failed", area: "despachante", texto: "O serviço que chama os agentes não respondeu. Card liberado não acorda ninguém", desde: null });
+  for (const x of v?.servicos || []) if (x.estado === "falhou" || x.estado === "ausente") a.push({ id: `s-${x.nome}`, tom: "failed", area: "serviço", texto: `${x.nome} ${x.estado === "falhou" ? `terminou com erro ${x.saida}` : "não está instalado"}. ${x.faz}`, desde: null });
   for (const c of cards) if (c.etapa === "bloqueado") a.push({ id: c.id, tom: "waiting", area: "card", texto: `${tituloLimpo(c.titulo)}: ${c.motivo_bloqueio || "bloqueado"}`, desde: null, url: c.url || undefined });
   for (const t of telemetry?.activeTurns || []) {
     if (t.state === "error") a.push({ id: `e-${t.agentPubkey}`, tom: "failed", area: "agente", texto: `${t.agentName} parou com erro${t.error ? `: ${t.error}` : ""}`, desde: t.startedAt / 1000 });
@@ -98,6 +101,7 @@ export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | nu
   const mesclados = v.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
   const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
   const hoje = mesclados.filter((p) => (p.mesclado || 0) >= inicio).length;
+  const voltaram = abertos.filter((p) => p.revisao?.estado === "REQUEST_CHANGES" && (p.revisao.em || 0) >= inicio).length;
   const seguidas = Math.max(0, ...v.repos.map((r) => { const i = r.main.historico.findIndex((h) => !falhou(h.ci.estado)); return i < 0 ? r.main.historico.length : i; }));
   return {
     ...base,
@@ -115,7 +119,9 @@ export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | nu
     })),
     recent: mesclados.slice(0, 12).map((pr) => cardDoPr(pr, "merged", "done", `Entrou na main de ${nomeCurto(pr.repo)}`)),
     mergesToday: hoje,
-    stats: { ...base.stats, mergedToday: hoje, merged7d: mesclados.length },
+    stats: { ...base.stats, mergedToday: hoje, merged7d: mesclados.length, failedToday: voltaram },
+    lastDigest: { date: new Date(agoraMs).toLocaleDateString("pt-BR"), mergesToday: hoje, merges7d: mesclados.length, failuresToday: voltaram } as any,
+    limits: { ...base.limits, autoMerge: v.servicos?.length ? ["rodando", "em_espera"].includes(v.servicos.find((s) => s.nome === "xyz.orgfy.sincronizar-main")?.estado || "") : base.limits.autoMerge },
     consecutiveFailures: seguidas,
     coordenador: v.despachante ? "ativo" : "parado",
     launchAgent: "xyz.orgfy.despachante",
@@ -146,6 +152,11 @@ export function placarComForgejo(snap: PlacarSnapshotV1 | null, v: ForgejoVivo |
     } };
   }
   return { ...snap, categorias };
+}
+
+/** Um em cada dez PRs, sempre os mesmos, mais os grandes: o que vale conferir à mão. Ninguém registra a conferência ainda. */
+export function sorteados(v: ForgejoVivo | null): PrVivo[] {
+  return (v?.repos || []).flatMap((r) => r.mesclados).filter((p) => p.numero % 10 === 0 || (p.mais || 0) + (p.menos || 0) > 800).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
 }
 
 export interface Etapa { id: string; nome: string; total: number; cards: Array<{ id: string; repo: string; numero: number; titulo: string; url?: string | null; prioridade?: string | null }> }

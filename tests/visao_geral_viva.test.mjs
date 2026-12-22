@@ -1,7 +1,7 @@
 // FM8-VISAO-GERAL-VIVA: os blocos da Visão geral contam o que está no Forgejo agora, não o que a esteira antiga deixou.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarPrs, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, renderAlertas, renderLinha, renderTabelaPrs } from "../plugin.js";
+import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarPrs, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, renderAlertas, renderLinha, renderTabelaPrs, sorteados } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, x = {}) => ({ estado, checks: estado === "sem_ci" ? [] : [{ nome: "orgfy/ci (push)", estado, texto: "", duracao_s: 440, url: "https://f/r/1", em: S - 60, ...x }] });
@@ -94,5 +94,24 @@ describe("Visão geral viva", () => {
   it("erro do comando chega à tela com a mensagem dele", async () => {
     const ctx = { host: { runCommand: async (id, corpo) => { assert.equal(id, "orgfy-forgejo"); assert.equal(JSON.parse(corpo).acao, "liberar"); return JSON.stringify({ ok: false, erro: "Guardado: só começa com a F7 fechada" }); } } };
     await assert.rejects(pedirAoForgejo(ctx, { acao: "liberar", repo: "orgfy/orgfy", numero: 1 }), /Guardado/);
+  });
+
+  it("digest e recusas saem do Forgejo, e o auto-merge segue o serviço real", () => {
+    const v = { ...vivo(repo("orgfy/orgfy", { abertos: [pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(2, { revisao: { ...revisao("REQUEST_CHANGES"), em: S - 3 * 86400 } })], mesclados: [pr(3, { mesclado: S - 60 })] })), servicos: [{ nome: "xyz.orgfy.sincronizar-main", faz: "Mescla", estado: "em_espera", saida: null }] };
+    const s = aplicarForgejo(status(), v, AGORA);
+    assert.deepEqual([s.stats.failedToday, s.lastDigest.mergesToday, s.lastDigest.failuresToday, s.limits.autoMerge], [1, 1, 1, true]);
+    v.servicos[0].estado = "falhou";
+    assert.equal(aplicarForgejo(status(), v, AGORA).limits.autoMerge, false);
+  });
+
+  it("serviço caído vira alerta; serviço em espera não", () => {
+    const v = { ...vivo(repo("orgfy/orgfy")), servicos: [{ nome: "a", faz: "Faz A", estado: "em_espera", saida: null }, { nome: "b", faz: "Faz B", estado: "falhou", saida: "1" }, { nome: "c", faz: "Faz C", estado: "ausente", saida: null }] };
+    assert.deepEqual(montarAlertas(v, null, [], undefined, null, AGORA).filter((x) => x.area === "serviço").map((x) => x.texto), ["b terminou com erro 1. Faz B", "c não está instalado. Faz C"]);
+  });
+
+  it("sorteio pega um em dez e os grandes, sempre os mesmos", () => {
+    const v = vivo(repo("orgfy/orgfy", { mesclados: [pr(10, { mesclado: S - 5 }), pr(11, { mesclado: S - 4 }), pr(12, { mesclado: S - 3, mais: 900 })] }));
+    assert.deepEqual(sorteados(v).map((p) => p.numero), [12, 10]);
+    assert.deepEqual(sorteados(null), []);
   });
 });
