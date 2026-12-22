@@ -20080,6 +20080,87 @@ function attachFactoryShadowStyles(hostEl) {
   }
   return shadow;
 }
+async function pedirAoForgejo(ctx, pedido) {
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) !== "function") throw new Error("Este app não permite falar com o Forgejo");
+  const r = JSON.parse(await ctx.host.runCommand("orgfy-forgejo", JSON.stringify(pedido)));
+  if (!(r == null ? void 0 : r.ok)) throw new Error((r == null ? void 0 : r.erro) || "O Forgejo não respondeu");
+  return r;
+}
+function reposDaEmpresa(tenant) {
+  if (tenant === "orgfy") return ["orgfy/orgfy", "orgfy/orgfy-buzz-plugin"];
+  if (tenant === "lumen-iptv") return ["orgfy/lumen-iptv"];
+  if (tenant === "board") return ["orgfy/orgfy", "orgfy/orgfy-buzz-plugin", "orgfy/lumen-iptv"];
+  return [];
+}
+const filtrarVivo = (v2, tenant) => v2 ? { ...v2, repos: v2.repos.filter((r) => reposDaEmpresa(tenant).includes(r.repo)) } : null;
+const falhou = (e) => e === "failure" || e === "error";
+const nomeCurto = (repo) => repo.split("/").pop() || repo;
+function tituloLimpo(bruto) {
+  const t = String(bruto || "").trim();
+  const r = t.replace(/^F[A-Z]?\d+[A-Z0-9-]*(?:\s+—\s+|:\s+)/, "").trim() || t;
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+function duracao(s) {
+  if (s == null || !Number.isFinite(s) || s < 0) return "—";
+  const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : m > 0 ? `${m}m ${String(t % 60).padStart(2, "0")}s` : `${t}s`;
+}
+function estadoPr(pr) {
+  var _a, _b, _c, _d, _e;
+  if (pr.conflito) return { rotulo: "conflito com a main", tom: "failed", corrigir: true };
+  if (falhou((_a = pr.ci) == null ? void 0 : _a.estado)) return { rotulo: "CI vermelho", tom: "failed", corrigir: true };
+  if (((_b = pr.revisao) == null ? void 0 : _b.estado) === "REQUEST_CHANGES" && pr.revisao.vale) return { rotulo: "mudança pedida", tom: "waiting", corrigir: true };
+  if (((_c = pr.ci) == null ? void 0 : _c.estado) === "pending") return { rotulo: "CI rodando", tom: "running", corrigir: false };
+  if (((_d = pr.revisao) == null ? void 0 : _d.estado) === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
+  return { rotulo: ((_e = pr.ci) == null ? void 0 : _e.estado) === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
+}
+const cardDoPr = (pr, stage, step, note) => {
+  var _a;
+  return { id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || ((_a = pr.revisao) == null ? void 0 : _a.em) || pr.criado || 0) * 1e3 };
+};
+function aplicarForgejo(status, v2, agoraMs) {
+  const painelVelho = status.painel && agoraMs - (Date.parse(String(status.painel.gerado_em || "")) || 0) > 36e5;
+  const inProgress = status.inProgress.filter((w) => /^[\w.-]+\/[\w.-]+#\d+$/.test(String(w.id)));
+  const base = painelVelho ? { ...status, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, inProgress };
+  if (!v2 || v2.repos.length === 0) return { ...base, pullRequests: [], mergeChecks: [] };
+  const abertos = v2.repos.flatMap((r) => r.abertos);
+  const mesclados = v2.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const hoje = mesclados.filter((p) => (p.mesclado || 0) >= inicio).length;
+  const seguidas = Math.max(0, ...v2.repos.map((r) => {
+    const i = r.main.historico.findIndex((h) => !falhou(h.ci.estado));
+    return i < 0 ? r.main.historico.length : i;
+  }));
+  return {
+    ...base,
+    pullRequests: abertos,
+    wip: { ...base.wip, openPrs: abertos.length },
+    mergeChecks: abertos.map((pr) => {
+      var _a, _b, _c;
+      return {
+        itemId: `${nomeCurto(pr.repo)}#${pr.numero}`,
+        prNumber: pr.numero,
+        title: tituloLimpo(pr.titulo),
+        reviewerProvider: ((_a = pr.revisao) == null ? void 0 : _a.por) || "ainda sem revisão",
+        reviewerNote: estadoPr(pr).rotulo,
+        checks: [
+          ...(((_b = pr.ci) == null ? void 0 : _b.checks) || []).map((c) => ({ label: `${c.nome.replace(/ \(.*\)$/, "")}${c.duracao_s != null ? ` ${duracao(c.duracao_s)}` : ""}`, state: c.estado === "success" ? "pass" : falhou(c.estado) ? "fail" : "pending" })),
+          { label: "Revisão", state: !((_c = pr.revisao) == null ? void 0 : _c.vale) ? "pending" : pr.revisao.estado === "APPROVED" ? "pass" : "fail" },
+          { label: "Sem conflito", state: pr.conflito ? "fail" : "pass" },
+          ...pr.mais != null ? [{ label: `+${pr.mais} −${pr.menos ?? 0}`, state: (pr.mais || 0) + (pr.menos || 0) > 800 ? "fail" : "pass" }] : []
+        ]
+      };
+    }),
+    recent: mesclados.slice(0, 12).map((pr) => cardDoPr(pr, "merged", "done", `Entrou na main de ${nomeCurto(pr.repo)}`)),
+    mergesToday: hoje,
+    stats: { ...base.stats, mergedToday: hoje, merged7d: mesclados.length },
+    consecutiveFailures: seguidas,
+    coordenador: v2.despachante ? "ativo" : "parado",
+    launchAgent: "xyz.orgfy.despachante",
+    lastTickAt: v2.lido_em * 1e3
+  };
+}
 const MAX_CHIPS = 4;
 function classifyLane(item) {
   if (item.type === "bug" || item.type === "feature" || item.type === "docs") return item.type;
@@ -74558,6 +74639,29 @@ function createFactoryAppComponent(ctx, opts = {}) {
       setToast(msg);
       setTimeout(() => setToast(null), 3500);
     }, []);
+    const [forgejoVivo, setForgejoVivo] = React.useState(null);
+    const [, setForgejoErro] = React.useState(null);
+    const lendoForgejoRef = React.useRef(false);
+    const lerForgejo = React.useCallback(async () => {
+      if (lendoForgejoRef.current) return;
+      lendoForgejoRef.current = true;
+      try {
+        setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
+        setForgejoErro(null);
+      } catch (err) {
+        setForgejoErro(String((err == null ? void 0 : err.message) || err));
+      } finally {
+        lendoForgejoRef.current = false;
+      }
+    }, []);
+    React.useEffect(() => {
+      if (tab !== "overview") return;
+      void lerForgejo();
+      const t = setInterval(() => {
+        if (typeof document === "undefined" || !document.hidden) void lerForgejo();
+      }, 3e4);
+      return () => clearInterval(t);
+    }, [tab, lerForgejo]);
     const refreshInFlightRef = React.useRef(false);
     const lastHoldingFetchRef = React.useRef(0);
     const refresh = React.useCallback(
@@ -76707,7 +76811,7 @@ Nota: ${evidence.note}`
                 h,
                 tenant,
                 isBoardTenant,
-                status: effectiveStatus,
+                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
                   snapshot: placarSnapshot,
@@ -76744,7 +76848,10 @@ Nota: ${evidence.note}`
                 activeHelpKey,
                 onToggleHelp: setActiveHelpKey,
                 onSelectItem: setSelectedItem,
-                onRefresh: () => refresh(tenant),
+                onRefresh: () => {
+                  void lerForgejo();
+                  void refresh(tenant);
+                },
                 onOpenBoard: () => setTab("floor"),
                 onOpenSettings: () => setTab("settings"),
                 onOpenVision: () => setTab("vision"),
@@ -77894,6 +78001,7 @@ export {
   THEME,
   VERIFIED_TOOLCALL_FAILOVER_CHAIN,
   acquireCheckoutLock,
+  aplicarForgejo,
   apply,
   applyStepUpdateToMarkdown,
   attachFactoryShadowStyles,
@@ -77930,6 +78038,7 @@ export {
   deveExibirRotuloEixoX,
   dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
+  estadoPr,
   evaluateHoldingSystemHealth,
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
@@ -77941,6 +78050,7 @@ export {
   filterBuzzDocsForTenant,
   filterQuickViewItems,
   filtrarOpenIssuesLegados,
+  filtrarVivo,
   findBroadWriteSetPaths,
   formatFullDateTime,
   formatOrgfyAttentionText,
@@ -77982,6 +78092,7 @@ export {
   parseOrgfyMessageContext,
   parseSnapshotEsteira,
   particionarFasesPlacar,
+  pedirAoForgejo,
   persistMcpDiscovery,
   readBuzzFocusState,
   readBuzzLiveTelemetry,

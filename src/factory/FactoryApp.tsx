@@ -14,6 +14,7 @@ import {
   type FactoryWorkItem,
 } from "./factory-adapter";
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
+import { aplicarForgejo, filtrarVivo, pedirAoForgejo, reposDaEmpresa, type ForgejoVivo } from "../overview/forgejo-vivo";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import {
   readPlacarSnapshotV1,
@@ -607,6 +608,31 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       setToast(msg);
       setTimeout(() => setToast(null), 3500);
     }, []);
+
+    // Forgejo ao vivo: lido na abertura, a cada 30 s com a Visão geral à vista e depois de cada ação.
+    const [forgejoVivo, setForgejoVivo] = React.useState<ForgejoVivo | null>(null);
+    const [, setForgejoErro] = React.useState<string | null>(null);
+    const lendoForgejoRef = React.useRef<boolean>(false);
+    const lerForgejo = React.useCallback(async () => {
+      if (lendoForgejoRef.current) return;
+      lendoForgejoRef.current = true;
+      try {
+        setForgejoVivo((await pedirAoForgejo(ctx, { acao: "ler" })) as ForgejoVivo);
+        setForgejoErro(null);
+      } catch (err: any) {
+        setForgejoErro(String(err?.message || err));
+      } finally {
+        lendoForgejoRef.current = false;
+      }
+    }, []);
+    React.useEffect(() => {
+      if (tab !== "overview") return;
+      void lerForgejo();
+      const t = setInterval(() => {
+        if (typeof document === "undefined" || !document.hidden) void lerForgejo();
+      }, 30000);
+      return () => clearInterval(t);
+    }, [tab, lerForgejo]);
 
     const refreshInFlightRef = React.useRef<boolean>(false);
     const lastHoldingFetchRef = React.useRef<number>(0);
@@ -3030,7 +3056,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     h,
                     tenant,
                     isBoardTenant,
-                    status: effectiveStatus,
+                    status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
                     placarSlot: renderFactoryLiquidPlacar({
                       h,
                       snapshot: placarSnapshot,
@@ -3067,7 +3093,10 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     activeHelpKey,
                     onToggleHelp: setActiveHelpKey,
                     onSelectItem: setSelectedItem,
-                    onRefresh: () => refresh(tenant),
+                    onRefresh: () => {
+                      void lerForgejo();
+                      void refresh(tenant);
+                    },
                     onOpenBoard: () => setTab("floor"),
                     onOpenSettings: () => setTab("settings"),
                     onOpenVision: () => setTab("vision"),
