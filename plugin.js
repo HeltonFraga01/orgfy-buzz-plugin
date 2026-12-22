@@ -20115,6 +20115,30 @@ function estadoPr(pr) {
   if (((_d = pr.revisao) == null ? void 0 : _d.estado) === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
   return { rotulo: ((_e = pr.ci) == null ? void 0 : _e.estado) === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
 }
+function montarAlertas(v2, erro, cards, telemetry, snap, agoraMs) {
+  var _a, _b, _c, _d;
+  const a = [];
+  if (erro) a.push({ id: "leitura", tom: "failed", area: "Forgejo", texto: `${erro}. Os números abaixo são da última leitura.`, desde: (v2 == null ? void 0 : v2.lido_em) ?? null });
+  for (const r of (v2 == null ? void 0 : v2.repos) || []) {
+    if (falhou(r.main.ci.estado)) a.push({ id: `main-${r.repo}`, tom: "failed", area: "main", texto: `${nomeCurto(r.repo)}: a main está vermelha e nenhum PR entra`, desde: ((_a = r.main.historico[0]) == null ? void 0 : _a.em) ?? null, url: (_b = r.main.ci.checks.find((c) => falhou(c.estado))) == null ? void 0 : _b.url });
+    for (const pr of r.abertos) {
+      const e = estadoPr(pr);
+      if (e.corrigir) a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: ((_c = pr.revisao) == null ? void 0 : _c.em) ?? pr.criado, url: pr.url, pr });
+    }
+  }
+  if (v2 && !v2.despachante) a.push({ id: "despachante", tom: "failed", area: "despachante", texto: "O serviço que chama os agentes não respondeu. Card liberado não acorda ninguém", desde: null });
+  for (const c of cards) if (c.etapa === "bloqueado") a.push({ id: c.id, tom: "waiting", area: "card", texto: `${tituloLimpo(c.titulo)}: ${c.motivo_bloqueio || "bloqueado"}`, desde: null, url: c.url || void 0 });
+  for (const t of (telemetry == null ? void 0 : telemetry.activeTurns) || []) {
+    if (t.state === "error") a.push({ id: `e-${t.agentPubkey}`, tom: "failed", area: "agente", texto: `${t.agentName} parou com erro${t.error ? `: ${t.error}` : ""}`, desde: t.startedAt / 1e3 });
+    else if (t.startedAt > 0 && agoraMs - t.startedAt > 45 * 6e4) a.push({ id: `l-${t.agentPubkey}`, tom: "waiting", area: "agente", texto: `${t.agentName} está há muito tempo no mesmo turno. Pode ser repetição`, desde: t.startedAt / 1e3 });
+  }
+  const ideias = cards.filter((c) => c.etapa === "triagem").length;
+  if (v2 && ideias && !((telemetry == null ? void 0 : telemetry.activeTurns) || []).length && !cards.some((c) => c.etapa === "despacho")) a.push({ id: "fila", tom: "waiting", area: "fila", texto: `Nenhum card pronto e ${ideias} em ideia. Os agentes ficam parados até alguém liberar`, desde: null });
+  const fora = ((_d = snap == null ? void 0 : snap.router) == null ? void 0 : _d.open_circuits) || [];
+  if ((snap == null ? void 0 : snap.router) && !snap.router.ok) a.push({ id: "roteador", tom: "failed", area: "modelos", texto: "O roteador de modelos não respondeu", desde: null });
+  else if (fora.length) a.push({ id: "modelos", tom: "waiting", area: "modelos", texto: `${fora.join(", ")} fora do ar. Os outros seguem atendendo`, desde: null });
+  return a.sort((x, y) => Number(y.tom === "failed") - Number(x.tom === "failed"));
+}
 const cardDoPr = (pr, stage, step, note) => {
   var _a;
   return { id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || ((_a = pr.revisao) == null ? void 0 : _a.em) || pr.criado || 0) * 1e3 };
@@ -20160,6 +20184,102 @@ function aplicarForgejo(status, v2, agoraMs) {
     launchAgent: "xyz.orgfy.despachante",
     lastTickAt: v2.lido_em * 1e3
   };
+}
+function placarComForgejo(snap, v2, agoraMs) {
+  var _a;
+  if (!snap || !v2) return snap;
+  const categorias = { ...snap.categorias };
+  for (const [id, tenant] of [["holding", "board"], ["orgfy", "orgfy"], ["lumen", "lumen-iptv"]]) {
+    const cat = categorias[id];
+    const repos = ((_a = filtrarVivo(v2, tenant)) == null ? void 0 : _a.repos) || [];
+    if (!cat || !repos.length) continue;
+    const abertos = repos.flatMap((r) => r.abertos), feitos = repos.flatMap((r) => r.mesclados);
+    const dias = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(agoraMs);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - 6 + i);
+      const fim = new Date(d);
+      fim.setDate(fim.getDate() + 1);
+      return { dia: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`, qtd: feitos.filter((p) => (p.mesclado || 0) * 1e3 >= d.getTime() && (p.mesclado || 0) * 1e3 < fim.getTime()).length };
+    });
+    const conta = (f) => abertos.filter(f).length;
+    const aprovado = conta((p) => estadoPr(p).rotulo.startsWith("aprovado")), vermelho = conta((p) => {
+      var _a2;
+      return falhou((_a2 = p.ci) == null ? void 0 : _a2.estado);
+    }), conflito = conta((p) => Boolean(p.conflito)), rodando = conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "pending";
+    }), semCi = conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "sem_ci";
+    });
+    const verde = Math.max(0, conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "success" && !p.conflito;
+    }) - aprovado);
+    const tempos = feitos.filter((p) => p.mesclado && p.criado).map((p) => p.mesclado - p.criado).sort((a, b) => a - b);
+    categorias[id] = { ...cat, forgejo: {
+      ...cat.forgejo,
+      main: { sha: repos[0].main.sha, msg: repos[0].main.titulo || "", ci: repos[0].main.ci.estado, url: repos[0].main.url || "" },
+      merges_7d: feitos.length,
+      abertos_count: abertos.length,
+      daily_merges: dias,
+      lead_p50_s: tempos.length ? tempos[Math.floor(tempos.length / 2)] : null,
+      ci_open_ok: conta((p) => {
+        var _a2;
+        return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "success";
+      }),
+      ci_open_total: abertos.length - rodando - semCi,
+      open_counts: { aprovado, ci_verde: verde, conflito, ci_vermelho: vermelho, rodando, sem_ci: semCi },
+      donut_counts: { mesclados: feitos.length, aprovados: aprovado, ci_verde: verde, ci_vermelho: vermelho, pendente: rodando + semCi }
+    } };
+  }
+  return { ...snap, categorias };
+}
+function linhaDeProducao(v2, kanban, tenant, trabalhando, agoraMs) {
+  const repos = reposDaEmpresa(tenant);
+  const ficha = (c) => {
+    const [repo, n] = c.id.split("#");
+    return { id: c.id, repo, numero: Number(n), titulo: tituloLimpo(c.titulo), url: c.url, prioridade: c.prioridade };
+  };
+  const na = (e2) => ((kanban == null ? void 0 : kanban.cards) || []).filter((c) => c.etapa === e2 && repos.includes(c.id.split("#")[0])).map(ficha).sort((a, b) => String(a.prioridade || "p9").localeCompare(String(b.prioridade || "p9")));
+  const doPr = (p) => ({ id: `${p.repo}#${p.numero}`, repo: p.repo, numero: p.numero, titulo: tituloLimpo(p.titulo), url: p.url });
+  const abertos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.abertos);
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const hoje = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => b.mesclado - a.mesclado);
+  const rodando = abertos.filter((p) => {
+    var _a;
+    return ((_a = p.ci) == null ? void 0 : _a.estado) === "pending";
+  }), resto = abertos.filter((p) => {
+    var _a;
+    return ((_a = p.ci) == null ? void 0 : _a.estado) !== "pending";
+  });
+  const e = (id, nome, cards, total = cards.length) => ({ id, nome, cards, total });
+  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), e("ci", "No CI", rodando.map(doPr)), e("revisao", "Em revisão", resto.map(doPr)), e("main", "Na main hoje", hoje.map(doPr))];
+}
+function atividade(v2) {
+  var _a;
+  const e = [];
+  for (const r of (v2 == null ? void 0 : v2.repos) || []) {
+    for (const p of r.mesclados) if (p.mesclado) e.push({ id: `m${p.repo}${p.numero}`, em: p.mesclado, tom: "done", texto: `#${p.numero} entrou na main: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+    for (const p of r.abertos) {
+      if (p.criado) e.push({ id: `a${p.repo}${p.numero}`, em: p.criado, tom: "running", texto: `#${p.numero} aberto: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+      if ((_a = p.revisao) == null ? void 0 : _a.em) e.push({ id: `r${p.repo}${p.numero}`, em: p.revisao.em, tom: p.revisao.estado === "APPROVED" ? "done" : "waiting", texto: `#${p.numero} ${p.revisao.estado === "APPROVED" ? "aprovado" : "voltou com mudança pedida"}`, quem: p.revisao.por, url: p.url });
+    }
+    for (const h of r.main.historico) for (const c of h.ci.checks) if (c.em && falhou(c.estado)) e.push({ id: `c${h.sha}${c.nome}`, em: c.em, tom: "failed", texto: `CI da main falhou em ${h.sha}: ${c.nome}`, quem: nomeCurto(r.repo), url: c.url });
+  }
+  return e.sort((a, b) => b.em - a.em);
+}
+function mapaDeRitmo(v2, agoraMs) {
+  const feitos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.mesclados).map((p) => new Date((p.mesclado || 0) * 1e3));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(agoraMs);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - 6 + i);
+    const horas = Array(24).fill(0);
+    for (const f of feitos) if (f.toDateString() === d.toDateString()) horas[f.getHours()]++;
+    return { dia: `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]} ${String(d.getDate()).padStart(2, "0")}`, horas, total: horas.reduce((a, b) => a + b, 0) };
+  });
 }
 const MAX_CHIPS = 4;
 function classifyLane(item) {
@@ -78004,6 +78124,7 @@ export {
   aplicarForgejo,
   apply,
   applyStepUpdateToMarkdown,
+  atividade,
   attachFactoryShadowStyles,
   auditAllHostCommandsIntegrity,
   buildAutomationFromSession,
@@ -78073,8 +78194,11 @@ export {
   insertOrgfyPickerEntry,
   isAgentTurnActive,
   isUnsupportedAgentModel,
+  linhaDeProducao,
   listActiveLocks,
   listBuzzDocs,
+  mapaDeRitmo,
+  montarAlertas,
   montarCartoesMetricasForgejo,
   normalizarListaRevisores,
   normalizeMcpHeaders,
@@ -78094,6 +78218,7 @@ export {
   particionarFasesPlacar,
   pedirAoForgejo,
   persistMcpDiscovery,
+  placarComForgejo,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   readPainelOrgfy,

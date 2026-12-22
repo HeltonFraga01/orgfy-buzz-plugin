@@ -1,7 +1,7 @@
 // FM8-VISAO-GERAL-VIVA: os blocos da Visão geral contam o que está no Forgejo agora, não o que a esteira antiga deixou.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { aplicarForgejo, buildEmptyFactoryStatus, estadoPr, filtrarVivo, pedirAoForgejo } from "../plugin.js";
+import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, x = {}) => ({ estado, checks: estado === "sem_ci" ? [] : [{ nome: "orgfy/ci (push)", estado, texto: "", duracao_s: 440, url: "https://f/r/1", em: S - 60, ...x }] });
@@ -41,6 +41,41 @@ describe("Visão geral viva", () => {
     const v = vivo(repo("orgfy/orgfy"), repo("orgfy/lumen-iptv", { mesclados: [pr(9, { repo: "orgfy/lumen-iptv", mesclado: S - 60 })] }));
     assert.deepEqual(filtrarVivo(v, "lumen-iptv").repos.map((r) => r.repo), ["orgfy/lumen-iptv"]);
     assert.deepEqual(filtrarVivo(v, "growth-studio").repos, []);
+    const cat = () => ({ forgejo: { prs: [], main: { sha: "errada" }, merges_7d: 0 } });
+    const p = placarComForgejo({ categorias: { orgfy: cat(), lumen: cat() } }, v, AGORA).categorias;
+    assert.deepEqual([p.lumen.forgejo.merges_7d, p.orgfy.forgejo.merges_7d], [1, 0]);
+    assert.notEqual(p.lumen.forgejo.main.sha, p.orgfy.forgejo.main.sha);
+  });
+
+  it("alerta o que trava a fábrica, com o PR para agir", () => {
+    const quebrada = repo("orgfy/orgfy", { abertos: [pr(7, { ci: ci("failure") })] });
+    quebrada.main.ci = ci("failure");
+    const turno = { agentPubkey: "h", agentName: "OrgFy Hugo", state: "working", startedAt: AGORA - 50 * 60_000 };
+    const a = montarAlertas({ ...vivo(quebrada), despachante: false }, null, [], { activeTurns: [turno] }, null, AGORA);
+    assert.deepEqual(a.map((x) => x.area).sort(), ["PR #7", "agente", "despachante", "main"]);
+    assert.equal(a.find((x) => x.pr).pr.numero, 7);
+  });
+
+  it("avisa fila sem card só quando ninguém trabalha", () => {
+    const cards = [{ id: "orgfy/orgfy#1", titulo: "X", etapa: "triagem" }];
+    const fila = (t) => montarAlertas(vivo(repo("orgfy/orgfy")), null, cards, { activeTurns: t }, null, AGORA).some((x) => x.id === "fila");
+    assert.equal(fila([]), true);
+    assert.equal(fila([{ agentPubkey: "a", agentName: "A", state: "working", startedAt: AGORA }]), false);
+  });
+
+  it("põe cada coisa na etapa certa da linha e oferece liberar a ideia", () => {
+    const kanban = { cards: [{ id: "orgfy/orgfy#1", titulo: "A", etapa: "triagem", prioridade: "p2" }, { id: "orgfy/orgfy#2", titulo: "B", etapa: "triagem", prioridade: "p0" }, { id: "orgfy/lumen-iptv#3", titulo: "C", etapa: "triagem" }] };
+    const v = vivo(repo("orgfy/orgfy", { abertos: [pr(5, { ci: ci("pending") }), pr(6)], mesclados: [pr(8, { mesclado: S - 60 })] }));
+    const l = linhaDeProducao(v, kanban, "orgfy", 2, AGORA);
+    assert.deepEqual(l.map((e) => e.total), [2, 0, 2, 1, 1, 1]);
+    assert.equal(l[0].cards[0].numero, 2);
+  });
+
+  it("ritmo e atividade batem com os PRs", () => {
+    const v = vivo(repo("orgfy/orgfy", { mesclados: [pr(1, { mesclado: S - 60 }), pr(2, { mesclado: S - 30 })], abertos: [pr(3, { revisao: revisao("APPROVED") })] }));
+    const m = mapaDeRitmo(v, AGORA);
+    assert.deepEqual([m.length, m[6].total, m[6].horas[11]], [7, 2, 2]);
+    assert.deepEqual(atividade(v).map((e) => e.texto.slice(0, 2)), ["#2", "#1", "#3", "#3"]);
   });
 
   it("erro do comando chega à tela com a mensagem dele", async () => {
