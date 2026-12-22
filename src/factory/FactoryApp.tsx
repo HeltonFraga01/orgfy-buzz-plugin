@@ -2662,7 +2662,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
               canal: e.canal || "",
               agentesInfo: `${e.agentesProntos}/${e.agentesTotal}`,
               pmNome: pm.nome,
-              poDisponivel: true,
+              poDisponivel: e.po !== undefined,
               pmPubkey: pm.pubkey,
               pmAgenteNoApp: pm.agenteNoApp,
             };
