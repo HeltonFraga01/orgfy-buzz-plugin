@@ -2401,7 +2401,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("fila de merge vazia"), "PipelineDiagram deve exibir fila vazia quando não há PRs pendentes de merge");
 
     const floorSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "codeden-floor", "Floor3DCanvas.tsx"), "utf8");
-    assert.ok(floorSrc.includes('st === "in_progress"'), "toCodeDenStage deve mapear in_progress para building no 3D");
+    assert.ok(floorSrc.includes("status.andar"), "Andar 3D deve desenhar a linha do Forgejo; a regra é testada em tests/andar_vivo.test.mjs");
     assert.ok(floorSrc.includes("const placed: Array<"), "positionBubbles deve resolver colisão entre balões de agentes vizinhos");
 
     const telSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "buzz-live-telemetry.ts"), "utf8");

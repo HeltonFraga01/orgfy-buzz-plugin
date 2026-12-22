@@ -18,55 +18,40 @@ import {
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
-import { ESTEIRA_VAZIA } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
 import { readPalette } from "./floor/palette";
 import { FloorStage, type ScreenFigure } from "./floor/stage";
 
-function toCodeDenStage(item: OrgfyWorkItem): ViewStageId {
-  const st = String(item.stage || "");
-  if (st === "merged") return "merged";
-  if (item.step === "merge" || st === "watching") return "merge";
-  if (st === "verifying" || String(item.step).includes("review")) return "reviewing";
-  if (st === "building" || st === "in_progress") return "building";
-  if (st === "candidate" || item.step === "intake") return "type";
-  return "intake";
-}
-
 function podLabelForAgent(papel: string, name: string): string {
   const p = (papel || "").toLowerCase();
-  if (p === "revisor_codigo" || p === "qa") return "GATE III · L01";
-  if (p === "revisor_seguranca" || p === "seguranca") return "CRO · SEG";
-  if (p === "revisor_metodo") return "MÉTODO · L22";
-  if (p === "revisor_ui") return "UI · GATE";
-  if (p === "growth") return "WATCH · SAS";
-  if (p === "arquiteto") return "GATE I · ARQ";
-  if (p === "ceo_empresa" || p === "ceo" || p === "ceo_holding") return "CEO · ATO I";
-  if (p === "oraculo") return "GATE II · TSK";
-  if (p === "pesquisa") return "INBOX";
-  if (p === "prompts") return "SPECIFY";
-  if (p === "po") return "PO · DISC";
+  const nomes: Record<string, string> = { revisor_codigo: "REVISÃO", qa: "TESTES", revisor_seguranca: "SEGURANÇA", seguranca: "SEGURANÇA", revisor_metodo: "MÉTODO", revisor_ui: "INTERFACE", growth: "CRESCIMENTO", arquiteto: "ARQUITETURA", ceo_empresa: "DIREÇÃO", ceo: "DIREÇÃO", ceo_holding: "DIREÇÃO", oraculo: "ORÁCULO", pesquisa: "PESQUISA", prompts: "PROMPTS", po: "PRODUTO" };
+  if (nomes[p]) return nomes[p];
   return name.replace(/^orgfy\s+/i, "").slice(0, 11).toUpperCase();
 }
 
 const DEMO_CARD_ID = "demo-cycle-card-01";
-const DEMO_STEP_DURATION_MS = [4200, 5200, 5600, 5000, 4800];
+const ROBO_REVISOR = "robo-revisor";
+const DEMO_PASSO_MS = 4600;
+type Nomes = { po: string; dev: string; qa: string };
+/** O ciclo de hoje, com a volta pelo conserto. `caixa` diz onde o PR está; sem ela, o trabalho está com alguém. */
+const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lugar" | "cor" | "motivo">; agente?: boolean }> = [
+  { texto: (n) => `${n.po} manda uma ideia para a fábrica` },
+  { texto: () => "A ideia é liberada e fica pronta para um agente", caixa: { lugar: "pronto", cor: "papel", motivo: "Espera um agente livre" } },
+  { texto: (n) => `${n.dev} pega o card e programa`, agente: true },
+  { texto: () => "O PR abre e espera vaga na fila do CI", caixa: { lugar: "fila", cor: "espera", motivo: "na fila do CI" } },
+  { texto: () => "O CI roda os testes", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
+  { texto: (n) => `CI vermelho: vai para o conserto e ${n.dev} corrige`, caixa: { lugar: "conserto", cor: "vermelho", motivo: "CI vermelho" }, agente: true },
+  { texto: () => "O CI roda de novo", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
+  { texto: () => "CI verde: o robô revisor lê o PR", caixa: { lugar: "revisao", cor: "verde", motivo: "espera revisão" } },
+  { texto: () => "Aprovado, espera a vez de entrar", caixa: { lugar: "aprovado", cor: "verde", motivo: "aprovado, vai entrar" } },
+  { texto: () => "Entrou na main" },
+];
+const demoStepLabel = (fase: number, nomes: Nomes): string => (DEMO_PASSOS[fase - 1] ? `${fase}/${DEMO_PASSOS.length} · ${DEMO_PASSOS[fase - 1]!.texto(nomes)}` : "");
 
-function demoStepLabel(
-  phase: number,
-  names: { po: string; dev: string; qa: string },
-): string {
-  if (phase === 1) return `1/5 · ${names.po} enviando nova tarefa pelo tubo para o Intake`;
-  if (phase === 2) return `2/5 · ${names.dev} buscando a tarefa no Intake e indo programar`;
-  if (phase === 3) return `3/5 · ${names.dev} entregando PR para ${names.qa} (CI rodando)`;
-  if (phase === 4) return `4/5 · ${names.qa} aprovando, carimbando e levando para a esteira`;
-  if (phase === 5) return `5/5 · Entrega despachada na porta SHIP!`;
-  return "";
-}
-
-function adaptStatusFor3D(
+export function adaptStatusFor3D(
   status: FactoryStatusPayload,
   liveCrew: LiveCrewAgent[],
   telemetry?: BuzzLiveTelemetrySnapshot,
@@ -78,6 +63,7 @@ function adaptStatusFor3D(
   pmSessionId: string | null;
   lookoutPods: LookoutPodSpec[];
   workshopRoster: WorkshopRosterAgent[];
+  esteira: Esteira;
   demoNames: { po: string; dev: string; qa: string };
 } {
   const sessions = new Map<string, SessionInfo>();
@@ -127,8 +113,8 @@ function adaptStatusFor3D(
         ? rawTurn
         : null;
     sessions.set(sid, {
-      status: liveTurn ? (liveTurn.state === "error" ? "failed" : "running") : agent.running ? "running" : "idle",
-      progress: liveTurn?.stepLabel || (agent.running ? `Executando (${agent.model})` : "Aguardando"),
+      status: liveTurn ? (liveTurn.state === "error" ? "failed" : "running") : "idle",
+      progress: liveTurn?.stepLabel || "Aguardando",
       progressAt: new Date(liveTurn?.startedAt || Date.now()).toISOString(),
       provider: agent.provider || "claude",
       providerId: agent.provider || "claude",
@@ -155,156 +141,40 @@ function adaptStatusFor3D(
   const backlog = status.backlog.map(mapItem);
   const inProgress = status.inProgress.map(mapItem);
   const recent = status.recent.map(mapItem);
-  const allOrgfy = [
-    ...status.backlog.slice(0, 12),
-    ...status.inProgress.slice(0, 16),
-    ...status.recent.slice(0, 8),
-  ];
-
-  const stages: Record<ViewStageId, ViewCard[]> = {
-    intake: [],
-    type: [],
-    building: [],
-    reviewing: [],
-    merge: [],
-    merged: [],
-  };
-  const needsYou: ViewCard[] = [];
-
-  for (const raw of allOrgfy) {
-    const item = mapItem(raw);
-    const place = toCodeDenStage(raw);
-    const stageStr = String(raw.stage || "");
-    const isFailed = stageStr === "failed" || stageStr === "reverted";
-    const isPerson = stageStr === "escalated";
-    const isReviewOrMerge = place === "reviewing" || place === "merge";
-    const resolvedSid =
-      raw.activeSessionId ||
-      raw.sessionId ||
-      (place === "building" ? primaryExec?.key || null : isReviewOrMerge ? primaryRev?.key || null : null);
-    const card: ViewCard = {
-      item,
-      place: isFailed || isPerson ? "needs_you" : place,
-      state: isFailed
-        ? "failed"
-        : isPerson
-        ? "person"
-        : stageStr === "building" || stageStr === "in_progress" || stageStr === "verifying"
-        ? "running"
-        : "idle",
-      need: isFailed
-        ? { kind: "retry", label: "Retry" }
-        : isPerson
-        ? { kind: "merge", label: "Review & merge" }
-        : null,
-      activity: raw.note || raw.reason || raw.step || raw.stage,
-      since: new Date(raw.updatedAt || Date.now()).toISOString(),
-      pr: isReviewOrMerge
-        ? {
-            itemId: item.id,
-            pr: { number: 1, url: "", state: "open" },
-            state: raw.reason === "Aguardando CI" ? "waiting_ci" : "open",
-            sessionId: resolvedSid,
-          }
-        : null,
-      session: resolvedSid ? sessions.get(resolvedSid) ?? null : null,
-      sessionId: resolvedSid,
-    };
-    if (isFailed || isPerson) {
-      needsYou.push(card);
-    } else {
-      stages[place].push(card);
-    }
+  const stages: Record<ViewStageId, ViewCard[]> = { intake: [], type: [], building: [], reviewing: [], merge: [], merged: [] };
+  const cartao = (item: FactoryWorkItem, place: ViewStageId, sessionId: string | null): ViewCard => ({
+    item, place, state: "running", need: null, activity: item.note || item.title, since: new Date(item.updatedAt || Date.now()).toISOString(), pr: null, session: sessionId ? sessions.get(sessionId) ?? null : null, sessionId,
+  });
+  const real = status.andar ?? ESTEIRA_VAZIA;
+  for (const item of (status.quadro?.intake || []).map(mapItem)) stages.intake.push(cartao(item, "intake", null));
+  for (const item of (status.quadro?.merged || []).map(mapItem)) stages.merged.push(cartao(item, "merged", null));
+  // Card com agente: o boneco é quem o Forgejo aponta como executor. Sem nome, ninguém é inventado.
+  for (const item of inProgress) {
+    if (item.stage !== "building") continue;
+    const dono = pool.find((a) => item.note && item.note.toLowerCase().includes(a.name.toLowerCase()));
+    if (dono) stages.building.push(cartao(item, "building", dono.key));
   }
 
-  // Injeção temporária do ciclo de demonstração no motor 3D real (não altera dados reais da esteira)
-  let demoExtraMerged = 0;
-  if (demoPhase && demoPhase >= 1 && demoPhase <= 5) {
-    const devSid = primaryExec?.key || "demo-dev";
-    const qaSid = primaryRev?.key || "demo-qa";
-    const nowIso = new Date().toISOString();
-    const devSession: SessionInfo = {
-      status: "running",
-      progress: demoPhase === 2 ? "Implementando feature + testes" : "Entregando PR",
-      progressAt: nowIso,
-      provider: primaryExec?.provider || "nexusmind_antigravity",
-      providerId: primaryExec?.provider || "nexusmind_antigravity",
-      model: primaryExec?.model || "gemini-2.5-flash",
-      workKey: null,
-    };
-    const qaSession: SessionInfo = {
-      status: "running",
-      progress: demoPhase === 3 ? "Auditando diff + CI" : "GATE: aceito · enviando para esteira",
-      progressAt: nowIso,
-      provider: primaryRev?.provider || "nexusmind_antigravity",
-      providerId: primaryRev?.provider || "nexusmind_antigravity",
-      model: primaryRev?.model || "gemini-2.5-flash",
-      workKey: `factory:review:${DEMO_CARD_ID}`,
-    };
-    if (demoPhase === 2) sessions.set(devSid, devSession);
-    if (demoPhase === 3 || demoPhase === 4) sessions.set(qaSid, qaSession);
-
-    const demoItemBase: FactoryWorkItem = {
-      id: DEMO_CARD_ID,
-      title: "Demonstração · Nova funcionalidade na fábrica",
-      workKey: "demo:01",
-      stage:
-        demoPhase === 1
-          ? "backlog"
-          : demoPhase === 2
-          ? "building"
-          : demoPhase === 3
-          ? "verifying"
-          : demoPhase === 4
-          ? "verifying"
-          : "merged",
-      step:
-        demoPhase === 1
-          ? "intake"
-          : demoPhase === 2
-          ? "implement"
-          : demoPhase === 3
-          ? "review"
-          : demoPhase === 4
-          ? "merge"
-          : "done",
-      type: "feature",
-      attempts: 0,
-      sessionId: demoPhase === 2 ? devSid : demoPhase === 3 || demoPhase === 4 ? qaSid : null,
-      activeSessionId: demoPhase === 2 ? devSid : demoPhase === 3 || demoPhase === 4 ? qaSid : null,
-      reason: null,
-      note: `Executor: ${primaryExec?.name || "Dev"} · Revisor: ${primaryRev?.name || "QA"}`,
-      updatedAt: Date.now(),
-    };
-
-    const demoPlace: ViewStageId =
-      demoPhase === 1
-        ? "intake"
-        : demoPhase === 2
-        ? "building"
-        : demoPhase === 3
-        ? "reviewing"
-        : demoPhase === 4
-        ? "merge"
-        : "merged";
-
-    stages[demoPlace].push({
-      item: demoItemBase,
-      place: demoPlace,
-      state: demoPhase === 5 ? "idle" : "running",
-      need: null,
-      activity: demoItemBase.note || "Demonstração",
-      since: nowIso,
-      pr:
-        demoPhase === 3
-          ? { itemId: DEMO_CARD_ID, pr: { number: 99, url: "", state: "open" }, state: "waiting_ci", sessionId: qaSid }
-          : demoPhase === 4
-          ? { itemId: DEMO_CARD_ID, pr: { number: 99, url: "", state: "open" }, state: "open", sessionId: qaSid }
-          : null,
-      session: demoPhase === 2 ? devSession : demoPhase === 3 || demoPhase === 4 ? qaSession : null,
-      sessionId: demoItemBase.activeSessionId,
-    });
-    if (demoPhase === 5) demoExtraMerged = 1;
+  const passo = demoPhase ? DEMO_PASSOS[demoPhase - 1] : undefined;
+  const demoItem: FactoryWorkItem = { id: DEMO_CARD_ID, title: "Demonstração", workKey: "demo:01", stage: passo?.agente ? "building" : passo ? "backlog" : "merged", step: "implement", type: "feature", attempts: 0, sessionId: null, activeSessionId: null, reason: null, note: "Demonstração", updatedAt: Date.now() };
+  const naMain = demoPhase === DEMO_PASSOS.length;
+  if (demoPhase === 1) stages.intake.unshift(cartao(demoItem, "intake", null));
+  if (naMain) stages.merged.push(cartao({ ...demoItem, stage: "merged" }, "merged", null));
+  if (passo?.agente && primaryExec) {
+    sessions.set(primaryExec.key, { status: "running", progress: demoItem.title, progressAt: new Date().toISOString(), provider: primaryExec.provider, providerId: primaryExec.provider, model: primaryExec.model, workKey: null });
+    stages.building.push(cartao(demoItem, "building", primaryExec.key));
+  }
+  const esteira: Esteira = {
+    ...real,
+    ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
+    naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
+    caixas: passo?.caixa ? [{ id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }, ...real.caixas] : real.caixas,
+  };
+  // O robô revisor só aparece quando há PR para ler.
+  const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
+  if (paraLer > 0) {
+    sessions.set(ROBO_REVISOR, { status: "running", progress: null, progressAt: null, provider: "nexusmind", providerId: "nexusmind", model: null, workKey: `factory:review:${ROBO_REVISOR}` });
+    stages.reviewing.push(cartao({ ...demoItem, id: ROBO_REVISOR, title: `Robô revisor · ${paraLer} PR${paraLer > 1 ? "s" : ""} para ler`, workKey: ROBO_REVISOR, stage: "verifying", step: "review", note: null }, "reviewing", ROBO_REVISOR));
   }
 
   // Executores reais da empresa que ficam permanentemente visíveis na Oficina (BUILD), mesmo quando não há card em building
@@ -336,13 +206,13 @@ function adaptStatusFor3D(
       maxConcurrentSessions: Math.max(4, status.limits.maxConcurrentSessions || 4, workshopRoster.length),
     },
     spendToday: status.spendToday,
-    mergesToday: status.mergesToday + demoExtraMerged,
+    mergesToday: status.mergesToday,
     stats: {
       ...status.stats,
-      mergedToday: status.stats.mergedToday + demoExtraMerged,
+      mergedToday: status.stats.mergedToday,
     },
     consecutiveFailures: status.consecutiveFailures,
-    activeSessions: demoPhase ? Math.max(1, liveWorkingNow) : liveWorkingNow,
+    activeSessions: passo?.agente ? Math.max(1, liveWorkingNow) : liveWorkingNow,
     wip: status.wip,
     backlog,
     inProgress,
@@ -367,17 +237,15 @@ function adaptStatusFor3D(
   const scoutAgent = pool.find((a) => a.key === scoutSessionId) || null;
   const scoutSess = scoutSessionId ? sessions.get(scoutSessionId) : undefined;
   const scoutIsFiling =
-    demoPhase === 1 ||
-    scoutSess?.status === "running" ||
-    status.loopState === "discovering";
+    demoPhase === 1 || scoutSess?.status === "running";
   f.scout = {
     sessionId: scoutSessionId,
     phase: scoutIsFiling ? "filing" : "idle",
-    rounds: 2,
+    rounds: 0,
     lenses: lookoutMembers.slice(0, DISCOVERY_AREAS.length).map((ag, idx) => {
       const area = DISCOVERY_AREAS[idx];
       const sess = sessions.get(ag.key);
-      const isRunning = sess?.status === "running" || scoutIsFiling;
+      const isRunning = sess?.status === "running";
       return {
         area,
         sessionId: ag.key,
@@ -395,14 +263,15 @@ function adaptStatusFor3D(
     f,
     pipeline: {
       stages,
-      needsYou,
-      needsPerson: needsYou.length,
-      failed: needsYou.filter((c) => c.state === "failed").length,
+      needsYou: [],
+      needsPerson: 0,
+      failed: 0,
     },
     sessions,
     pmSessionId,
     lookoutPods,
     workshopRoster,
+    esteira,
     demoNames: {
       po: poOrScoutAgent?.name || "PO",
       dev: primaryExec?.name || "Dev",
@@ -468,6 +337,10 @@ function formatBubbleClock(tsMs?: number | null): string {
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
+/** Acima deste zoom (px por unidade) as placas da parede já se leem sozinhas. */
+const PX_PLACA_3D = 75;
+const COR_ETIQUETA: Record<Caixa["cor"], string> = { papel: "#8b919c", espera: "#f0b43c", rodando: "#6aa0ff", verde: "#3ecf8e", vermelho: "#ff6b60" };
+
 export function createFloor3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
@@ -479,6 +352,8 @@ export function createFloor3DComponent(ctx: Context) {
     const layoutRef = React.useRef<WorkshopLayout | null>(null);
     const bubbleNodesRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
     const lastFiguresRef = React.useRef<readonly ScreenFigure[]>([]);
+    const pxRef = React.useRef<number>(0);
+    const etiquetasRef = React.useRef<Map<string, HTMLElement>>(new Map());
     const prevActiveByPubkeyRef = React.useRef<Record<string, LiveAgentTurn>>({});
     const [webglLost, setWebglLost] = React.useState<boolean>(false);
     const [rosterOpen, setRosterOpen] = React.useState<boolean>(false);
@@ -494,14 +369,14 @@ export function createFloor3DComponent(ctx: Context) {
     const tenantAgents = status.tenantManifest?.agentes || [];
     const empresaNome = status.tenantManifest?.nome || tenant;
 
-    // Avança automaticamente os 5 atos da simulação de demonstração e volta ao modo ao vivo ao concluir
+    // Avança automaticamente os atos da simulação de demonstração e volta ao modo ao vivo ao concluir
     React.useEffect(() => {
       if (demoPhase === null) return;
-      const delay = DEMO_STEP_DURATION_MS[demoPhase - 1] ?? 4500;
+      const delay = DEMO_PASSO_MS;
       const timer = window.setTimeout(() => {
         setDemoPhase((cur) => {
           if (cur === null) return null;
-          return cur < 5 ? cur + 1 : null;
+          return cur < DEMO_PASSOS.length ? cur + 1 : null;
         });
       }, delay);
       return () => window.clearTimeout(timer);
@@ -522,7 +397,7 @@ export function createFloor3DComponent(ctx: Context) {
         {
           f: adapted.f,
           pipeline: adapted.pipeline,
-          esteira: status.andar ?? ESTEIRA_VAZIA,
+          esteira: adapted.esteira,
           sessions: adapted.sessions,
           pmSessionId: adapted.pmSessionId,
           workshopRoster: adapted.workshopRoster,
@@ -588,6 +463,12 @@ export function createFloor3DComponent(ctx: Context) {
       const byKey = new Map<string, ScreenFigure>();
       for (const f of figures) byKey.set(f.key, f);
 
+      for (const [chave, no] of etiquetasRef.current) {
+        const alvo = chave.startsWith("placa:") && pxRef.current > PX_PLACA_3D ? undefined : byKey.get(chave);
+        no.style.opacity = alvo?.head.inView ? "1" : "0";
+        no.style.pointerEvents = alvo?.head.inView && !chave.startsWith("placa:") ? "auto" : "none";
+        if (alvo) no.style.transform = `translate3d(${Math.round(alvo.head.x)}px, ${Math.round(alvo.head.y)}px, 0) translate(-50%, -100%)`;
+      }
       const candidates: Array<{ node: HTMLDivElement; cx: number; bottom: number; w: number; h: number }> = [];
       for (const [figKey, node] of bubbleNodesRef.current.entries()) {
         const fig = byKey.get(figKey);
@@ -643,6 +524,11 @@ export function createFloor3DComponent(ctx: Context) {
     const statusRef = React.useRef(status);
     const onSelectItemRef = React.useRef(onSelectItem);
     const positionBubblesRef = React.useRef(positionBubbles);
+    const abrirCaixaRef = React.useRef<(id: string) => void>(() => {});
+    abrirCaixaRef.current = (id) => {
+      const item = Object.values(status.quadro || {}).flat().find((i) => String(i.id) === id);
+      if (item) onSelectItem(item);
+    };
     sceneRef.current = scene;
     statusRef.current = status;
     onSelectItemRef.current = onSelectItem;
@@ -656,6 +542,7 @@ export function createFloor3DComponent(ctx: Context) {
           onLost: () => setWebglLost(true),
           onHover: (key) => setHoveredKey(key),
           onTap: (key) => {
+            if (key?.startsWith("caixa:")) return abrirCaixaRef.current(key.slice(6));
             setSelectedKey(key);
             if (!key) return;
             const latestScene = sceneRef.current;
@@ -668,7 +555,8 @@ export function createFloor3DComponent(ctx: Context) {
               if (found) onSelectItemRef.current(found);
             }
           },
-          onFrame: (figures) => {
+          onFrame: (figures, px) => {
+            pxRef.current = px;
             lastFiguresRef.current = figures;
             positionBubblesRef.current(figures);
           },
@@ -1066,6 +954,22 @@ export function createFloor3DComponent(ctx: Context) {
             h("span", null, demoStepLabel(demoPhase, adapted.demoNames))
           ),
 
+        // Número de cada caixa, preso a ela na cena. Clicar abre a ficha.
+        h(
+          "div",
+          { "data-andar-etiquetas": scene.esteira.caixas.length, style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
+          placas(layout, scene.esteira, scene.board.working).map((p) =>
+            h("div", {
+              key: `placa-${p.id}`, "data-andar-placa": p.id, ref: (no: HTMLElement | null) => { if (no) etiquetasRef.current.set(`placa:${p.id}`, no); else etiquetasRef.current.delete(`placa:${p.id}`); },
+              style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" },
+            }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
+          scene.esteira.caixas.map((c) =>
+            h("button", {
+              key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
+              "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),
+              style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums" },
+            }, c.numero ? `#${c.numero}` : "demo"))
+        ),
         // Camada de balões de chat ao vivo ancorados sobre a cabeça dos bonequinhos 3D
         h(
           "div",
@@ -1631,6 +1535,13 @@ export function createFloor3DComponent(ctx: Context) {
         (() => {
           const focusKey = selectedKey || hoveredKey;
           if (!focusKey) return null;
+          if (focusKey.startsWith("caixa:")) {
+            const c = scene.esteira.caixas.find((x) => `caixa:${x.id}` === focusKey);
+            return c ? h("div", { "data-andar-caixa": c.id, style: { position: "absolute", top: "10px", right: "10px", zIndex: 25, width: "276px", borderRadius: "10px", border: `1px solid ${COR_ETIQUETA[c.cor]}`, background: "rgba(18, 20, 26, 0.96)", color: "#f5f3ee", padding: "11px 13px", fontSize: "12px", pointerEvents: "none" } },
+              h("strong", { style: { display: "block", fontSize: "13px", lineHeight: 1.35 } }, `${c.numero ? `#${c.numero} ` : ""}${c.titulo}`),
+              h("div", { style: { marginTop: "6px" } }, NOME_LUGAR[c.lugar], c.motivo.toLowerCase() !== NOME_LUGAR[c.lugar].toLowerCase() ? `: ${c.motivo}` : ""),
+              h("div", { style: { marginTop: "4px", opacity: 0.7 } }, "Clique para abrir a ficha")) : null;
+          }
           const sceneAg = scene.agents.find((a: SceneAgent) => a.key === focusKey || a.sessionId === focusKey) || null;
           const matchedTenantAg =
             (sceneAg?.sessionId ? tenantAgents.find((a) => a.agentKey === sceneAg.sessionId) : null) ||
