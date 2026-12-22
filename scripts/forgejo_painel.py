@@ -25,6 +25,19 @@ CANAL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03"
 TOKEN = Path.home() / ".config" / "orgfy" / "forgejo-agentes.token"
 PASTA_CARDS = Path.home() / ".local" / "share" / "orgfy" / "cards"
 DIAS = 7
+ESTADO = Path(os.environ.get("ESTEIRA_STATE_DIR") or Path.home() / ".local" / "state" / "orgfy" / "estado" / "orgfy")
+SERVICOS = {
+    "xyz.orgfy.despachante": "Chama o agente quando um card fica pronto",
+    "xyz.orgfy.revisor-ronda": "Revisa os PRs com CI verde",
+    "xyz.orgfy.sincronizar-main": "Mescla o que foi aprovado e atualiza a main",
+    "com.orgfy.fila-ci": "Organiza a fila do CI",
+    "xyz.orgfy.kanban-sincronizar": "Atualiza o Kanban a partir do Forgejo",
+    "xyz.orgfy.coord-corrigir": "Encaminha PR devolvido para conserto",
+    "xyz.orgfy.coord-avisos": "Detecta o que travou e prepara o aviso",
+    "xyz.orgfy.fabrica-vigia": "Vigia a fábrica e aponta parada",
+    "xyz.orgfy.telemetria-radar": "Mede tokens e custo",
+    "com.cortexx.nexusmind.local-router": "Escolhe o modelo de cada agente",
+}
 TRAVA = "SÓ COMEÇAR com"
 
 
@@ -123,11 +136,40 @@ def _despachante() -> bool:
         return False
 
 
+def servicos(texto: str | None = None) -> list[dict]:
+    """Estado dos serviços da fábrica neste Mac, pela saída de `launchctl list` (PID, última saída, nome)."""
+    if texto is None:
+        try:
+            texto = subprocess.run(["launchctl", "list"], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+    vistos = {p[2]: p for p in (linha.split("\t") for linha in texto.splitlines()) if len(p) == 3}
+    if not vistos:
+        return []
+    lista = []
+    for nome, faz in SERVICOS.items():
+        pid, saida = (vistos.get(nome) or ["", ""])[:2]
+        estado = "ausente" if nome not in vistos else "rodando" if pid.isdigit() else "em_espera" if saida == "0" else "falhou"
+        lista.append({"nome": nome, "faz": faz, "estado": estado, "saida": saida if estado == "falhou" else None})
+    return lista
+
+
+def retros() -> list[dict]:
+    lista = []
+    for f in sorted((ESTADO / "retros").glob("retro-*.md"), reverse=True)[:4]:
+        try:
+            texto = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        lista.append({"arquivo": str(f), "dia": f.stem[6:16], "achados": len(re.findall(r"^\d+\. ", texto.split("## Achados")[-1].split("\n## ")[0], re.M)) if "## Achados" in texto else None})
+    return lista
+
+
 def ler() -> dict:
     agora = time.time()
     with ThreadPoolExecutor(3) as ex:
         repos = list(ex.map(lambda r: _repo(r, agora - DIAS * 86400), REPOS))
-    return {"ok": True, "lido_em": agora, "despachante": _despachante(), "repos": repos}
+    return {"ok": True, "lido_em": agora, "despachante": _despachante(), "servicos": servicos(), "retros": retros(), "repos": repos}
 
 
 def _alvo(req: dict) -> tuple[str, int]:
@@ -215,7 +257,7 @@ def corrigir(repo: str, numero: int, agente: str) -> dict:
     texto = _texto_correcao(repo, pr, Path("PASTA"))
     pasta = _pasta(repo, pr)
     card = f"{repo.replace('/', '-')}-pr-{numero}-{int(time.time())}"
-    caixa = Path(os.environ.get("ESTEIRA_STATE_DIR") or Path.home() / ".local" / "state" / "orgfy" / "estado" / "orgfy") / "wake_outbox"
+    caixa = ESTADO / "wake_outbox"
     caixa.mkdir(parents=True, exist_ok=True)
     tmp = caixa / f".{card}.tmp"
     tmp.write_text(json.dumps({"card_id": card, "args": [agente, {"channel_id": CANAL, "topLevel": True, "texto": texto.replace("PASTA", str(pasta), 1)}]}, ensure_ascii=False), encoding="utf-8")
