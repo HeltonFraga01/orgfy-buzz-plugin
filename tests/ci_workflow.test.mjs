@@ -76,12 +76,19 @@ describe("CI Workflow - FM8-PLUGIN-CI", () => {
     const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
     const content = readFileSync(workflowPath, "utf-8");
     assert.ok(!content.includes("\n    defaults:"), "nao usar defaults.run.working-directory (quebra Checkout em 0s)");
-    const ocorrencias = content.split("working-directory: .buzz/REPOS/orgfy-buzz-plugin").length - 1;
+    const ocorrencias = content.split("working-directory: run-${{ github.run_id }}/.buzz/REPOS/orgfy-buzz-plugin").length - 1;
     assert.ok(ocorrencias >= 6, `esperado >= 6 steps com working-directory relativo, achado ${ocorrencias}`);
     const checkoutIdx = content.indexOf("- name: Checkout");
     assert.ok(checkoutIdx >= 0, "passo Checkout deve existir");
     const aposCheckout = content.slice(checkoutIdx);
     assert.ok(!aposCheckout.includes("cd ${{ github.workspace }}"), "sem cd para a raiz do workspace após o Checkout");
     assert.ok(!aposCheckout.includes('cd "$GITHUB_WORKSPACE"'), "sem cd para $GITHUB_WORKSPACE após o Checkout");
+  });
+
+  it("duas rodadas ao mesmo tempo não dividem pasta nem log", () => {
+    const content = readFileSync(join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml"), "utf-8");
+    const soltos = content.split("\n").filter((l) => /workspace \}\}\/(?!run-\$)|working-directory: (?!run-\$)|\/tmp\/(?!plugin-ci-\$\{\{ github\.run_id)/.test(l));
+    assert.deepEqual(soltos, []);
+    assert.ok(/if: always\(\)\s+run: rm -rf "\$\{\{ github\.workspace \}\}\/run-/.test(content), "a pasta da rodada é apagada no fim");
   });
 });
