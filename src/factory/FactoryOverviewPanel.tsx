@@ -378,7 +378,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   h(
                     "div",
                     { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", width: "100%", fontSize: "10px", color: "var(--muted-foreground)" } },
-                    h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `#${item.id.slice(0, 8)} · ${stageBadge}`),
+                    h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `${idCurto(item.id)} · ${stageBadge}`),
                     h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(item.updatedAt))
                   )
                 );

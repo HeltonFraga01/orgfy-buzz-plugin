@@ -437,7 +437,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const expectedDtag = status.tenantManifest?.repoId || tenant;
       const matchedRepoDtag = liveRepo?.dtag && liveRepo.dtag.toLowerCase() === expectedDtag.toLowerCase() ? liveRepo.dtag : expectedDtag;
       const readLocalCardFallback = async (): Promise<string | null> => {
-        const readFile = (ctx as any)?.host?.readFile;
+        const readFile = typeof (ctx as any)?.host?.readFile === "function" ? (p: string) => (ctx as any).host.readFile(p) : undefined;
         if (typeof readFile !== "function") return null;
         const decode = (raw: any) => (raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || ""));
         const repoRoot = joinHome(".buzz", "REPOS", expectedDtag);
@@ -1020,7 +1020,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       let cancelled = false;
       (async () => {
         try {
-          const readFile = ctx.host.readFile;
+          const readFile = typeof ctx.host.readFile === "function" ? (p: string) => ctx.host.readFile!(p) : null;
           if (!readFile) {
             if (!cancelled) setPonteCrew([]);
             return;
@@ -1421,7 +1421,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     // Verifica versão dos prompts versionados no repo vs. instructions ao vivo no Buzz Desktop
     React.useEffect(() => {
       if (tab !== "agents") return;
-      const readFile = (ctx as any)?.host?.readFile;
+      const readFile = typeof (ctx as any)?.host?.readFile === "function" ? (p: string) => (ctx as any).host.readFile(p) : undefined;
       if (typeof readFile !== "function" || tenantAgents.length === 0) return;
       let cancelled = false;
       const decodeText = (raw: any): string => {

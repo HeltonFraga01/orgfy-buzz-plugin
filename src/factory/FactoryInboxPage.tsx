@@ -180,7 +180,9 @@ function projectBadgeStyle(slug: string): Record<string, string> {
 
 function buildDigestBody(tenant: string, status: FactoryStatusPayload): string {
   const merged = status.recent.filter((i) => i.stage === "merged").slice(0, 5);
-  const failed = [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted").slice(0, 5);
+  // Com o Forgejo, "voltou" é PR com mudança pedida, CI vermelho ou conflito.
+  const voltaram = (status.quadro?.reviewing || []).filter((i) => i.stage === "failed" || /mudança pedida/.test(String(i.note)));
+  const failed = (status.quadro ? voltaram : [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted")).slice(0, 5);
   const waiting = [...status.inProgress.filter((i) => i.stage === "verifying" || i.stage === "escalated")].slice(0, 5);
   const lines: string[] = [
     `Digest da fábrica para ${tenant}, ${new Date().toLocaleDateString("sv-SE")}`,
@@ -188,7 +190,7 @@ function buildDigestBody(tenant: string, status: FactoryStatusPayload): string {
     `Integrados hoje (${status.mergesToday})${status.mergesToday > merged.length ? `, os ${merged.length} últimos` : ""}:`,
     ...(merged.length > 0 ? merged.map((m) => `• ${idCurto(m.id)} ${m.title}`) : ["• nenhum"]),
     "",
-    `Recusados ou com falha (${failed.length}):`,
+    `PRs que voltaram para conserto (${failed.length}):`,
     ...(failed.length > 0 ? failed.map((f) => `• ${idCurto(f.id)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"]),
     "",
     `Aguardando revisão ou decisão (${waiting.length}):`,
@@ -302,7 +304,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
   // 4. Resultados de automação (Factory Digest diário + execuções recentes de automações)
   const today = new Date().toLocaleDateString("sv-SE");
   const mergedCount = status.stats.mergedToday;
-  const failedCount = status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
+  const failedCount = status.quadro ? status.quadro.reviewing.filter((i) => i.stage === "failed" || /mudança pedida/.test(String(i.note))).length : status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
   const waitingCount = entries.filter((e) => e.waitsOnYou).length;
   entries.push({
     id: `factory-digest:${tenant}:${today}`,
@@ -310,7 +312,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
     filter: "reviews",
     projectSlug: tenant,
     projectLabel: companyName || tenant,
-    title: `${tenant}, ${today} (${mergedCount} integrados, ${failedCount} recusados, ${waitingCount} aguardando)`,
+    title: `${tenant}, ${today} (${mergedCount} integrados, ${failedCount} para conserto, ${waitingCount} aguardando)`,
     body: buildDigestBody(tenant, status),
     priority: "normal",
     createdAt: status.lastTickAt || Date.now(),
