@@ -21,7 +21,7 @@ export interface AcaoFalhou { acao: string; repo: string; numero: number; em: nu
 export interface ForgejoVivo { lido_em: number; erro_leitura?: string | null; coletando?: boolean; acao_falhou?: AcaoFalhou | null; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[] }
 export type AcaoForgejo = { acao: "liberar" | "guardar" | "refazer_ci"; repo: string; numero: number } | { acao: "corrigir"; repo: string; numero: number; agente: string };
 
-export async function pedirAoForgejo(ctx: any, pedido: AcaoForgejo | { acao: "ler" }): Promise<any> {
+export async function pedirAoForgejo(ctx: any, pedido: AcaoForgejo | { acao: "ler" } | { acao: "ficha"; repo: string; numero: number }): Promise<any> {
   if (typeof ctx?.host?.runCommand !== "function") throw new Error("Este app não permite falar com o Forgejo");
   const r = JSON.parse(await ctx.host.runCommand("orgfy-forgejo", JSON.stringify(pedido)));
   if (!r?.ok) throw new Error(r?.erro || "O Forgejo não respondeu");
