@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Comando de host `orgfy-forgejo`: lê o Forgejo para o painel e executa ações pedidas na tela.
 
-Entrada JSON no stdin: {"acao": "ler"} ou {"acao": "liberar|guardar|refazer_ci|corrigir", "repo", "numero", ...}.
+Entrada JSON no stdin: {"acao": "ler"}, {"acao": "ficha", "repo", "numero"} ou {"acao": "liberar|guardar|refazer_ci|corrigir", "repo", "numero", ...}.
 O app encerra o comando em 5 s. Por isso `ler` devolve a última coleta gravada e pede outra por trás
 (`--coletar`), e as ações rodam em processo próprio (`--agir`), com o resultado gravado se passarem do prazo.
 Só repositórios da lista. Nunca aprova, mescla, apaga nem imprime token.
 """
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
 import re
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -28,6 +30,7 @@ REPOS = ("orgfy/orgfy", "orgfy/orgfy-buzz-plugin", "orgfy/lumen-iptv")
 CANAL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03"
 TOKEN = Path.home() / ".config" / "orgfy" / "forgejo-agentes.token"
 PASTA_CARDS = Path.home() / ".local" / "share" / "orgfy" / "cards"
+SESSOES = Path.home() / ".local" / "share" / "goose" / "sessions" / "sessions.db"
 DIAS = 7
 ESTADO = Path(os.environ.get("ESTEIRA_STATE_DIR") or Path.home() / ".local" / "state" / "orgfy" / "estado" / "orgfy")
 SERVICOS = {
@@ -66,7 +69,7 @@ def api(caminho: str, metodo: str = "GET", corpo: dict | None = None):
         try:
             with urllib.request.urlopen(req, timeout=45, context=_ssl()) as r:
                 bruto = r.read()
-            return json.loads(bruto) if bruto else None
+            return bruto.decode("utf-8", "replace") if caminho.endswith(".diff") else json.loads(bruto) if bruto else None
         except urllib.error.HTTPError as exc:
             raise ErroPainel(f"Forgejo respondeu {exc.code} em {caminho.split('?')[0]}") from exc
         except TimeoutError as exc:
@@ -236,6 +239,146 @@ def ler() -> dict:
     return {"ok": True, "lido_em": None, "repos": [], **(dados or {}), "erro_leitura": guardado.get("erro"), "coletando": vencido, "acao_falhou": falha, "despachante": _despachante(), "servicos": servicos(), "retros": retros()}
 
 
+ETAPAS = ("ideia", "pronto", "andamento", "devolvido", "revisao", "bloqueado")
+VALIDADE_FICHA_S = 20
+ESPERA_FICHA_S = 3.0
+LIMITE_DIFF = 400_000
+
+
+def _refs(texto: str, padrao: str) -> list[int]:
+    vistos: list[int] = []
+    for trecho in re.findall(padrao, texto or "", re.I):
+        vistos += [int(n) for n in re.findall(r"#(\d+)", trecho) if int(n) not in vistos]
+    return vistos
+
+
+def _resumo(repo: str, i: dict) -> dict:
+    return {"repo": repo, "numero": i["number"], "titulo": i["title"], "fechado": i["state"] == "closed", "etiquetas": [r["name"] for r in i.get("labels") or []], "url": i["html_url"]}
+
+
+def _diff_por_arquivo(texto: str) -> dict[str, str]:
+    """Separa o diff por arquivo. Pacote montado e excesso ficam de fora."""
+    saida, total = {}, 0
+    for bloco in re.split(r"^diff --git ", texto or "", flags=re.M)[1:]:
+        nome = bloco.split("\n", 1)[0].split(" b/")[-1].strip()
+        corpo = bloco[bloco.find("\n@@") + 1:] if "\n@@" in bloco else ""
+        if nome != "plugin.js" and corpo and total + len(corpo) <= LIMITE_DIFF:
+            saida[nome] = "\n".join(corpo.splitlines()[:600])
+            total += len(saida[nome])
+    return saida
+
+
+def _pr_completo(repo: str, numero: int) -> dict:
+    base = f"/repos/{repo}/pulls/{numero}"
+    with ThreadPoolExecutor(4) as ex:
+        p, revisoes, arquivos, commits, diff = ex.map(api, (base, base + "/reviews", base + "/files?limit=50", base + "/commits?limit=30&files=false&verification=false", base + ".diff"))
+    trechos = _diff_por_arquivo(diff)
+    return {
+        **_pr(repo, p), "aberto": p["state"] == "open", "ci": _ci(repo, p["head"]["sha"]), "conflito": p["state"] == "open" and p.get("mergeable") is False, "corpo": p.get("body") or "",
+        "revisoes": [{"por": (r.get("user") or {}).get("login") or "", "estado": r["state"], "texto": r.get("body") or "", "em": _ts(r.get("submitted_at")), "vale": r.get("commit_id") == p["head"]["sha"]} for r in revisoes or [] if r.get("state") in ("APPROVED", "REQUEST_CHANGES", "COMMENT")],
+        "arquivos": [{"nome": f["filename"], "mais": f["additions"], "menos": f["deletions"], "estado": f["status"], "trecho": trechos.get(f["filename"])} for f in arquivos or []],
+        "commits": [{"sha": c["sha"][:8], "titulo": c["commit"]["message"].splitlines()[0][:140], "em": _ts(c["commit"]["committer"]["date"])} for c in commits or []],
+    }
+
+
+def _pasta_do_card(repo: str, numero: int) -> dict | None:
+    """O que o agente já mexeu na pasta do card e ainda não enviou."""
+    nome = repo.split("/")[1]
+    pasta = next((p for p in (PASTA_CARDS / f"{nome}-{numero}", PASTA_CARDS / f"orgfy-{nome}-{numero}") if p.is_dir()), None)
+    if not pasta:
+        return None
+    try:
+        mexidos = [{"estado": linha[:2].strip(), "nome": linha[3:]} for linha in _git(pasta, "status", "--porcelain").splitlines()[:60]]
+        return {"caminho": str(pasta), "ramo": _git(pasta, "rev-parse", "--abbrev-ref", "HEAD"), "mexidos": mexidos}
+    except (ErroPainel, subprocess.SubprocessError):
+        return None
+
+
+def _sessao_do_card(repo: str, numero: int) -> dict | None:
+    """Quem trabalha no card e o que disse por último. Só fala do agente: comando e saída não vão para a tela."""
+    if not SESSOES.is_file():
+        return None
+    try:
+        with contextlib.closing(sqlite3.connect(f"file:{SESSOES}?mode=ro", uri=True, timeout=2)) as c:
+            achado = c.execute("select s.id, s.name, s.updated_at from sessions s where s.updated_at > datetime('now', '-3 days') and exists (select 1 from messages m where m.session_id = s.id and m.role = 'user' and instr(m.content_json, ?) > 0) order by s.updated_at desc limit 1", (f"{repo}#{numero}]",)).fetchone()
+            if not achado:
+                return None
+            falas = []
+            for bruto, em in c.execute("select content_json, created_timestamp from messages where session_id = ? and role = 'assistant' order by id desc limit 40", (achado[0],)):
+                texto = " ".join(x.get("text", "") for x in json.loads(bruto) if x.get("type") == "text").strip()
+                if texto and len(falas) < 6:
+                    falas.append({"em": em if em < 1e11 else em / 1000, "texto": texto[:400]})
+        return {"agente": achado[1].split(" · ")[0], "visto": datetime.fromisoformat(achado[2] + "+00:00").timestamp(), "falas": falas}
+    except (sqlite3.Error, ValueError):
+        return None
+
+
+def _montar_ficha(repo: str, numero: int) -> dict:
+    base = f"/repos/{repo}/issues"
+    issue = api(f"{base}/{numero}")
+    prs = [numero] if issue.get("pull_request") else []
+    if prs:
+        do_pr = _refs(issue.get("body") or "", r"(?:closes|fixes|resolves|fecha|resolve)\s+(?:[\w./-]+)?#\d+") or [int(n) for n in re.findall(r"^ponte/[\w-]+-(\d+)$", api(f"/repos/{repo}/pulls/{numero}")["head"]["ref"])]
+        if do_pr:
+            numero = do_pr[0]
+            issue = api(f"{base}/{numero}")
+    corpo = issue.get("body") or ""
+    with ThreadPoolExecutor(4) as ex:
+        linha = ex.submit(api, f"{base}/{numero}/timeline?limit=50")
+        falas = ex.submit(api, f"{base}/{numero}/comments")
+        busca = ex.submit(api, f"{base}?state=all&type=issues&limit=50&q={numero}")
+        antes = _refs(corpo, re.escape(TRAVA) + r"[^\n]{1,200}|Depende de[^\n]{1,200}")
+        acima = _refs(corpo, r"(?:Filha de|Parte de)[^\n]{1,80}")[:1]
+        ligados = {n: ex.submit(api, f"{base}/{n}") for n in {*antes, *acima}}
+        eventos = linha.result() or []
+        for e in eventos:
+            ref = e.get("ref_issue") or {}
+            if ref.get("pull_request") and (ref.get("repository") or {}).get("full_name", repo) == repo and ref["number"] not in prs:
+                prs.append(ref["number"])
+        filhas = [_resumo(repo, i) for i in busca.result() or [] if i["number"] != numero and numero in _refs(i.get("body") or "", r"(?:Filha de|Parte de)[^\n]{1,80}")]
+        prontos = list(ex.map(lambda n: _pr_completo(repo, n), sorted(prs)[-4:]))
+    historico = [{"etapa": e["label"]["name"], "em": _ts(e["created_at"])} for e in eventos if e.get("type") == "label" and e.get("body") == "1" and (e.get("label") or {}).get("name") in ETAPAS]
+    return {
+        **_resumo(repo, issue), "corpo": corpo, "autor": (issue.get("user") or {}).get("login") or "", "criado": _ts(issue.get("created_at")), "terminou": _ts(issue.get("closed_at")), "historico": historico,
+        "conversa": [{"por": (c.get("user") or {}).get("login") or "", "em": _ts(c["created_at"]), "texto": c["body"][:6000]} for c in falas.result() or [] if not c["body"].startswith("Estado sincronizado")],
+        "antes": [_resumo(repo, ligados[n].result()) for n in antes if n != numero], "mae": _resumo(repo, ligados[acima[0]].result()) if acima and acima[0] != numero else None,
+        "filhas": sorted(filhas, key=lambda f: f["numero"]), "prs": prontos,
+    }
+
+
+def _arquivo_ficha(repo: str, numero: int) -> Path:
+    return ESTADO / "fichas" / f"{repo.replace('/', '-')}-{numero}.json"
+
+
+def coletar_ficha(repo: str, numero: int) -> None:
+    destino = _arquivo_ficha(repo, numero)
+    antes = _ler_json(destino)
+    try:
+        f = _montar_ficha(repo, numero)
+        novo = {"ficha": {**f, "sessao": _sessao_do_card(f["repo"], f["numero"])}, "erro": None}
+    except ErroPainel as exc:
+        novo = {"ficha": antes.get("ficha"), "erro": str(exc)}
+    except Exception as exc:  # a tela precisa saber de qualquer falha da coleta
+        novo = {"ficha": antes.get("ficha"), "erro": f"A leitura do card falhou ({type(exc).__name__})"}
+    _gravar_json(destino, {**novo, "em": time.time()})
+
+
+def ler_ficha(repo: str, numero: int) -> dict:
+    """Devolve o card guardado na hora e atualiza por trás. Na primeira vez espera um pouco pela coleta."""
+    destino = _arquivo_ficha(repo, numero)
+    g = _ler_json(destino)
+    vencida = time.time() - float(g.get("em") or 0) > VALIDADE_FICHA_S
+    if vencida:
+        _por_tras("--ficha", repo, str(numero))
+        fim = time.time() + (0 if g.get("ficha") else ESPERA_FICHA_S)
+        while time.time() < fim and not _ler_json(destino).get("em"):
+            time.sleep(0.1)
+        novo = _ler_json(destino)
+        vencida, g = novo.get("em") == g.get("em"), novo
+    f = g.get("ficha")
+    return {"ok": True, "ficha": {**f, "pasta": _pasta_do_card(f["repo"], f["numero"])} if f else None, "erro_leitura": g.get("erro"), "lido_em": g.get("em"), "coletando": vencida}
+
+
 def _alvo(req: dict) -> tuple[str, int]:
     repo, numero = str(req.get("repo") or ""), req.get("numero")
     if repo not in REPOS:
@@ -360,6 +503,8 @@ def executar(req: dict) -> dict:
     acao = str(req.get("acao") or "")
     if acao == "ler":
         return ler()
+    if acao == "ficha":
+        return ler_ficha(*_alvo(req))
     if acao not in ("liberar", "guardar", "refazer_ci", "corrigir"):
         raise ErroPainel("Ação desconhecida")
     _, numero = _alvo(req)
@@ -377,6 +522,8 @@ def executar(req: dict) -> dict:
 def main() -> None:
     if sys.argv[1:2] == ["--coletar"]:
         return coletar()
+    if sys.argv[1:2] == ["--ficha"]:
+        return coletar_ficha(sys.argv[2], int(sys.argv[3]))
     if sys.argv[1:2] == ["--agir"]:
         return agir(json.loads(sys.argv[2]))
     try:

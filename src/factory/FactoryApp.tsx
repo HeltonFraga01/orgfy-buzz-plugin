@@ -103,7 +103,8 @@ import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
 import { lerBoletins } from "../overview/boletins";
 import { scorecardVivo } from "../overview/scorecard";
-import { checksReais, ehDoForgejo, statusEmTodasAsAbas } from "../overview/verdade";
+import { criarFichaDoCard } from "../ficha/Ficha";
+import { ehDoForgejo, statusEmTodasAsAbas } from "../overview/verdade";
 
 type FactoryTab =
   | "holding"
@@ -137,6 +138,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const HoldingTower3D = createHoldingTower3DComponent(ctx);
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
+  const FichaDoCard = criarFichaDoCard(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
@@ -2808,6 +2810,10 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         setAcaoEmCurso(null);
       }
     };
+    const acoesDaFicha = () => {
+      const ocupados = new Set((telemetry?.activeTurns || []).map((t) => t.agentName));
+      return { ocupado: acaoEmCurso, agir: (a: AcaoForgejo) => void agirNoForgejo(a), livres: tenantAgents.filter((a: any) => a.categoria === "execucao" && !ocupados.has(a.name)).map((a: any) => String(a.name)) };
+    };
     const slotsVivos = () => {
       const repos = reposDaEmpresa(tenant);
       if (!repos.length) return {};
@@ -3505,9 +3511,18 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           )
         )
       ),
+      selectedItem && ehDoForgejo(selectedItem.id) && h(FichaDoCard, {
+        ctx,
+        id: String(selectedItem.id),
+        tituloInicial: selectedItem.title,
+        acoes: acoesDaFicha(),
+        fotoDe: (nome: string) => liveCrew.find((c) => c.name === nome)?.picture,
+        avisar: notify,
+        onFechar: () => setSelectedItem(null),
+      }),
       h(CodeDenInspectorDrawer, {
         ctx,
-        item: selectedItem,
+        item: selectedItem && ehDoForgejo(selectedItem.id) ? null : selectedItem,
         tenant,
         repoOwner: liveRepo?.owner || DEFAULT_ORGFY_REPO_OWNER,
         repoDtag: liveRepo?.dtag && liveRepo.dtag.toLowerCase() === (status.tenantManifest?.repoId || tenant).toLowerCase() ? liveRepo.dtag : (status.tenantManifest?.repoId || tenant),
@@ -3523,7 +3538,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
-        checksForgejo: selectedItem ? checksReais(forgejoVivo, selectedItem.id) : null,
         resolveAuthor: (pk: string) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
         EmbeddedThread: (ctx as any)?.conversation?.ui?.Thread,
         threadChannelId: status.tenantManifest?.canal || holding?.empresas.find((e) => e.slug === tenant)?.canal || null,
@@ -3545,7 +3559,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         onSendDiffReview: handleSendDiffReview,
         onRecordVisualEvidence: handleRecordVisualEvidence,
         tenantAgents: tenantAgents.map((a) => ({ name: a.name, pubkey: a.pubkey, papel: a.papel })),
-        onManageIssue: selectedItem && ehDoForgejo(selectedItem.id) ? undefined : async (targetItem: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => {
+        onManageIssue: async (targetItem: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => {
           const host = (ctx as any)?.host;
           if (typeof host?.runCommand !== "function") {
             notify("ctx.host.runCommand indisponível para gerenciar issues.");
