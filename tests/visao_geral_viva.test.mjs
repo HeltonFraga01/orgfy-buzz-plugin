@@ -1,7 +1,7 @@
 // FM8-VISAO-GERAL-VIVA: os blocos da Visão geral contam o que está no Forgejo agora, não o que a esteira antiga deixou.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, renderAlertas, renderLinha } from "../plugin.js";
+import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarPrs, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, renderAlertas, renderLinha, renderTabelaPrs } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, x = {}) => ({ estado, checks: estado === "sem_ci" ? [] : [{ nome: "orgfy/ci (push)", estado, texto: "", duracao_s: 440, url: "https://f/r/1", em: S - 60, ...x }] });
@@ -79,6 +79,16 @@ describe("Visão geral viva", () => {
     const m = mapaDeRitmo(v, AGORA);
     assert.deepEqual([m.length, m[6].total, m[6].horas[11]], [7, 2, 2]);
     assert.deepEqual(atividade(v).map((e) => e.texto.slice(0, 2)), ["#2", "#1", "#3", "#3"]);
+  });
+
+  it("tabela filtra, busca e mostra os mesclados", () => {
+    const prs = [pr(1, { ci: ci("failure") }), pr(2, { revisao: revisao("APPROVED") }), pr(3, { conflito: true }), pr(4, { mesclado: S - 60, titulo: "Roteador justo" }), pr(5, { mesclado: S - 600 })];
+    const n = (f, b = "") => filtrarPrs(prs, f, b).map((p) => p.numero);
+    assert.deepEqual([n("abertos").length, n("aprovados"), n("vermelho"), n("conflito"), n("mesclados"), n("todos").length], [3, [2], [1], [3], [4, 5], 5]);
+    assert.deepEqual([n("todos", "roteador"), n("todos", "#5"), n("abertos", "roteador")], [[4], [5], []]);
+    const txt = JSON.stringify(renderTabelaPrs((t, p, ...f) => ({ t, p, f }), { prs, filtro: "abertos", busca: "", onFiltro() {}, onBusca() {}, acoes: { ocupado: null, agir() {}, livres: ["OrgFy Otto"] } }));
+    assert.match(txt, /Mesclados em 7 dias 2/);
+    assert.match(txt, /Corrigir com…/);
   });
 
   it("erro do comando chega à tela com a mensagem dele", async () => {

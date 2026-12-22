@@ -688,7 +688,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             ),
             h("span", { className: "of-mono of-num of-muted" }, String(openPrs.length))
           ),
-          openPrs.length > 0 && props.prsSlot
+          props.prsSlot
             ? props.prsSlot
             : openPrs.length === 0
             ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "14px 12px", fontSize: "11.5px" } }, "Nenhum pull request aberto na fábrica.")
