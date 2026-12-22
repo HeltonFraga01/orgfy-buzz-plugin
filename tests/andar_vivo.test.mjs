@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CABEM, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { CABEM, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -25,7 +25,7 @@ function cena(st, telemetria, demo) {
 describe("Andar 3D com a linha do Forgejo", () => {
   it("cada PR fica na estação do estado dele, e a caixa abre a ficha certa", () => {
     const st = status();
-    assert.deepEqual(st.andar.caixas.map((c) => [c.numero, c.lugar, c.cor]), [[21, "pronto", "papel"], [1, "fila", "espera"], [2, "rodando", "rodando"], [3, "conserto", "vermelho"], [4, "conserto", "vermelho"], [5, "conserto", "espera"], [6, "revisao", "verde"], [7, "aprovado", "verde"], [9, "main", "verde"]]);
+    assert.deepEqual(st.andar.caixas.map((c) => [c.numero, c.lugar, c.cor]), [[20, "ideia", "papel"], [21, "pronto", "papel"], [1, "fila", "espera"], [2, "rodando", "rodando"], [3, "conserto", "vermelho"], [4, "conserto", "vermelho"], [5, "conserto", "espera"], [6, "revisao", "verde"], [7, "aprovado", "verde"], [9, "main", "verde"]]);
     const ids = new Set(Object.values(st.quadro).flat().map((i) => i.id));
     assert.deepEqual(st.andar.caixas.filter((c) => c.lugar !== "main" && !ids.has(c.id)), [], "sem o mesmo id do quadro, o clique não abre nada");
     assert.deepEqual([st.andar.ideias, st.andar.naMainHoje, st.andar.esperandoVoce, st.andar.main, st.andar.parada], [1, 1, 1, "verde", false]);
@@ -50,9 +50,28 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.equal(postas.length, Object.values(CABEM).reduce((a, n) => a + n, 0));
     for (const [i, p] of postas.entries()) {
       assert.ok(p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, `${p.caixa.id} fora do galpão`);
-      for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 0.45 || Math.abs(p.y - q.y) > 0.25, `${p.caixa.id} em cima de ${q.caixa.id}`);
+      for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > (p.caixa.lugar === "ideia" ? 0.35 : 0.45) || Math.abs(p.y - q.y) > 0.25, `${p.caixa.id} em cima de ${q.caixa.id}`);
     }
     assert.equal(placas(layout, { ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
+  });
+
+  it("cada card leva o tipo e a urgência dele, também no PR, e tipo desconhecido não vira outro", () => {
+    const cards = [["triagem", 30, "bug", "p2"], ["triagem", 31, "foguete", "p1"], ["triagem", 32, "mae", "p0"], ["despacho", 33, "seguranca", "p0"], ["revisao", 34, "pesquisa", "p1"]]
+      .map(([etapa, n, tipo, prioridade]) => ({ id: `orgfy/orgfy#${n}`, titulo: `Card ${n}`, etapa, tipo, prioridade, executor: null }));
+    const s = { ...buildEmptyFactoryStatus("orgfy"), forgejoSnapshot: { cards }, backlog: cards.map((c) => ({ id: c.id, title: c.titulo, stage: "candidate", step: "intake" })), tenantManifest: { nome: "OrgFy", agentes: AGENTES } };
+    const v = { lido_em: S, despachante: true, repos: [{ repo: "orgfy/orgfy", main: { sha: "a", ci: ci("success"), historico: [] }, abertos: [pr(8, { ramo: "ponte/orgfy-34" })], mesclados: [] }] };
+    const { caixas, ideias } = statusEmTodasAsAbas(aplicarForgejo(s, v, AGORA), v, AGORA).andar;
+    assert.deepEqual(caixas.map((c) => [c.numero, c.lugar, c.tipo, c.urgente]), [[32, "ideia", "mae", true], [31, "ideia", null, false], [30, "ideia", "bug", false], [33, "pronto", "seguranca", true], [8, "revisao", "pesquisa", false]]);
+    const porTipo = contarTipos(caixas.filter((c) => c.lugar === "ideia"));
+    assert.deepEqual(porTipo, [["mae", 1], ["bug", 1], [null, 1]]);
+    assert.equal(porTipo.reduce((a, [, n]) => a + n, 0), ideias, "o quadro soma o mesmo que a placa");
+  });
+
+  it("cada tipo tem peça e nome próprios, sobre o chão e do tamanho da vaga", () => {
+    const forma = (t) => JSON.stringify(pecaDoTipo(t).map((p) => [p.forma, p.m.elements.map((n) => +n.toFixed(2))]));
+    assert.equal(new Set([...TIPOS, null].map(forma)).size, TIPOS.length + 1);
+    assert.equal(new Set([...TIPOS, null].map(nomeDoTipo)).size, TIPOS.length + 1);
+    for (const t of TIPOS) for (const p of pecaDoTipo(t)) assert.ok(p.m.elements[13] > 0 && p.m.elements[13] < 1.05 && Math.abs(p.m.elements[12]) < 0.6, `${t} fora da vaga`);
   });
 
   it("legenda diz os mesmos números e avisa main vermelha e despachante parado", () => {
@@ -68,7 +87,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
 
   it("a simulação passa por fila, CI, conserto, revisão e main sem mexer nos números reais", () => {
     const lugar = (n) => adaptStatusFor3D(status([]), [], undefined, n).esteira.caixas.find((c) => c.titulo === "Demonstração")?.lugar;
-    assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), [undefined, "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", "main"]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), ["ideia", "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", "main"]);
     assert.equal(adaptStatusFor3D(status([]), [], undefined, null).esteira.naMainHoje, 1);
     const cheio = status([pr(1, { ci: ci("pending", "rodando") }), pr(2, { ci: ci("pending", "rodando") })]), noCi = adaptStatusFor3D(cheio, [], undefined, 5).esteira.caixas.filter((c) => c.lugar === "rodando");
     assert.deepEqual([noCi.length, noCi.at(-1).titulo], [CABEM.rodando, "Demonstração"], "com o CI cheio, a demonstração ainda aparece na máquina");
