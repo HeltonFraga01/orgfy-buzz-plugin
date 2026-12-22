@@ -124,7 +124,33 @@ export interface PlacarSnapshotV1 {
 }
 
 export function getPlacarJsonPath(): string {
+  return joinHome(".local", "state", "orgfy", "estado", "orgfy", "placar-holding-v1.json");
+}
+
+export function getPlacarJsonFallbackPath(): string {
   return joinHome(".local", "state", "orgfy", "placar-holding-v1.json");
+}
+
+export function decodePlacarBytes(raw: unknown): string | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) {
+      const view = raw as ArrayBufferView;
+      return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+    }
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (typeof (raw as any)?.text === "string") return (raw as any).text;
+    if (typeof (raw as any)?.content === "string") return (raw as any).content;
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+    // Fallback cross-realm TypedArray
+    if (typeof (raw as any)?.byteLength === "number" && (raw as any)?.buffer) {
+      return new TextDecoder().decode(new Uint8Array((raw as any).buffer, (raw as any).byteOffset || 0, (raw as any).byteLength));
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function tenantParaCategoriaPlacar(tenant: string | null | undefined): CategoriaPlacar {
@@ -170,19 +196,33 @@ export function formatarDuracaoPlacar(sec: number | null | undefined): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-export async function readPlacarSnapshotV1(ctx: any): Promise<PlacarSnapshotV1 | null> {
+export async function readPlacarSnapshotV1(
+  ctx: any
+): Promise<{ snapshot: PlacarSnapshotV1 | null; error: string | null }> {
   const readFile = ctx?.host?.readFile;
-  if (typeof readFile !== "function") return null;
-  try {
-    const raw = await readFile(getPlacarJsonPath());
-    if (!raw) return null;
-    const text = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw);
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || !parsed.categorias) return null;
-    return parsed as PlacarSnapshotV1;
-  } catch {
-    return null;
+  if (typeof readFile !== "function") {
+    return { snapshot: null, error: "ctx.host.readFile indisponível" };
   }
+  let lastErr = "placar-holding-v1.json não encontrado";
+  for (const path of [getPlacarJsonPath(), getPlacarJsonFallbackPath()]) {
+    try {
+      const raw = await readFile(path);
+      const text = decodePlacarBytes(raw);
+      if (!text) {
+        lastErr = `resposta vazia ou formato inesperado em ${path}`;
+        continue;
+      }
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || !parsed.categorias) {
+        lastErr = `schema inválido em ${path}`;
+        continue;
+      }
+      return { snapshot: parsed as PlacarSnapshotV1, error: null };
+    } catch (err: any) {
+      lastErr = `${path}: ${String(err?.message || err)}`;
+    }
+  }
+  return { snapshot: null, error: lastErr };
 }
 
 export const PLACAR_LIQUID_CSS = `
@@ -305,9 +345,10 @@ const FASE_CORES: Record<string, string> = {
 export interface FactoryLiquidPlacarProps {
   h: any;
   snapshot: PlacarSnapshotV1 | null;
+  loadError?: string | null;
   categoria: CategoriaPlacar;
   onSelectCategoria: (cat: CategoriaPlacar) => void;
-  modo: "compacto" | "completo";
+  modo: "compacto" | "completo" | "complemento";
   donutModo: "abertos" | "7d";
   onSetDonutModo: (m: "abertos" | "7d") => void;
   filtroFase: string;
@@ -320,7 +361,7 @@ export interface FactoryLiquidPlacarProps {
 }
 
 export function renderFactoryLiquidPlacar(props: FactoryLiquidPlacarProps) {
-  const { h, snapshot, categoria, modo, donutModo, filtroFase } = props;
+  const { h, snapshot, loadError, categoria, modo, donutModo, filtroFase } = props;
   const cat = selecionarCategoriaPlacar(snapshot, categoria);
   if (!snapshot || !cat) {
     return h(
@@ -330,7 +371,11 @@ export function renderFactoryLiquidPlacar(props: FactoryLiquidPlacarProps) {
       h(
         "div",
         { className: "nm-placar-bar" },
-        h("div", { style: { fontSize: "12px", color: "#94a3b8" } }, "Carregando placar versionado (placar-holding-v1.json)…"),
+        h(
+          "div",
+          { style: { fontSize: "11.5px", color: loadError ? "#fda4af" : "#94a3b8" } },
+          loadError ? `Placar v1.0 indisponível: ${loadError}` : "Carregando placar versionado (placar-holding-v1.json)…"
+        ),
         props.onRefresh &&
           h(
             "button",
@@ -412,35 +457,36 @@ export function renderFactoryLiquidPlacar(props: FactoryLiquidPlacarProps) {
     { className: "nm-placar-wrap", "data-placar-liquid": modo, "data-placar-cat": cat.id },
     h("style", null, PLACAR_LIQUID_CSS),
 
-    // Top bar: brand + category tabs + version + live router badge
+    // Top bar: compacto no modo complemento (sem duplicar cabeçalho da empresa)
     h(
       "div",
       { className: "nm-placar-bar" },
       h(
         "div",
         { className: "nm-placar-brand" },
-        h(
-          "div",
-          { className: "nm-placar-mark" },
+        modo !== "complemento" &&
           h(
-            "svg",
-            { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "#34d399", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-            h("path", { d: "M12 2L2 7l10 5 10-5-10-5z" }),
-            h("path", { d: "M2 17l10 5 10-5" }),
-            h("path", { d: "M2 12l10 5 10-5" })
-          )
-        ),
+            "div",
+            { className: "nm-placar-mark" },
+            h(
+              "svg",
+              { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "#34d399", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("path", { d: "M12 2L2 7l10 5 10-5-10-5z" }),
+              h("path", { d: "M2 17l10 5 10-5" }),
+              h("path", { d: "M2 12l10 5 10-5" })
+            )
+          ),
         h(
           "div",
           { style: { minWidth: 0 } },
           h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" } },
-            h("span", { style: { fontSize: "13.5px", fontWeight: 700, color: "#f8fafc" } }, `Placar · ${cat.label}`),
-            h("span", { className: "nm-placar-pill", "data-tone": "ok" }, `schema v${snapshot.schema_version}`),
+            h("span", { style: { fontSize: "12.5px", fontWeight: 700, color: "#f8fafc" } }, modo === "complemento" ? `Roadmap & Telemetria · ${cat.label}` : `Placar · ${cat.label}`),
+            h("span", { className: "nm-placar-pill", "data-tone": "ok" }, `v${snapshot.schema_version}`),
             h("span", { className: "nm-placar-pill" }, `${f.main.sha} · ${f.main.ci === "success" ? "verde" : f.main.ci}`)
           ),
-          h("div", { style: { fontSize: "10.5px", color: "#94a3b8", marginTop: "2px" } }, `${cat.subtitulo} · atualizado ${snapshot.gerado_em} (SP)`)
+          h("div", { style: { fontSize: "10px", color: "#94a3b8", marginTop: "2px" } }, `${cat.subtitulo} · ${snapshot.gerado_em} (SP)`)
         )
       ),
       h(
@@ -837,21 +883,22 @@ export function renderFactoryLiquidPlacar(props: FactoryLiquidPlacarProps) {
         )
     ),
 
-    // Modo completo: tabelas de Próximas Tarefas e PRs
-    modo === "completo" &&
+    // Modo complemento ou completo: Próximas Tarefas (colapsável se > 6 no dashboard)
+    (modo === "completo" || modo === "complemento") &&
       h(
-        "div",
-        { className: "nm-placar-card", style: { "--nm-glow": "rgba(245,158,11,.08)", "--nm-acc": "#f59e0b" } },
+        "details",
+        { className: "nm-placar-card", open: modo === "completo" || filtroFase !== "todas" || undefined, style: { "--nm-glow": "rgba(245,158,11,.08)", "--nm-acc": "#f59e0b" } },
         h(
-          "div",
-          { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" } },
+          "summary",
+          { style: { cursor: "pointer", listStyle: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
           h("div", { className: "nm-placar-eye", style: { marginBottom: 0 } }, h("span", { className: "nm-placar-dot" }), `Próximas Tarefas · ${cat.label} (${tasksFiltradas.length})`),
-          filtroFase !== "todas" &&
-            h("button", { type: "button", className: "nm-placar-tab", "data-active": "true", onClick: () => props.onSetFiltroFase("todas") }, `Limpar filtro (${filtroFase})`)
+          filtroFase !== "todas"
+            ? h("button", { type: "button", className: "nm-placar-tab", "data-active": "true", onClick: (ev: any) => { ev.preventDefault(); props.onSetFiltroFase("todas"); } }, `Limpar filtro (${filtroFase})`)
+            : h("span", { style: { fontSize: "10.5px", color: "#94a3b8" } }, "clique para expandir ▾")
         ),
         h(
           "table",
-          { className: "nm-placar-table" },
+          { className: "nm-placar-table", style: { marginTop: "8px" } },
           h("thead", null, h("tr", null, h("th", null, "Item"), h("th", null, "Fase"), h("th", null, "Estado"), h("th", null, "Dono"), h("th", null, "Nota"))),
           h(
             "tbody",

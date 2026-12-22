@@ -347,6 +347,7 @@ export {
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
   formatarDuracaoPlacar,
+  decodePlacarBytes,
 } from "./factory/FactoryLiquidPlacar";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 

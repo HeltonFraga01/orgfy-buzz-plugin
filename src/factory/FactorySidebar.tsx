@@ -7,7 +7,6 @@ import { PT_BR } from "../i18n/pt-BR";
 
 export type FactorySidebarTab =
   | "holding"
-  | "placar"
   | "inbox"
   | "costs"
   | "automations"
@@ -108,7 +107,6 @@ const ICONS = {
   inbox: (h: any, s = 14) => svgIcon(h, ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"], s),
   chart: (h: any, s = 14) => svgIcon(h, ["M3 3v18h18", "M7 16v-4", "M12 16V8", "M17 16v-6"], s),
   board: (h: any, s = 14) => svgIcon(h, ["M12 2 3 7l9 5 9-5-9-5z", "M3 17l9 5 9-5", "M3 12l9 5 9-5"], s),
-  gauge: (h: any, s = 14) => svgIcon(h, ["M12 14l4-4", "M3.34 19a10 10 0 1 1 17.32 0"], s),
   chevron: (h: any, s = 12) => svgIcon(h, ["M9 18l6-6-6-6"], s),
   home: (h: any, s = 12) => svgIcon(h, ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"], s),
   external: (h: any, s = 12) => svgIcon(h, ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"], s),
@@ -159,7 +157,7 @@ export function renderFactorySidebar(
 ) {
   const { h, collapsed } = props;
   const runner = runnerStatusMeta(props.status);
-  const globalTabs = new Set<FactorySidebarTab>(["placar", "inbox", "costs", "automations"]);
+  const globalTabs = new Set<FactorySidebarTab>(["inbox", "costs", "automations"]);
 
   const renderFooter = (compact: boolean) =>
     h(
@@ -278,18 +276,6 @@ export function renderFactorySidebar(
           },
           ICONS.board(h, 15),
           props.pendingApprovals > 0 && h("span", { className: "of-rail-badge" }, String(props.pendingApprovals))
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "of-rail-btn",
-            "data-active": props.tab === "placar" ? "true" : "false",
-            title: "Placar Holding (v1.0)",
-            "aria-label": "Placar Holding",
-            onClick: () => props.onSelectTab("placar"),
-          },
-          ICONS.gauge(h, 15)
         ),
         h(
           "button",
@@ -435,22 +421,6 @@ export function renderFactorySidebar(
           h("span", null, "Conselho (Board)")
         ),
         props.pendingApprovals > 0 && h("span", { className: "of-nav-badge", "data-tone": "warn" }, String(props.pendingApprovals))
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          className: "of-nav-btn",
-          "data-active": props.tab === "placar" ? "true" : "false",
-          onClick: () => props.onSelectTab("placar"),
-        },
-        h(
-          "span",
-          { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-          ICONS.gauge(h, 14),
-          h("span", null, "Placar Holding")
-        ),
-        h("span", { className: "of-nav-badge", style: { fontSize: "9px", opacity: 0.8 } }, "v1.0")
       ),
       h(
         "button",
@@ -742,7 +712,6 @@ export function renderCommandPalette(
     { id: "act-drain", group: "Controles", label: props.status.drain ? "Cancelar modo Dreno" : "Ativar modo Dreno", hint: "Drain", run: props.onToggleDrain },
     { id: "act-kill", group: "Controles", label: props.status.killSwitch ? "Liberar Kill Switch" : "Acionar Kill Switch imediatamente", hint: "P0", run: () => props.onToggleKillSwitch(!props.status.killSwitch) },
     { id: "nav-holding", group: "Navegação", label: "Conselho (Board da Holding)", run: () => props.onSelectTenant("board", "overview") },
-    { id: "nav-placar", group: "Navegação", label: "Placar Holding Liquid Glass (v1.0)", run: () => props.onSelectTab("placar") },
     { id: "nav-inbox", group: "Navegação", label: "Inbox de alertas e aprovações", run: () => props.onSelectTab("inbox") },
     { id: "nav-costs", group: "Navegação", label: "Uso & Custos", run: () => props.onSelectTab("costs") },
     { id: "nav-board", group: "Navegação", label: "Fábrica · Board", run: () => props.onSelectTab("board") },

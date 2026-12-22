@@ -280,9 +280,6 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
         )
       : null,
 
-    // ── BLOCO 0: PLACAR LIQUID GLASS (Holding · OrgFy · NexusMind · Lumen) ──
-    props.placarSlot || null,
-
     // ── BLOCO 1: AGORA (esquerda) + PRÓXIMOS (direita) — 1:1 CodeDen NowNext ──
     h(
       "section",
@@ -1089,6 +1086,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 )
               )
             ),
+
+            // 0. Complemento Liquid Glass (Fases, Donut PRs, Cadência 7d, Router, Agentes Buzz, Próximas Tarefas)
+            props.placarSlot || null,
 
             // 1. Acordeão Spot-checks (1:1 CodeDen)
             (() => {
