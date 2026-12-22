@@ -74870,6 +74870,241 @@ async function lerBoletins(ctx) {
     return null;
   }
 }
+const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+function lerSecoes(corpo) {
+  const saida = [];
+  let atual = { nome: "", chave: "", nivel: 0, texto: "" }, codigo = false;
+  for (const linha of String(corpo || "").replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "").split("\n")) {
+    if (/^\s*```/.test(linha)) codigo = !codigo;
+    const m = codigo ? null : /^(#{2,4})\s+(.+?)\s*$/.exec(linha);
+    if (m) {
+      saida.push(atual);
+      atual = { nome: m[2], chave: semAcento(m[2]).replace(/\s*\(.*\)$/, ""), nivel: m[1].length, texto: "" };
+    } else if (codigo || !/^#\s/.test(linha)) atual.texto += linha + "\n";
+  }
+  return [...saida, atual].map((s) => ({ ...s, texto: s.texto.trim() })).filter((s) => s.texto || s.nome);
+}
+function lerMedidas(texto) {
+  return String(texto || "").split(/;\s+/).flatMap((parte) => {
+    const limpo = parte.replace(/,?\s*medid[oa] (?:por|com|em)[\s\S]*$/i, "").replace(/[`*]/g, "").trim();
+    const seta = /^(.*?):\s*(.+?)\s*(?:→|->)\s*(.+)$/.exec(limpo) || /^(.*?)\s+de\s+(.+?)\s+para\s+(.+)$/i.exec(limpo);
+    return seta && seta[2].length <= 60 && seta[3].length <= 60 ? [{ rotulo: seta[1].trim(), de: seta[2].trim(), para: seta[3].trim().replace(/\.$/, "") }] : [];
+  }).slice(0, 4);
+}
+function lerPassos(texto) {
+  const itens = [];
+  for (const l of texto.split("\n")) {
+    const m = /^\s{0,3}(?:\d+[.)]|[-*])\s+(?:\[([ xX])\]\s+)?(.+)$/.exec(l);
+    if (m) itens.push({ texto: m[2], feito: m[1] == null ? null : m[1] !== " " });
+    else if (l.trim() && itens.length) itens[itens.length - 1].texto += " " + l.trim();
+  }
+  return itens;
+}
+function percurso(f, agoraS) {
+  const fim = f.terminou || agoraS, eventos = [...f.historico].sort((a, b) => a.em - b.em).filter((e) => e.em <= fim);
+  const saida = [];
+  eventos.forEach((e, i) => {
+    var _a;
+    const de = i === 0 && f.criado ? Math.min(f.criado, e.em) : e.em, ate = ((_a = eventos[i + 1]) == null ? void 0 : _a.em) ?? fim, ultimo = saida[saida.length - 1];
+    if (ate <= de) return;
+    if (ultimo && ultimo.fase === e.etapa) ultimo.ate = ate;
+    else saida.push({ fase: e.etapa, de, ate });
+  });
+  return saida;
+}
+const tempoPorFase = (t) => {
+  const m = /* @__PURE__ */ new Map();
+  for (const x of t) {
+    const a = m.get(x.fase) || { fase: x.fase, s: 0, vezes: 0 };
+    m.set(x.fase, { ...a, s: a.s + x.ate - x.de, vezes: a.vezes + 1 });
+  }
+  return [...m.values()];
+};
+function situacao(f, agoraS) {
+  const pr = [...f.prs].reverse().find((p) => p.aberto) || null, mesclado = [...f.prs].reverse().find((p) => p.mesclado);
+  const t = percurso(f, agoraS), ult = t[t.length - 1], desde = (ult == null ? void 0 : ult.de) ?? f.criado;
+  if (f.fechado) return { texto: mesclado ? `Na main pelo PR #${mesclado.numero}` : "Fechado sem PR na main", fase: "main", desde: f.terminou };
+  const quem = f.sessao && agoraS - f.sessao.visto < 900 ? f.sessao.agente : "";
+  if (pr) {
+    const rev = [...pr.revisoes].reverse().find((r) => r.estado !== "COMMENT" && r.vale);
+    const vezes = pr.revisoes.filter((r) => r.estado === "REQUEST_CHANGES").length;
+    if (pr.ci.estado === "failure" || pr.ci.estado === "error") return { texto: `CI vermelho no PR #${pr.numero}${quem ? `, ${quem} está mexendo` : ""}`, fase: "devolvido", desde };
+    if ((rev == null ? void 0 : rev.estado) === "REQUEST_CHANGES") return { texto: `Voltou ${vezes === 1 ? "1 vez" : `${vezes} vezes`} da revisão${quem ? `, ${quem} está corrigindo` : ", espera conserto"}`, fase: "devolvido", desde: rev.em };
+    if ((rev == null ? void 0 : rev.estado) === "APPROVED") return { texto: `PR #${pr.numero} aprovado, falta entrar na main`, fase: "revisao", desde: rev.em };
+    return { texto: pr.ci.estado === "pending" ? `CI rodando no PR #${pr.numero}` : `PR #${pr.numero} espera revisão`, fase: "revisao", desde };
+  }
+  if (f.etiquetas.includes("bloqueado")) return { texto: "Bloqueado, precisa de decisão", fase: "bloqueado", desde };
+  if (f.etiquetas.includes("andamento")) return { texto: quem ? `${quem} está trabalhando` : "Com agente, sem atividade nos últimos 15 minutos", fase: "andamento", desde };
+  if (f.etiquetas.includes("pronto")) return { texto: "Pronto, espera agente livre", fase: "pronto", desde };
+  if (f.filhas.length) return { texto: `${f.filhas.filter((x) => x.fechado).length} de ${f.filhas.length} filhas prontas`, fase: "ideia", desde };
+  const falta = f.antes.filter((x) => !x.fechado).length;
+  return { texto: falta ? `Ideia, espera ${falta === 1 ? "1 card" : `${falta} cards`} fechar` : "Ideia, ainda não liberada para agente", fase: "ideia", desde };
+}
+const NO = /^([A-Za-z_][\w-]*)\s*(?:(\{\{?|\[\[?|\(\(?|\(\[)\s*"?([\s\S]*?)"?\s*(\}\}?|\]\)|\]\]?|\)\)?))?/;
+const LIGA = /^\s*(?:(?:--|==|-\.)\s*"?([^">|]*?)"?\s*(?:-->|==>|\.->)|(?:-->|---|==>|-\.->))\s*(?:\|\s*"?([^|]*?)"?\s*\|)?\s*/;
+function quebrar(t, max) {
+  const linhas = [];
+  for (const p of t.replace(/<br\s*\/?>/gi, " ").split(/\s+/)) {
+    const u = linhas[linhas.length - 1];
+    if (u != null && (u + " " + p).length <= max) linhas[linhas.length - 1] = u + " " + p;
+    else linhas.push(p);
+  }
+  return linhas.length > 4 ? [...linhas.slice(0, 3), linhas[3] + "…"] : linhas;
+}
+function lerFluxo(fonte) {
+  var _a, _b;
+  const nos = /* @__PURE__ */ new Map(), ligas = [];
+  const linhas = fonte.split("\n").flatMap((l) => l.split(/;\s*$/)).map((l) => l.trim()).filter(Boolean);
+  if (!/^(flowchart|graph)\b/.test(linhas[0] || "")) return null;
+  for (const l of linhas.slice(1)) {
+    if (/^(%%|style|classDef|class|subgraph|end|direction|linkStyle|click)\b/.test(l) || l.startsWith("%%")) continue;
+    let resto = l, antes = [], rotulo = "";
+    while (resto) {
+      const grupo = [];
+      for (; ; ) {
+        const m = NO.exec(resto);
+        if (!m) return nos.size ? montar(nos, ligas) : null;
+        if (!nos.has(m[1]) || m[3]) nos.set(m[1], { id: m[1], texto: (m[3] || ((_a = nos.get(m[1])) == null ? void 0 : _a.texto) || m[1]).trim(), decisao: m[2] ? m[2].startsWith("{") : Boolean((_b = nos.get(m[1])) == null ? void 0 : _b.decisao), x: 0, y: 0, w: 0, h: 0, linhas: [] });
+        grupo.push(m[1]);
+        resto = resto.slice(m[0].length).trim();
+        if (!resto.startsWith("&")) break;
+        resto = resto.slice(1).trim();
+      }
+      for (const a of antes) for (const b of grupo) ligas.push({ de: a, para: b, rotulo, volta: false });
+      const e = LIGA.exec(resto);
+      if (!e || !e[0]) break;
+      rotulo = (e[1] || e[2] || "").trim();
+      antes = grupo;
+      resto = resto.slice(e[0].length);
+    }
+  }
+  return nos.size > 1 ? montar(nos, ligas) : null;
+}
+const W = 176, VAO_X = 22, VAO_Y = 46, MARGEM = 10;
+function montar(mapa, ligas) {
+  var _a;
+  const nos = [...mapa.values()], cor = /* @__PURE__ */ new Map(), nivel = new Map(nos.map((n) => [n.id, 0]));
+  const visitar = (id) => {
+    cor.set(id, 1);
+    for (const l of ligas) if (l.de === id) {
+      if (cor.get(l.para) === 1) l.volta = true;
+      else if (!cor.get(l.para)) visitar(l.para);
+    }
+    cor.set(id, 2);
+  };
+  for (const n of nos) if (!cor.get(n.id)) visitar(n.id);
+  for (let i = 0; i < nos.length; i++) for (const l of ligas) if (!l.volta) nivel.set(l.para, Math.max(nivel.get(l.para), nivel.get(l.de) + 1));
+  const camadas = [];
+  for (const n of nos) {
+    n.linhas = quebrar(n.texto, 25);
+    n.w = W;
+    n.h = 18 + n.linhas.length * 15;
+    (camadas[_a = nivel.get(n.id)] || (camadas[_a] = [])).push(n);
+  }
+  const ordem = /* @__PURE__ */ new Map();
+  for (const c of camadas) {
+    const centro = (n) => {
+      const p = ligas.filter((l) => l.para === n.id && !l.volta).map((l) => ordem.get(l.de) ?? 0);
+      return p.length ? p.reduce((a, b) => a + b, 0) / p.length : 0;
+    };
+    c.sort((a, b) => centro(a) - centro(b));
+    c.forEach((n, i) => ordem.set(n.id, i - (c.length - 1) / 2));
+  }
+  const maior = Math.max(...camadas.map((c) => c.length)), util = maior * W + (maior - 1) * VAO_X;
+  let y = MARGEM;
+  for (const c of camadas) {
+    const larg = c.length * W + (c.length - 1) * VAO_X, alt = Math.max(...c.map((n) => n.h));
+    c.forEach((n, i) => {
+      n.x = MARGEM + (util - larg) / 2 + i * (W + VAO_X);
+      n.y = y + (alt - n.h) / 2;
+    });
+    y += alt + VAO_Y;
+  }
+  const voltas = ligas.filter((l) => l.volta).length, rot = Math.max(0, ...ligas.filter((l) => l.volta).map((l) => l.rotulo ? l.rotulo.length * 6.1 + 18 : 0));
+  return { nos, ligas, largura: util + MARGEM * 2 + (voltas ? 26 + voltas * 12 + rot : 0), altura: y - VAO_Y + MARGEM };
+}
+const NO_TEXTO = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)|(https?:\\/\\/[^\\s)<>`]+)|(?<![\\w/])#(\\d{1,5})\\b", "g");
+function emLinha(h, texto, repo) {
+  const saida = [];
+  let fim = 0, k = 0;
+  for (const m of String(texto).matchAll(NO_TEXTO)) {
+    if (m.index > fim) saida.push(texto.slice(fim, m.index));
+    fim = m.index + m[0].length;
+    const lk = (url, t) => h("a", { key: k++, href: url, target: "_blank", rel: "noopener noreferrer", className: "fc-lk" }, t);
+    saida.push(m[1] != null ? h("code", { key: k++, className: "fc-cod" }, m[1]) : m[2] != null ? h("strong", { key: k++ }, ...emLinha(h, m[2], repo)) : m[3] ? lk(m[4], m[3]) : m[5] ? lk(m[5].replace(/[.,;]$/, ""), m[5].replace(/^https?:\/\//, "")) : lk(`https://git.fragaai.com.br/${repo}/issues/${m[6]}`, `#${m[6]}`));
+  }
+  return fim < texto.length ? [...saida, texto.slice(fim)] : saida;
+}
+function abrirLista(t) {
+  let n = 1, saida = "", resto = t;
+  if (/\n\s*\d+[.)]\s/.test(t) || !/(^|\s)1\. [\s\S]*\s2\. /.test(t)) return t;
+  for (; ; ) {
+    const i = resto.search(new RegExp(`(^|\\s)${n}\\. `));
+    if (i < 0) return saida + resto;
+    saida += resto.slice(0, i) + (saida || i ? "\n" : "");
+    resto = resto.slice(i).trimStart();
+    const p = `${n}. `;
+    saida += p;
+    resto = resto.slice(p.length);
+    n++;
+  }
+}
+function blocos(h, md, repo) {
+  const linhas = abrirLista(String(md || "")).replace(/\r/g, "").split("\n"), saida = [];
+  let i = 0, k = 0;
+  const item = /^(\s*)(?:([-*])|(\d+)[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
+  while (i < linhas.length) {
+    const l = linhas[i];
+    if (!l.trim()) {
+      i++;
+      continue;
+    }
+    if (/^\s*```/.test(l)) {
+      const c = [];
+      i++;
+      while (i < linhas.length && !/^\s*```/.test(linhas[i])) c.push(linhas[i++]);
+      i++;
+      saida.push(h("pre", { key: k++, className: "fc-pre" }, c.join("\n")));
+      continue;
+    }
+    const t = /^#{1,6}\s+(.*)$/.exec(l);
+    if (t) {
+      saida.push(h("h4", { key: k++, className: "fc-h4" }, ...emLinha(h, t[1], repo)));
+      i++;
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      const tab = [];
+      while (i < linhas.length && /^\s*\|.*\|\s*$/.test(linhas[i])) {
+        const cel = linhas[i++].trim().slice(1, -1).split("|").map((c) => c.trim());
+        if (!cel.every((c) => /^:?-+:?$/.test(c))) tab.push(cel);
+      }
+      saida.push(h("div", { key: k++, className: "fc-rola" }, h("table", { className: "fc-tab" }, h("tbody", null, tab.map((r, y) => h("tr", { key: y }, r.map((c, x) => h(y ? "td" : "th", { key: x }, ...emLinha(h, c, repo)))))))));
+      continue;
+    }
+    if (item.test(l)) {
+      const its = [], num = Boolean(item.exec(l)[3]);
+      while (i < linhas.length) {
+        const m = item.exec(linhas[i]);
+        if (!m) {
+          if (linhas[i].trim() && /^\s{2,}/.test(linhas[i]) && its.length) {
+            its[its.length - 1].t += " " + linhas[i++].trim();
+            continue;
+          }
+          break;
+        }
+        its.push({ nivel: Math.min(2, Math.floor(m[1].length / 2)), feito: m[4], t: m[5] });
+        i++;
+      }
+      saida.push(h(num ? "ol" : "ul", { key: k++, className: "fc-lista" }, its.map((x, y) => h("li", { key: y, style: x.nivel ? { marginLeft: `${x.nivel * 16}px` } : void 0 }, x.feito != null ? x.feito === " " ? "☐ " : "☑ " : null, ...emLinha(h, x.t, repo)))));
+      continue;
+    }
+    const p = [];
+    while (i < linhas.length && linhas[i].trim() && !item.test(linhas[i]) && !/^\s*(```|#{1,6}\s|\|)/.test(linhas[i])) p.push(linhas[i++].replace(/^>\s?/, ""));
+    saida.push(h("p", { key: k++, className: "fc-p" }, ...emLinha(h, p.join(" "), repo)));
+  }
+  return saida;
+}
 const GLOBAL_TABS = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -78753,6 +78988,7 @@ export {
   TENANTS,
   THEME,
   VERIFIED_TOOLCALL_FAILOVER_CHAIN,
+  abrirLista,
   acquireCheckoutLock,
   aplicarForgejo,
   apply,
@@ -78760,6 +78996,7 @@ export {
   atividade,
   attachFactoryShadowStyles,
   auditAllHostCommandsIntegrity,
+  blocos,
   buildAutomationFromSession,
   buildBuzzAttentionContract,
   buildBuzzEntityUri,
@@ -78835,6 +79072,10 @@ export {
   isUnsupportedAgentModel,
   kpisVivos,
   lerBoletins,
+  lerFluxo,
+  lerMedidas,
+  lerPassos,
+  lerSecoes,
   linhaDeProducao,
   listActiveLocks,
   listBuzzDocs,
@@ -78859,6 +79100,7 @@ export {
   partesDoBoletim,
   particionarFasesPlacar,
   pedirAoForgejo,
+  percurso,
   persistMcpDiscovery,
   placarComForgejo,
   porAgente,
@@ -78891,10 +79133,12 @@ export {
   scorecardVivo,
   selecionarCategoriaPlacar,
   sendBuzzChatMessageOrWake,
+  situacao,
   sorteados,
   startAutoAgentModelReconciler,
   startOrgfyMcpServer,
   statusEmTodasAsAbas,
+  tempoPorFase,
   tenantParaCategoriaPlacar,
   triageCardWithDecisions,
   triageDiffWithDecisions,
