@@ -343,11 +343,13 @@ export { deveExibirRotuloEixoX } from "./factory/FactoryUsageAndCostPage";
 export {
   PLACAR_SCHEMA_VERSION,
   CATEGORIAS_PLACAR,
+  PLACAR_LIQUID_CSS,
   tenantParaCategoriaPlacar,
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
   formatarDuracaoPlacar,
   decodePlacarBytes,
+  readPlacarSnapshotV1,
 } from "./factory/FactoryLiquidPlacar";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 

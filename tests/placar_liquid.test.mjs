@@ -4,11 +4,13 @@ import { describe, it } from "node:test";
 import {
   PLACAR_SCHEMA_VERSION,
   CATEGORIAS_PLACAR,
+  PLACAR_LIQUID_CSS,
   tenantParaCategoriaPlacar,
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
   formatarDuracaoPlacar,
   decodePlacarBytes,
+  readPlacarSnapshotV1,
 } from "../plugin.js";
 
 describe("FM8-PLACAR-LIQUID-HOLDING", () => {
@@ -65,5 +67,30 @@ describe("FM8-PLACAR-LIQUID-HOLDING", () => {
     assert.equal(decodePlacarBytes(bytes.buffer), sample);
     assert.equal(decodePlacarBytes({ text: sample }), sample);
     assert.equal(decodePlacarBytes(null), null);
+  });
+
+  it("preserva `this` ao chamar ctx.host.readFile em readPlacarSnapshotV1", async () => {
+    const payload = JSON.stringify({
+      schema_version: "1.0",
+      gerado_em: "21/12 22:45",
+      gerado_em_ts: 1797903900,
+      categorias: { holding: { id: "holding", label: "Holding" } },
+    });
+    const host = {
+      ctx: { ok: true },
+      async readFile(_path) {
+        if (!this || !this.ctx?.ok) throw new TypeError("undefined is not an object (evaluating 'this.ctx')");
+        return new TextEncoder().encode(payload).buffer;
+      },
+    };
+    const res = await readPlacarSnapshotV1({ host });
+    assert.equal(res.error, null);
+    assert.equal(res.snapshot?.schema_version, "1.0");
+  });
+
+  it("usa visual nativo da Dark Factory sem Liquid Glass (zero gradientes/blur/box-shadow)", () => {
+    assert.ok(PLACAR_LIQUID_CSS.includes("var(--border)"));
+    assert.ok(PLACAR_LIQUID_CSS.includes("var(--muted-foreground)"));
+    assert.equal(/gradient|backdrop-filter|box-shadow|--nm-glow/i.test(PLACAR_LIQUID_CSS), false);
   });
 });

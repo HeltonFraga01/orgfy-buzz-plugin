@@ -1087,7 +1087,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               )
             ),
 
-            // 0. Complemento Liquid Glass (Fases, Donut PRs, Cadência 7d, Router, Agentes Buzz, Próximas Tarefas)
+            // 0. Blocos do placar versionado no design nativo da Dark Factory (Fases, Donut PRs, Cadência 7d, Router, Agentes Buzz, Próximas Tarefas)
             props.placarSlot || null,
 
             // 1. Acordeão Spot-checks (1:1 CodeDen)
