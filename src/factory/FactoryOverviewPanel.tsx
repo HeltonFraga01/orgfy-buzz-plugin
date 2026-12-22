@@ -6,6 +6,7 @@ import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telem
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { PT_BR } from "../i18n/pt-BR";
 import { renderPipelineDiagram } from "./PipelineDiagram";
+import { renderTurno } from "../overview/BlocosVivos";
 import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdatesFeed";
 
 export interface FactoryOverviewProps {
@@ -45,6 +46,10 @@ export interface FactoryOverviewProps {
   onSendUpdatesToCoo?: (entries: CooUpdateEntry[]) => void;
   sendingCooUpdates?: boolean;
   placarSlot?: any;
+  alertasSlot?: any;
+  linhaSlot?: any;
+  pulsoSlot?: any;
+  prsSlot?: any;
 }
 
 function fmtTokens(n: number | null | undefined): string {
@@ -172,8 +177,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const nextScheduleRows: Array<{ id: string; title: string; when: string; action: () => void }> = [
     {
       id: `coord-cycle-${tenant}`,
-      title: `Coordenador · ${tenantCoordLabel}`,
-      when: status.coordenador === "ativo" ? (status.lastTickAt ? `ciclo ${fmtAge(status.lastTickAt)}` : "ativo") : "parado",
+      title: tenantCoordLabel.includes("despachante") ? "Despachante, chama os agentes" : `Coordenador · ${tenantCoordLabel}`,
+      when: status.coordenador === "ativo" ? (status.lastTickAt ? `visto ${fmtAge(status.lastTickAt)}` : "ativo") : "parado",
       action: () => onNavigateTab?.("automations"),
     },
     ...enabledTenantAutomations.slice(0, 2).map((auto) => ({
@@ -237,6 +242,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
     { className: "of-overview-stack", "data-overview-modular": "true" },
 
     // ── FAIXA ANDON (T78): exibida no topo do Control Room quando houver Andon ativo ──
+    props.alertasSlot || null,
     andonsAtivos.length > 0
       ? h(
           "section",
@@ -314,101 +320,17 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 "data-now-two-rows": "true",
               },
               activeTurns.map((t) => {
-                const turnCrew = (props.liveCrew || []).find((c) => c.pubkey?.toLowerCase() === t.agentPubkey.toLowerCase());
-                return h(
-                  "div",
-                  {
-                    key: `turn-${t.agentPubkey}-${t.channelId}-${t.messageId || t.startedAt}`,
-                    className: "of-now-card",
-                    style: {
-                      borderColor: t.state === "error" ? "rgba(239, 68, 68, 0.42)" : "rgba(96, 165, 250, 0.34)",
-                      background: t.state === "error" ? "rgba(239, 68, 68, 0.05)" : "rgba(59, 130, 246, 0.05)",
-                    },
-                    onClick: () => onOpenTurnInSideChat?.(t),
-                  },
-                  h(
-                    "div",
-                    { style: { display: "flex", alignItems: "center", gap: "7px", minWidth: 0 } },
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        "data-agent-profile-trigger": t.agentName,
-                        title: `Abrir perfil de ${t.agentName} na coluna lateral`,
-                        style: {
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "7px",
-                          flex: 1,
-                          minWidth: 0,
-                          border: "none",
-                          background: "transparent",
-                          color: "inherit",
-                          font: "inherit",
-                          padding: 0,
-                          cursor: props.onOpenAgentProfile ? "pointer" : "inherit",
-                          textAlign: "left",
-                        },
-                        onClick: (e: any) => {
-                          if (!props.onOpenAgentProfile) return;
-                          e.stopPropagation();
-                          props.onOpenAgentProfile({ pubkey: t.agentPubkey, name: t.agentName });
-                        },
-                      },
-                      turnCrew?.picture
-                        ? h("img", { src: turnCrew.picture, alt: t.agentName, style: { width: "18px", height: "18px", borderRadius: "5px", objectFit: "cover", border: "1px solid var(--status-running)", flexShrink: 0 } })
-                        : h("span", { className: "of-dot", "data-tone": t.state === "error" ? "failed" : "running" }),
-                      h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 } }, t.agentName)
-                    ),
-                    props.onOpenAgentActivity &&
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "of-btn",
-                          "data-variant": "ghost",
-                          title: `Ver atividade / Transcript ao vivo de ${t.agentName}`,
-                          "aria-label": `Ver atividade de ${t.agentName}`,
-                          style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
-                          onClick: (e: any) => {
-                            e.stopPropagation();
-                            props.onOpenAgentActivity!({
-                              pubkey: t.agentPubkey,
-                              name: t.agentName,
-                              channelId: t.channelId || status.tenantManifest?.canal || undefined,
-                            });
-                          },
-                        },
-                        "Atividade"
-                      ),
-                    onInterruptTurn && t.stoppable &&
-                      h(
-                        "button",
-                        {
-                          type: "button",
-                          className: "of-btn",
-                          "data-variant": "danger",
-                          style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
-                          onClick: (e: any) => {
-                            e.stopPropagation();
-                            onInterruptTurn(t);
-                          },
-                        },
-                        "Parar"
-                      )
-                  ),
-                  h(
-                    "div",
-                    { className: "of-muted", style: { fontSize: "11px", lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: t.stepLabel },
-                    t.stepLabel
-                  ),
-                  h(
-                    "div",
-                    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", fontSize: "10px", color: "var(--muted-foreground)" } },
-                    h("span", { className: "of-mono", style: { color: "var(--status-running)" } }, "⚡ Buzz ao vivo"),
-                    h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(t.startedAt))
-                  )
-                );
+                const membro = (props.liveCrew || []).find((c) => c.pubkey?.toLowerCase() === t.agentPubkey.toLowerCase());
+                return renderTurno(h, {
+                  turno: t,
+                  foto: membro?.picture,
+                  papel: tenantAgents.find((a) => (a.name || "").toLowerCase() === t.agentName.toLowerCase())?.papel,
+                  modelo: membro?.model,
+                  onAbrir: () => onOpenTurnInSideChat?.(t),
+                  onPerfil: () => props.onOpenAgentProfile?.({ pubkey: t.agentPubkey, name: t.agentName }),
+                  onAtividade: props.onOpenAgentActivity && (() => props.onOpenAgentActivity!({ pubkey: t.agentPubkey, name: t.agentName, channelId: t.channelId || status.tenantManifest?.canal || undefined })),
+                  onParar: onInterruptTurn && (() => onInterruptTurn(t)),
+                });
               }),
               status.inProgress.slice(0, 10).map((item) => {
                 const isErr = item.stage === "failed" || item.stage === "reverted";
@@ -472,6 +394,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
         )
       )
     ),
+
+    props.linhaSlot || null,
+    props.pulsoSlot || null,
 
     // ── FEED DE UPDATES PARA O COO (Print 4) ──
     props.onToggleCooUpdates && props.onSendUpdatesToCoo &&
@@ -763,7 +688,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             ),
             h("span", { className: "of-mono of-num of-muted" }, String(openPrs.length))
           ),
-          openPrs.length === 0
+          openPrs.length > 0 && props.prsSlot
+            ? props.prsSlot
+            : openPrs.length === 0
             ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "14px 12px", fontSize: "11.5px" } }, "Nenhum pull request aberto na fábrica.")
             : h(
                 "div",
