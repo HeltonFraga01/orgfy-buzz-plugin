@@ -57082,10 +57082,11 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
       door.z + 0.2
     )
   );
-  const placas2 = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
-  for (const [lugar, id, nome] of placas2) {
+  const e = scene.esteira;
+  const placas2 = [["pronto", quantas(e, "pronto"), "PRONTOS"], ["bench", scene.board.working, "TRABALHANDO"], ["fila", quantas(e, "fila"), "NA FILA"], ["ci", quantas(e, "rodando"), "RODANDO"], ["review", quantas(e, "revisao"), "PARA REVISAR"], ["merge", quantas(e, "aprovado"), "APROVADOS"], ["ship", e.naMainHoje, "HOJE"]];
+  for (const [id, total, nome] of placas2) {
     const z = zona(layout, id);
-    add2(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
+    add2(display(kit, displayCanvas(String(total), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
   }
   add2(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 1.08, 0.54, (layout.bay.x0 + layout.bay.x1) / 2, 0.62, layout.bay.z0 + 0.04, 0));
   if (scene.draining !== null)
@@ -74301,7 +74302,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-forgejo",
     pluginScriptPath: "scripts/forgejo_painel.py",
-    sha256: "5ed507a53b30103b3c48258fa52b5c2697db00acadd9386fc42a6172d9987598"
+    sha256: "dc4fb9ec4f8fe3c6c4a8fa1e8d9a2fc9eb5a03b1294d93e7802afcd7a02c6c30"
   }
 ]);
 const SHA256_K = new Uint32Array([

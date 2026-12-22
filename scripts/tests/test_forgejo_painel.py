@@ -64,6 +64,24 @@ def test_liberar_recusa_sem_escrever(forgejo, card, trecho):
     assert _escritas(chamadas) == []
 
 
+@pytest.mark.parametrize("trava,fechados,passa", [
+    ("SÓ COMEÇAR com o card #7 fechado.", {7}, True),
+    ("SÓ COMEÇAR com os cards #7 e #8 fechados.", {7}, False),
+    ("SÓ COMEÇAR com o card #7 fechado e o sim do Fundador.", {7}, False),
+    ("O texto cita `SÓ COMEÇAR com o card #8 fechado.` no meio.", set(), True),
+])
+def test_dependencia_fechada_destrava_o_botao(forgejo, trava, fechados, passa):
+    respostas, chamadas = forgejo
+    respostas["/repos/orgfy/orgfy/issues/9"] = _card(trava)
+    respostas.update({f"/repos/orgfy/orgfy/issues/{n}": {"state": "closed" if n in fechados else "open"} for n in (7, 8)})
+    if passa:
+        assert fp._fazer({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})["ok"]
+    else:
+        with pytest.raises(fp.ErroPainel, match="só começa com"):
+            fp._fazer({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})
+    assert bool(_escritas(chamadas)) is passa
+
+
 @pytest.mark.parametrize("req", [
     {"acao": "mesclar", "repo": "orgfy/orgfy", "numero": 1}, {"acao": "aprovar", "repo": "orgfy/orgfy", "numero": 1}, {},
     {"acao": "liberar", "repo": "outro/repo", "numero": 1}, {"acao": "liberar", "repo": "orgfy/orgfy", "numero": "1/../2"}, {"acao": "guardar", "repo": "orgfy/orgfy", "numero": True},
