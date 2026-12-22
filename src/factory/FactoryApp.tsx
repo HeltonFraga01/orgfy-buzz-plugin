@@ -15,7 +15,8 @@ import {
 } from "./factory-adapter";
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
 import { aplicarForgejo, filtrarVivo, montarAlertas, pedirAoForgejo, placarComForgejo, reposDaEmpresa, type AcaoForgejo, type ForgejoVivo, type PrVivo } from "../overview/forgejo-vivo";
-import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso } from "../overview/BlocosVivos";
+import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPulso } from "../overview/BlocosVivos";
+import { renderTabelaPrs, type FiltroPr } from "../overview/TabelaPrs";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import {
   readPlacarSnapshotV1,
@@ -614,6 +615,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [forgejoVivo, setForgejoVivo] = React.useState<ForgejoVivo | null>(null);
     const [forgejoErro, setForgejoErro] = React.useState<string | null>(null);
     const [acaoEmCurso, setAcaoEmCurso] = React.useState<string | null>(null);
+    const [filtroPr, setFiltroPr] = React.useState<FiltroPr>("abertos");
+    const [buscaPr, setBuscaPr] = React.useState<string>("");
     const lendoForgejoRef = React.useRef<boolean>(false);
     const forgejoErroRef = React.useRef<string | null>(null);
     const esperaForgejoRef = React.useRef<number>(0);
@@ -2800,12 +2803,12 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const livres = tenantAgents.filter((a: any) => a.categoria === "execucao" && !emTurno.has(a.name)).map((a: any) => String(a.name));
       const acoes = { ocupado: acaoEmCurso, agir: (a: AcaoForgejo) => void agirNoForgejo(a), livres };
       const rostos = [...emTurno].map((nome) => ({ nome, foto: liveCrew.find((c) => c.name === nome)?.picture }));
-      const prs = (vivo?.repos || []).flatMap((r) => r.abertos) as PrVivo[];
+      const prs: PrVivo[] = (vivo?.repos || []).flatMap((r) => [...r.abertos, ...r.mesclados]);
       return {
         alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
         linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
         pulsoSlot: renderPulso(h, vivo, agoraMs),
-        prsSlot: prs.length ? h("div", null, renderPrsVivos(h, prs, acoes, agoraMs)) : null,
+        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes }) : null,
       };
     };
 

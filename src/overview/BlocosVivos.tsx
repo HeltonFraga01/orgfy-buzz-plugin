@@ -94,12 +94,12 @@ const Face = (h: any, r: Rosto, vivo: boolean, pequeno = false) =>
   h("span", { className: "ov-rosto", "data-vivo": String(vivo), "data-p": String(pequeno), title: r.nome }, r.foto ? h("img", { src: r.foto, alt: "" }) : r.nome.replace(/^(OrgFy|Lumen|Conselho)\s+/i, "").slice(0, 2));
 const Link = (h: any, texto: string, url?: string | null, className = "ov-lk") => (url ? h("a", { className, href: url, target: "_blank", rel: "noopener noreferrer", title: texto, onClick: (e: any) => e.stopPropagation() }, texto) : h("span", { className, title: texto }, texto));
 
-function Corrigir(h: any, pr: PrVivo, a: AcoesVivas) {
+export function Corrigir(h: any, pr: PrVivo, a: AcoesVivas) {
   const ocupado = a.ocupado === `corrigir-${pr.repo}-${pr.numero}`;
   return h("select", { className: "ov-sel", "aria-label": `Escolher agente para corrigir o PR ${pr.numero}`, disabled: Boolean(a.ocupado) || !a.livres.length, value: "", onChange: (e: any) => e.target.value && a.agir({ acao: "corrigir", repo: pr.repo, numero: pr.numero, agente: e.target.value }) },
     h("option", { value: "" }, ocupado ? "Chamando…" : a.livres.length ? "Corrigir com…" : "Todos ocupados"), a.livres.map((n) => h("option", { key: n, value: n }, n)));
 }
-const RefazerCi = (h: any, pr: PrVivo, a: AcoesVivas) =>
+export const RefazerCi = (h: any, pr: PrVivo, a: AcoesVivas) =>
   h("button", { type: "button", className: "of-btn", disabled: Boolean(a.ocupado), title: "Traz a main para o ramo do PR e o CI recomeça", onClick: () => a.agir({ acao: "refazer_ci", repo: pr.repo, numero: pr.numero }) }, a.ocupado === `refazer_ci-${pr.repo}-${pr.numero}` ? "Pedindo…" : "Refazer CI");
 
 export function renderAlertas(h: any, alertas: Alerta[], a: AcoesVivas, agoraMs: number) {
