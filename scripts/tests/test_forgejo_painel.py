@@ -212,3 +212,55 @@ def test_cabe_nos_5_segundos_do_app_mesmo_com_forgejo_lento(lento):
         time.sleep(0.2)
     assert "404" in como_o_app({"acao": "ler"})["erro_leitura"]
     assert json.loads((estado / "forgejo_painel_acao.json").read_text())["erro"]
+
+
+def _issue(n, **x):
+    return {"number": n, "title": f"Card {n}", "state": "open", "labels": [{"name": "ideia"}], "html_url": f"u{n}", "body": "", "user": {"login": "agentes"}, "created_at": "2026-12-22T00:00:00Z", "closed_at": None, **x}
+
+
+def test_ficha_junta_card_pr_dependencias_e_filhas(monkeypatch):
+    r = "/repos/orgfy/orgfy"
+    pr = {**_pr_api(90, "2026-12-22T01:00:00Z"), "state": "open", "mergeable": True, "body": "Closes #10", "merged_at": None, "head": {"ref": "ponte/orgfy-orgfy-10", "sha": "b" * 40}}
+    respostas = {
+        f"{r}/issues/90": _issue(90, pull_request={"merged": False}, body="Closes #10"),
+        f"{r}/issues/10": _issue(10, body="SÓ COMEÇAR com o card #7 fechado: y.\nFilha de #5.\n"),
+        f"{r}/issues/10/timeline?limit=50": [
+            {"type": "label", "body": "1", "label": {"name": "ideia"}, "created_at": "2026-12-22T00:00:00Z"},
+            {"type": "label", "body": "", "label": {"name": "ideia"}, "created_at": "2026-12-22T00:30:00Z"},
+            {"type": "label", "body": "1", "label": {"name": "p1"}, "created_at": "2026-12-22T00:30:00Z"},
+            {"type": "label", "body": "1", "label": {"name": "andamento"}, "created_at": "2026-12-22T00:30:00Z"}],
+        f"{r}/issues/10/comments": [{"user": {"login": "a"}, "created_at": "2026-12-22T00:10:00Z", "body": "Estado sincronizado: x"}, {"user": {"login": "a"}, "created_at": "2026-12-22T00:11:00Z", "body": "oi"}],
+        f"{r}/issues?state=all&type=issues&limit=50&q=10": [_issue(10), _issue(11, state="closed", body="Filha de #10."), _issue(12, body="cita #10 de passagem")],
+        f"{r}/issues/7": _issue(7, state="closed"), f"{r}/issues/5": _issue(5), f"{r}/pulls/90": pr, f"{r}/pulls/90/reviews": [], f"{r}/pulls/90/commits?limit=30&files=false&verification=false": [],
+        f"{r}/pulls/90/files?limit=50": [{"filename": "a.py", "additions": 1, "deletions": 0, "status": "changed"}, {"filename": "plugin.js", "additions": 9, "deletions": 9, "status": "changed"}],
+        f"{r}/pulls/90.diff": "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\ndiff --git a/plugin.js b/plugin.js\n@@ -1 +1 @@\n+y\n",
+        f"{r}/commits/{'b' * 40}/status": {"state": "pending", "statuses": []},
+    }
+    monkeypatch.setattr(fp, "api", lambda c, *a: respostas[c])
+    f = fp._montar_ficha("orgfy/orgfy", 90)
+    assert f["numero"] == 10 and [p["numero"] for p in f["prs"]] == [90]
+    assert [h["etapa"] for h in f["historico"]] == ["ideia", "andamento"]
+    assert [c["texto"] for c in f["conversa"]] == ["oi"]
+    assert [(a["numero"], a["fechado"]) for a in f["antes"]] == [(7, True)] and f["mae"]["numero"] == 5 and [x["numero"] for x in f["filhas"]] == [11]
+    assert [(a["nome"], a["trecho"]) for a in f["prs"][0]["arquivos"]] == [("a.py", "@@ -1 +1 @@\n+x"), ("plugin.js", None)]
+
+
+def test_ficha_so_mostra_fala_do_agente(tmp_path, monkeypatch):
+    import sqlite3
+    db = tmp_path / "s.db"
+    with sqlite3.connect(db) as c:
+        c.execute("create table sessions (id text, name text, updated_at text)")
+        c.execute("create table messages (id integer primary key, session_id text, role text, content_json text, created_timestamp real)")
+        c.execute("insert into sessions values ('s', 'OrgFy Atlas · #OrgFy', datetime('now'))")
+        for papel, itens in (("user", [{"type": "text", "text": "[Forgejo orgfy/orgfy#48] x"}]), ("assistant", [{"type": "toolRequest", "toolCall": {"value": {"arguments": {"command": "cat segredo"}}}}]), ("assistant", [{"type": "text", "text": "19 testes passam"}])):
+            c.execute("insert into messages (session_id, role, content_json, created_timestamp) values ('s', ?, ?, 1797900000)", (papel, json.dumps(itens, ensure_ascii=False)))
+    monkeypatch.setattr(fp, "SESSOES", db)
+    s = fp._sessao_do_card("orgfy/orgfy", 48)
+    assert s["agente"] == "OrgFy Atlas" and [f["texto"] for f in s["falas"]] == ["19 testes passam"] and "segredo" not in json.dumps(s)
+    assert fp._sessao_do_card("orgfy/orgfy", 4) is None
+
+
+def test_ficha_cabe_nos_5_segundos_com_forgejo_lento(lento):
+    como_o_app, _ = lento
+    r = como_o_app({"acao": "ficha", "repo": "orgfy/orgfy", "numero": 1})
+    assert r["ok"] and r["ficha"] is None and r["coletando"] is True

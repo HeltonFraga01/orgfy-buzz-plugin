@@ -108,7 +108,7 @@ export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object
   {
     id: "orgfy-forgejo",
     pluginScriptPath: "scripts/forgejo_painel.py",
-    sha256: "527cf15b199d7a5e7d2154e1f8e03d31c7ea55be8d728671432aa039a4ef83d6",
+    sha256: "6e1f3dc93dd843dc4f02cc8ba8a3e2c93afe05dc91f5c4c34aaabb837bcfd70f",
   },
 ]);
 
