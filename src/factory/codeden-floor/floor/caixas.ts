@@ -1,96 +1,93 @@
-// FM8-ANDAR: desenha as caixas da esteira e as faz deslizar de uma estação para a outra quando o Forgejo muda.
-import { BoxGeometry, CylinderGeometry, type Group, Matrix4, MeshBasicMaterial, MeshStandardMaterial } from "three";
+// FM8-ANDAR: desenha as caixas da esteira, as luzes das máquinas do CI e os giroflex. Quem move as caixas é `carregadores.ts`.
+import { AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSide, type Group, Matrix4, MeshBasicMaterial, MeshStandardMaterial } from "three";
 import type { Rgb } from "../oklch";
-import { type Caixa, type CorCaixa, LADO_CAIXA, caixasNoLugar, maquinas } from "../scene/esteira";
+import { type Caixa, type CorCaixa, type Esteira, LADO_CAIXA, maquinas } from "../scene/esteira";
 import type { WorkshopLayout } from "../scene/layout";
+import { Carregadores } from "./carregadores";
+import type { FigureFrame } from "./frames";
 import { Kit, Pool } from "./kit";
 import type { FloorPalette } from "./palette";
 
-type Ponto = { x: number; y: number; z: number };
-interface EmCena { caixa: Caixa; de: Ponto; para: Ponto; inicio: number; sai: boolean }
-const VIAGEM_S = 1.6;
-const suave = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
-
 export const corDaCaixa = (cor: CorCaixa, p: FloorPalette): Rgb => ({ papel: p.paper, espera: p.lamp.amber, rodando: p.blueprint, verde: p.lamp.green, vermelho: p.lamp.red })[cor];
+const GIRO = 4.2;
+
+/** Cor de cada giroflex: vermelho no conserto com PR reprovado; no semáforo, vermelho se a main quebrou e verde se há aprovado para entrar. */
+export function giroflex(caixas: readonly Caixa[], main: Esteira["main"]): { conserto: "vermelho" | null; semaforo: "vermelho" | "verde" | null } {
+  return { conserto: caixas.some((c) => c.lugar === "conserto" && c.cor === "vermelho") ? "vermelho" : null, semaforo: main === "vermelha" ? "vermelho" : caixas.some((c) => c.lugar === "aprovado") ? "verde" : null };
+}
 
 export class Caixas {
   private readonly kit = new Kit();
   private readonly corpo: Pool;
   private readonly fita: Pool;
   private readonly luz: Pool;
-  private readonly cena = new Map<string, EmCena>();
+  private readonly facho: Pool;
+  private readonly gente = new Carregadores();
   private layout: WorkshopLayout | null = null;
-  private aberta = false;
+  private sinais: ReturnType<typeof giroflex> = { conserto: null, semaforo: null };
 
   constructor(grupo: Group) {
-    const cubo = this.kit.own(new BoxGeometry(1, 1, 1));
-    const material = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 }));
+    const cubo = this.kit.own(new BoxGeometry(1, 1, 1)), material = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 }));
+    const cone = this.kit.own(new ConeGeometry(0.2, 0.95, 14, 1, true));
+    cone.translate(0, -0.475, 0);
+    cone.rotateZ(Math.PI / 2);
     this.corpo = new Pool(grupo, cubo, material, { colours: true, cast: true });
     this.fita = new Pool(grupo, cubo, material, { colours: true });
-    this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.075, 0.12, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
+    this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.085, 0.13, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
+    this.facho = new Pool(grupo, cone, this.kit.own(new MeshBasicMaterial({ transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })), { colours: true, order: 3 });
   }
 
-  /** Recebe a cena nova. Caixa que mudou de lugar viaja; a que entrou na main sai pela doca. */
-  atualizar(layout: WorkshopLayout, caixas: readonly Caixa[], naMain: ReadonlySet<string>, t: number, parado: boolean): void {
+  atualizar(layout: WorkshopLayout, e: Esteira, parado: boolean): void {
     this.layout = layout;
-    const agora = new Map(caixasNoLugar(layout, caixas).map((c) => [c.caixa.id, c]));
-    const bancada = layout.seats.bench[0]?.desk;
-    for (const [id, c] of agora) {
-      const tinha = this.cena.get(id), para = { x: c.x, y: c.y, z: c.z };
-      const de = tinha ? this.posicao(tinha, t) : this.aberta && bancada && c.caixa.lugar !== "pronto" ? { ...bancada, y: 0.3 } : para;
-      const igual = tinha && !tinha.sai && tinha.para.x === para.x && tinha.para.z === para.z;
-      this.cena.set(id, igual ? { ...tinha, caixa: c.caixa } : { caixa: c.caixa, de: parado ? para : de, para, inicio: t, sai: false });
-    }
-    for (const [id, c] of this.cena) {
-      if (agora.has(id) || c.sai) continue;
-      if (parado || !naMain.has(id)) this.cena.delete(id);
-      else this.cena.set(id, { ...c, de: this.posicao(c, t), para: { x: layout.bounds.x1 + 0.8, y: 0.24, z: layout.shipDoor.z }, inicio: t, sai: true });
-    }
-    this.aberta = true;
+    this.sinais = giroflex(e.caixas, e.main);
+    this.gente.atualizar(layout, e.caixas, parado);
   }
 
-  private posicao(c: EmCena, t: number): Ponto {
-    const k = suave(Math.min(1, Math.max(0, (t - c.inicio) / VIAGEM_S)));
-    const longe = Math.hypot(c.para.x - c.de.x, c.para.z - c.de.z) > 0.01;
-    const entre = (a: number, b: number) => a + (b - a) * k;
-    return { x: entre(c.de.x, c.para.x), y: entre(c.de.y, c.para.y) + (longe ? Math.sin(k * Math.PI) * 0.9 : 0), z: entre(c.de.z, c.para.z) };
+  animando(): boolean {
+    return this.gente.ocupados() || Boolean(this.sinais.conserto || this.sinais.semaforo) || this.rodando() > 0;
   }
 
-  viajando(t: number): boolean {
-    return [...this.cena.values()].some((c) => t < c.inicio + VIAGEM_S);
+  /** Só conta a caixa que já está dentro da máquina. */
+  private rodando(): number {
+    return [...this.gente.cena.values()].filter((c) => c.caixa.lugar === "rodando" && c.onde === "rodando").length;
   }
 
-  animando(t: number): boolean {
-    return this.viajando(t) || [...this.cena.values()].some((c) => c.caixa.lugar === "rodando");
+  bonecos(t: number, parado: boolean): FigureFrame[] {
+    this.gente.passo(t, parado);
+    return this.gente.bonecos();
+  }
+
+  private girar(x: number, y: number, z: number, cor: Rgb | null, apagada: Rgb, t: number, tamanho: number): void {
+    this.luz.push(new Matrix4().makeScale(tamanho, tamanho, tamanho).setPosition(x, y, z), cor ?? [apagada[0] * 0.5, apagada[1] * 0.5, apagada[2] * 0.5]);
+    if (cor) for (const meia of [0, Math.PI]) this.facho.push(new Matrix4().makeRotationY(t * GIRO + meia).scale({ x: tamanho, y: tamanho, z: tamanho } as any).setPosition(x, y, z), cor);
   }
 
   desenhar(p: FloorPalette, t: number, luz: number, parado: boolean): void {
-    const tom = (rgb: Rgb, f = 1): Rgb => [rgb[0] * f * luz, rgb[1] * f * luz, rgb[2] * f * luz];
-    this.corpo.begin(); this.fita.begin(); this.luz.begin();
-    for (const [id, c] of this.cena) {
-      if (c.sai && t >= c.inicio + VIAGEM_S) { this.cena.delete(id); continue; }
-      const { x, y, z } = this.posicao(c, t), alto = LADO_CAIXA * (c.caixa.cor === "papel" ? 0.3 : 0.8), cor = corDaCaixa(c.caixa.cor, p);
-      this.corpo.push(new Matrix4().makeScale(LADO_CAIXA, alto, LADO_CAIXA).setPosition(x, y + alto / 2, z), tom(c.caixa.cor === "papel" ? p.paper : p.wood));
-      if (c.caixa.cor === "papel") continue;
+    const tom = (rgb: Rgb): Rgb => [rgb[0] * luz, rgb[1] * luz, rgb[2] * luz], giro = parado ? 0.6 : t;
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.begin();
+    for (const { caixa, pos: { x, y, z } } of this.gente.cena.values()) {
+      const papel = caixa.cor === "papel", alto = LADO_CAIXA * (papel ? 0.3 : 0.8), cor = corDaCaixa(caixa.cor, p);
+      this.corpo.push(new Matrix4().makeScale(LADO_CAIXA, alto, LADO_CAIXA).setPosition(x, y + alto / 2, z), tom(papel ? p.paper : p.wood));
+      if (papel) continue;
       this.fita.push(new Matrix4().makeScale(LADO_CAIXA + 0.012, alto * 0.34, LADO_CAIXA + 0.012).setPosition(x, y + alto * 0.55, z), tom(cor));
       this.fita.push(new Matrix4().makeScale(LADO_CAIXA * 0.34, 0.012, LADO_CAIXA + 0.014).setPosition(x, y + alto + 0.002, z), tom(cor));
     }
-    // A luz de cada máquina: acesa e pulsando só com um CI rodando dentro dela.
-    if (this.layout) {
-      const rodando = [...this.cena.values()].filter((c) => c.caixa.lugar === "rodando" && !c.sai).length;
-      maquinas(this.layout).forEach((m, i) => {
-        const pulso = parado ? 1 : 0.7 + 0.3 * Math.sin(t * 5 + i);
-        this.luz.push(new Matrix4().makeTranslation(m.x + 0.36, 0.955, m.z), tom(i < rodando ? p.lamp.amber : p.steel, i < rodando ? pulso : 0.6));
-      });
+    const l = this.layout;
+    if (l && luz === 1) {
+      const { conserto, semaforo } = this.sinais, rodando = this.rodando();
+      this.girar(l.bay.x1, 1.0, l.bay.z0, conserto && corDaCaixa(conserto, p), p.lamp.red, giro, 1.25);
+      this.girar(l.signalTower.x, 1.46, l.signalTower.z, semaforo && corDaCaixa(semaforo, p), p.steel, giro, 1.25);
+      maquinas(l).forEach((m, i) => this.girar(m.x + 0.36, 0.955, m.z, i < rodando ? p.lamp.amber : null, p.steel, giro + i, 0.75));
     }
-    this.corpo.end(); this.fita.end(); this.luz.end();
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.end();
   }
 
-  alvos(t: number): { key: string; x: number; y: number; z: number }[] {
-    return [...this.cena.values()].filter((c) => !c.sai).map((c) => ({ key: `caixa:${c.caixa.id}`, ...this.posicao(c, t) }));
+  alvos(): { key: string; x: number; y: number; z: number }[] {
+    return [...this.gente.cena.values()].map((c) => ({ key: `caixa:${c.caixa.id}`, ...c.pos }));
   }
 
   dispose(): void {
-    this.corpo.dispose(); this.fita.dispose(); this.luz.dispose(); this.kit.dispose();
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.dispose();
+    this.kit.dispose();
   }
 }

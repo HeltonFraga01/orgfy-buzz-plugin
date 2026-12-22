@@ -95,7 +95,7 @@ export function sceneEvents(prev: Scene | null, next: Scene): Transition[] {
       out.push({ kind: "handoff", agent: builder, from: ref(bench), to: ref(to) });
       continue;
     }
-    if (a.role === "builder" && prev.tickets.ids.includes(item))
+    if (a.role === "builder" && (prev.tickets.ids.includes(item) || prev.esteira.caixas.some((c) => c.id === item && c.lugar === "pronto")))
       out.push({ kind: "arrive", key: a.key, to: ref(to) });
   }
 

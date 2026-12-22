@@ -394,7 +394,7 @@ export class Crew {
     const at = (m: Matrix4, v: Vec3) => m.clone().multiply(new Matrix4().makeTranslation(...v));
     const age = t - since;
     const carried = f.carry ?? (f.stamping ? "crate" : null);
-    if (carried)
+    if (carried && !f.caixaPropria)
       this.pool(carried, this.m.clay, { colours: true, cast: true }).push(
         at(upper, carried === "crate" ? [0, 0.32, 0.27] : [0, 0.31, 0.24]),
         carried === "crate" ? p.wood : p.paper,

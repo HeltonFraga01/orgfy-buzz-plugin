@@ -2,7 +2,7 @@
 import type { Box, Point, WorkshopLayout } from "./layout";
 import { DESK } from "./layout";
 
-export type LugarCaixa = "pronto" | "fila" | "rodando" | "conserto" | "revisao" | "aprovado";
+export type LugarCaixa = "pronto" | "fila" | "rodando" | "conserto" | "revisao" | "aprovado" | "main";
 export type CorCaixa = "papel" | "espera" | "rodando" | "verde" | "vermelho";
 /** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. */
 export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string }
@@ -18,9 +18,9 @@ export interface Esteira {
 }
 
 export const ESTEIRA_VAZIA: Esteira = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
-export const NOME_LUGAR: Record<LugarCaixa, string> = { pronto: "Pronto para um agente", fila: "Na fila do CI", rodando: "CI rodando", conserto: "No conserto", revisao: "Em revisão", aprovado: "Aprovado" };
+export const NOME_LUGAR: Record<LugarCaixa, string> = { pronto: "Pronto para um agente", fila: "Na fila do CI", rodando: "CI rodando", conserto: "No conserto", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
 /** Quantas caixas cada lugar desenha; o resto aparece só no número da placa. */
-export const CABEM: Record<LugarCaixa, number> = { pronto: 6, fila: 6, rodando: 3, conserto: 6, revisao: 4, aprovado: 2 };
+export const CABEM: Record<LugarCaixa, number> = { pronto: 6, fila: 6, rodando: 3, conserto: 6, revisao: 4, aprovado: 2, main: 48 };
 export const LADO_CAIXA = 0.32;
 const ALTURA_ESTEIRA = 0.24;
 
@@ -41,6 +41,8 @@ export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): {
     case "rodando": return { ...maquinas(l)[i]!, y: ALTURA_ESTEIRA };
     case "conserto": return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, 3, i, 0.8, 0.8), y: 0 };
     case "revisao": { const m = l.seats.review[i]!.desk!; return { x: m.x + 0.22, y: DESK.h, z: m.z }; }
+    // Pilhas de três, do fundo para a frente, na ordem em que entraram.
+    case "main": { const pilha = Math.floor(i / 3); return { x: zona(l, "ship").x0 + 0.25 + (pilha % 4) * 0.5, y: (i % 3) * LADO_CAIXA * 0.82, z: l.bounds.z0 + 0.5 + Math.floor(pilha / 4) * 0.5 }; }
     case "aprovado": { const m = l.seats.merge[i]!.desk!; return { ...m, y: ALTURA_ESTEIRA }; }
   }
 }

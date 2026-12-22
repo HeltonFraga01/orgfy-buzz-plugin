@@ -427,10 +427,10 @@ function deskFront(layout: WorkshopLayout, s: SeatRef): Point | null {
   return { x: seat.desk.x, z: seat.desk.z + DESK.d / 2 + 0.3 };
 }
 
-/** In front of intake's pallet, where a builder picks up its ticket. */
+/** In front of the ready shelf, where a builder picks up its ticket. */
 function palletFront(layout: WorkshopLayout): Point {
-  const p = layout.pallet;
-  return { x: (p.x0 + p.x1) / 2, z: p.z1 + 0.35 };
+  const p = layout.zones.find((z) => z.id === "pronto")!;
+  return { x: (p.x0 + p.x1) / 2, z: -0.6 };
 }
 
 /** A spot inside the repair bay, a different one for each arrival in turn. */
