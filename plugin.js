@@ -20106,12 +20106,19 @@ function duracao(s) {
   const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60);
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : m > 0 ? `${m}m ${String(t % 60).padStart(2, "0")}s` : `${t}s`;
 }
+const ciPendente = (ci) => (ci == null ? void 0 : ci.fase) === "fila" ? "na fila do CI" : (ci == null ? void 0 : ci.fase) === "rodando" ? "CI rodando" : "CI sem terminar";
+function etapaDoPr(pr) {
+  var _a, _b;
+  if (estadoPr(pr).corrigir) return "conserto";
+  if (((_a = pr.ci) == null ? void 0 : _a.estado) === "pending") return pr.ci.fase === "rodando" ? "rodando" : "fila";
+  return ((_b = pr.revisao) == null ? void 0 : _b.estado) === "APPROVED" && pr.revisao.vale ? "aprovado" : "revisao";
+}
 function estadoPr(pr) {
   var _a, _b, _c, _d, _e;
   if (pr.conflito) return { rotulo: "conflito com a main", tom: "failed", corrigir: true };
   if (falhou((_a = pr.ci) == null ? void 0 : _a.estado)) return { rotulo: "CI vermelho", tom: "failed", corrigir: true };
   if (((_b = pr.revisao) == null ? void 0 : _b.estado) === "REQUEST_CHANGES" && pr.revisao.vale) return { rotulo: "mudança pedida", tom: "waiting", corrigir: true };
-  if (((_c = pr.ci) == null ? void 0 : _c.estado) === "pending") return { rotulo: "CI rodando", tom: "running", corrigir: false };
+  if (((_c = pr.ci) == null ? void 0 : _c.estado) === "pending") return { rotulo: ciPendente(pr.ci), tom: pr.ci.fase === "rodando" ? "running" : "waiting", corrigir: false };
   if (((_d = pr.revisao) == null ? void 0 : _d.estado) === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
   return { rotulo: ((_e = pr.ci) == null ? void 0 : _e.estado) === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
 }
@@ -20260,15 +20267,16 @@ function linhaDeProducao(v2, kanban, tenant, trabalhando, agoraMs) {
   const abertos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.abertos);
   const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
   const hoje = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => b.mesclado - a.mesclado);
-  const rodando = abertos.filter((p) => {
-    var _a;
-    return ((_a = p.ci) == null ? void 0 : _a.estado) === "pending";
-  }), resto = abertos.filter((p) => {
-    var _a;
-    return ((_a = p.ci) == null ? void 0 : _a.estado) !== "pending";
-  });
+  const em = (x) => abertos.filter((p) => etapaDoPr(p) === x).map(doPr);
+  const motivos = /* @__PURE__ */ new Map();
+  for (const p of abertos) if (etapaDoPr(p) === "conserto") motivos.set(estadoPr(p).rotulo, (motivos.get(estadoPr(p).rotulo) || 0) + 1);
+  const nota = [...motivos].map(([m, n]) => `${n} com ${m}`).join(", ");
   const e = (id, nome, cards, total = cards.length) => ({ id, nome, cards, total });
-  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), e("ci", "No CI", rodando.map(doPr)), e("revisao", "Em revisão", resto.map(doPr)), e("main", "Na main hoje", hoje.map(doPr))];
+  const semFase = abertos.filter((p) => {
+    var _a;
+    return etapaDoPr(p) === "fila" && ((_a = p.ci) == null ? void 0 : _a.fase) !== "fila";
+  }).length;
+  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), { ...e("fila", "Na fila do CI", em("fila")), nota: semFase ? `${semFase} pode já estar rodando` : "" }, e("ci", "CI rodando", em("rodando")), { ...e("conserto", "No conserto", em("conserto")), nota }, e("revisao", "Em revisão", em("revisao")), e("aprovado", "Aprovado", em("aprovado")), e("main", "Na main hoje", hoje.map(doPr))];
 }
 function atividade(v2) {
   var _a;
@@ -20324,7 +20332,7 @@ const BLOCOS_VIVOS_CSS = `
 .ov-sel:hover { border-color: var(--primary); } .ov-sel:disabled { opacity: .5; cursor: default; }
 .ov-sel option { color: #111; background: #fff; }
 
-.ov-linha { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.ov-linha { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); position: relative; }
 .ov-et { min-width: 0; position: relative; padding-right: 12px; }
 .ov-trilho { position: relative; height: 14px; margin-bottom: 10px; }
 .ov-et:not(:last-child) .ov-trilho::before { content: ""; position: absolute; top: 6px; left: 20px; right: -6px; height: 2px; border-radius: 2px; background: var(--border-strong); }
@@ -20450,7 +20458,7 @@ function renderTurno(h, p) {
     )
   );
 }
-const COR$1 = { agente: "var(--primary)", ci: "var(--status-running)", revisao: "var(--status-waiting)", main: "var(--status-done)" };
+const COR$1 = { agente: "var(--primary)", fila: "var(--status-waiting)", ci: "var(--status-running)", conserto: "var(--status-failed)", revisao: "var(--status-running)", aprovado: "var(--status-done)", main: "var(--status-done)" };
 function EtapaViva(h, e, rostos, corre, a) {
   const dig = String(e.total).split("");
   const acao = e.id === "ideia" ? "liberar" : e.id === "pronto" ? "guardar" : null;
@@ -20459,6 +20467,7 @@ function EtapaViva(h, e, rostos, corre, a) {
     { key: e.id, className: "ov-et", "data-cheia": String(e.total > 0), "data-corre": String(corre), style: { "--ov-cor": COR$1[e.id] } },
     h("div", { className: "ov-trilho", "aria-hidden": true }, h("span", { className: "ov-no" })),
     h("div", { className: "ov-conta", "aria-label": `${e.nome}: ${e.total}` }, dig.map((d, i) => h("span", { key: `${dig.length - i}-${d}`, "aria-hidden": true }, d))),
+    e.nota && e.total > 0 && h("div", { className: "ov-mudo", style: { fontSize: "11px", marginBottom: "3px" } }, e.nota),
     e.id === "agente" || !e.cards.length ? h("div", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, rostos.length > 0 && h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", marginTop: "10px", paddingLeft: "3px" } }, rostos.map((r) => h("span", { key: r.nome }, Face(h, r, true, true))))) : h(
       "details",
       null,
@@ -20652,6 +20661,14 @@ const REGRA_DO_FILTRO = {
     var _a, _b;
     return !p.mesclado && Boolean((_a = p.revisao) == null ? void 0 : _a.vale) && ((_b = p.revisao) == null ? void 0 : _b.estado) === "APPROVED";
   },
+  fila: (p) => {
+    var _a;
+    return !p.mesclado && ((_a = p.ci) == null ? void 0 : _a.estado) === "pending" && p.ci.fase !== "rodando";
+  },
+  rodando: (p) => {
+    var _a;
+    return !p.mesclado && ((_a = p.ci) == null ? void 0 : _a.fase) === "rodando";
+  },
   verde: (p) => {
     var _a;
     return !p.mesclado && ((_a = p.ci) == null ? void 0 : _a.estado) === "success";
@@ -20661,7 +20678,7 @@ const REGRA_DO_FILTRO = {
   mesclados: (p) => Boolean(p.mesclado),
   todos: () => true
 };
-const FILTROS_PR = [["abertos", "Abertos"], ["aprovados", "Aprovados"], ["verde", "CI verde"], ["vermelho", "CI vermelho"], ["conflito", "Conflito"], ["mesclados", "Mesclados em 7 dias"], ["todos", "Todos"]];
+const FILTROS_PR = [["abertos", "Abertos"], ["aprovados", "Aprovados"], ["fila", "Na fila do CI"], ["rodando", "CI rodando"], ["verde", "CI verde"], ["vermelho", "CI vermelho"], ["conflito", "Conflito"], ["mesclados", "Mesclados em 7 dias"], ["todos", "Todos"]];
 function filtrarPrs(prs, filtro, busca) {
   const termos = busca.toLowerCase().split(/\s+/).filter(Boolean);
   return prs.filter((p) => REGRA_DO_FILTRO[filtro](p) && termos.every((t) => `#${p.numero} ${p.titulo} ${p.autor} ${p.repo} ${p.ramo}`.toLowerCase().includes(t))).sort((a, b) => Number(Boolean(a.mesclado)) - Number(Boolean(b.mesclado)) || (b.mesclado || b.criado || 0) - (a.mesclado || a.criado || 0));
@@ -20708,7 +20725,7 @@ function renderTabelaPrs(h, p) {
           h("td", { style: { minWidth: "220px" }, title: pr.titulo }, tituloLimpo(pr.titulo), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, pr.autor)),
           h("td", { style: { whiteSpace: "nowrap" } }, h("span", { className: "of-pill", "data-tone": e.tom }, e.rotulo)),
           h("td", null, renderSelo(h, (_b = p.boletins) == null ? void 0 : _b.prs[`${pr.repo}#${pr.numero}`])),
-          h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? "rodando" : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
+          h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? ciPendente(pr.ci) : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
           h("td", { style: { whiteSpace: "nowrap" } }, pr.mais == null ? "—" : h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`))),
           h("td", { style: { whiteSpace: "nowrap" }, title: pr.mesclado ? "Da abertura até a main" : "Aberto há" }, pr.criado ? duracao((pr.mesclado || Date.now() / 1e3) - pr.criado) : "—"),
           h("td", { className: "ov-mudo", style: { whiteSpace: "nowrap" } }, dataCurta(pr.criado)),
@@ -20776,7 +20793,7 @@ function checksReais(v2, id) {
   if (!pr) return [];
   if (pr.mesclado) return [{ name: `PR #${pr.numero}`, state: "passed", detail: "Na main" }];
   return [
-    ...(((_a = pr.ci) == null ? void 0 : _a.checks) || []).map((c) => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : "Rodando"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
+    ...(((_a = pr.ci) == null ? void 0 : _a.checks) || []).map((c) => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : c.estado === "pending" ? ciPendente(pr.ci) : "Sem resultado"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
     ((_b = pr.revisao) == null ? void 0 : _b.vale) ? { name: "Revisão", state: pr.revisao.estado === "APPROVED" ? "passed" : "failed", detail: pr.revisao.estado === "APPROVED" ? `Aprovado por ${pr.revisao.por}` : `${pr.revisao.por} pediu mudança` } : { name: "Revisão", state: "pending", detail: "Ainda não veio" },
     { name: "Conflito com a main", state: pr.conflito ? "failed" : "passed", detail: pr.conflito ? "Tem conflito" : "Sem conflito" }
   ];
@@ -74089,7 +74106,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-forgejo",
     pluginScriptPath: "scripts/forgejo_painel.py",
-    sha256: "445034d354dea724f285a245d450395bd17287b5f8f64ad5338a563e3207530e"
+    sha256: "5ed507a53b30103b3c48258fa52b5c2697db00acadd9386fc42a6172d9987598"
   }
 ]);
 const SHA256_K = new Uint32Array([
@@ -74940,7 +74957,7 @@ function situacao(f, agoraS) {
     if (pr.ci.estado === "failure" || pr.ci.estado === "error") return { texto: `CI vermelho no PR #${pr.numero}${quem ? `, ${quem} está mexendo` : ""}`, fase: "devolvido", desde };
     if ((rev == null ? void 0 : rev.estado) === "REQUEST_CHANGES") return { texto: `Voltou ${vezes === 1 ? "1 vez" : `${vezes} vezes`} da revisão${quem ? `, ${quem} está corrigindo` : ", espera conserto"}`, fase: "devolvido", desde: rev.em };
     if ((rev == null ? void 0 : rev.estado) === "APPROVED") return { texto: `PR #${pr.numero} aprovado, falta entrar na main`, fase: "revisao", desde: rev.em };
-    return { texto: pr.ci.estado === "pending" ? `CI rodando no PR #${pr.numero}` : `PR #${pr.numero} espera revisão`, fase: "revisao", desde };
+    return { texto: pr.ci.estado === "pending" ? `PR #${pr.numero}: ${ciPendente(pr.ci)}` : `PR #${pr.numero} espera revisão`, fase: "revisao", desde };
   }
   if (f.etiquetas.includes("bloqueado")) return { texto: "Bloqueado, precisa de decisão", fase: "bloqueado", desde };
   if (f.etiquetas.includes("andamento")) return { texto: quem ? `${quem} está trabalhando` : "Com agente, sem atividade nos últimos 15 minutos", fase: "andamento", desde };

@@ -30,6 +30,7 @@ BASE = "https://git.fragaai.com.br"
 REPOS = ("orgfy/orgfy", "orgfy/orgfy-buzz-plugin", "orgfy/lumen-iptv")
 CANAL = "e445491d-2fb3-4ebd-8e2e-f6813c33fb03"
 TOKEN = Path.home() / ".config" / "orgfy" / "forgejo-agentes.token"
+TOKEN_FILA = TOKEN.with_name("forgejo-esteira.token")  # só leitura da fila do CI; a conta agentes não enxerga as execuções
 PASTA_CARDS = Path.home() / ".local" / "share" / "orgfy" / "cards"
 SESSOES = Path.home() / ".local" / "share" / "goose" / "sessions" / "sessions.db"
 DIAS = 7
@@ -62,9 +63,9 @@ def _ssl() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-def api(caminho: str, metodo: str = "GET", corpo: dict | None = None):
+def api(caminho: str, metodo: str = "GET", corpo: dict | None = None, token: Path | None = None):
     req = urllib.request.Request(BASE + "/api/v1" + caminho, method=metodo, data=json.dumps(corpo).encode() if corpo is not None else None)
-    req.add_header("Authorization", "token " + TOKEN.read_text(encoding="utf-8").strip())
+    req.add_header("Authorization", "token " + (token or TOKEN).read_text(encoding="utf-8").strip())
     req.add_header("Content-Type", "application/json")
     for resta in (1, 0) if metodo == "GET" else (0,):  # escrita nunca é repetida
         try:
@@ -99,6 +100,23 @@ def _ci(repo: str, sha: str) -> dict:
         alvo = str(s.get("target_url") or "")
         checks.append({"nome": str(s.get("context") or "CI").split(" / ")[-1], "estado": s.get("status"), "texto": s.get("description") or "", "duracao_s": _duracao(s.get("description") or ""), "url": BASE + alvo if alvo.startswith("/") else alvo, "em": _ts(s.get("updated_at"))})
     return {"estado": st.get("state") if checks else "sem_ci", "checks": checks}
+
+
+def _marcar_fase(repo: str, por_sha: dict[str, dict]) -> None:
+    """Separa CI na fila de CI rodando. O status do commit diz "pending" nos dois casos; só a lista de execuções distingue."""
+    pendentes = {sha[:8]: ci for sha, ci in por_sha.items() if ci.get("estado") == "pending"}
+    if not pendentes:
+        return
+    try:
+        execucoes = (api(f"/repos/{repo}/actions/tasks?limit=50", token=TOKEN_FILA) or {}).get("workflow_runs") or []
+    except (ErroPainel, OSError):
+        _anotar_falha("fila do CI")
+        return
+    for e in sorted(execucoes, key=lambda e: e["id"]):
+        ci = pendentes.get(str(e.get("head_sha") or "")[:8])
+        if ci is not None:
+            ci["fase"] = {"running": "rodando", "waiting": "fila", "blocked": "fila"}.get(e.get("status"))
+            ci["desde"] = _ts(e.get("run_started_at")) if ci["fase"] == "rodando" else _ts(e.get("created_at"))
 
 
 def _pr(repo: str, p: dict) -> dict:
@@ -144,6 +162,8 @@ def _repo(repo: str, corte: float, conhecidos: list[dict] | None = None, desde: 
         principal = ex.submit(_main, repo)
         fechados = ex.submit(_fechados, repo, corte, conhecidos, desde)
         abertos = list(ex.map(lambda p: _aberto(repo, p), api(f"/repos/{repo}/pulls?state=open&limit=50") or []))
+        historico = principal.result()["historico"]
+        _marcar_fase(repo, {x["sha"]: x["ci"] for x in [*historico, *abertos]})
         return {"repo": repo, "main": principal.result(), "abertos": abertos, "mesclados": sorted(fechados.result(), key=lambda p: -p["mesclado"])}
 
 
@@ -281,9 +301,11 @@ def _pr_completo(repo: str, numero: int) -> dict:
     base = f"/repos/{repo}/pulls/{numero}"
     with ThreadPoolExecutor(4) as ex:
         p, revisoes, arquivos, commits, diff = ex.map(api, (base, base + "/reviews", base + "/files?limit=50", base + "/commits?limit=30&files=false&verification=false", base + ".diff"))
+    ci = _ci(repo, p["head"]["sha"])
+    _marcar_fase(repo, {p["head"]["sha"]: ci})
     trechos = _diff_por_arquivo(diff, "plugin.js" if repo == "orgfy/orgfy-buzz-plugin" else "")
     return {
-        **_pr(repo, p), "aberto": p["state"] == "open", "ci": _ci(repo, p["head"]["sha"]), "conflito": p["state"] == "open" and p.get("mergeable") is False,
+        **_pr(repo, p), "aberto": p["state"] == "open", "ci": ci, "conflito": p["state"] == "open" and p.get("mergeable") is False,
         "revisoes": [{"por": (r.get("user") or {}).get("login") or "", "estado": r["state"], "texto": (r.get("body") or "")[:8000], "em": _ts(r.get("submitted_at")), "vale": r.get("commit_id") == p["head"]["sha"]} for r in revisoes or [] if r.get("state") in ("APPROVED", "REQUEST_CHANGES", "COMMENT")],
         "arquivos": [{"nome": f["filename"], "mais": f["additions"], "menos": f["deletions"], "estado": f["status"], "trecho": trechos.get(f["filename"])} for f in arquivos or []],
         "commits": [{"sha": c["sha"][:8], "titulo": c["commit"]["message"].splitlines()[0][:140], "em": _ts(c["commit"]["committer"]["date"])} for c in commits or []],

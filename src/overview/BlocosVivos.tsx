@@ -37,7 +37,7 @@ export const BLOCOS_VIVOS_CSS = `
 .ov-sel:hover { border-color: var(--primary); } .ov-sel:disabled { opacity: .5; cursor: default; }
 .ov-sel option { color: #111; background: #fff; }
 
-.ov-linha { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.ov-linha { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); position: relative; }
 .ov-et { min-width: 0; position: relative; padding-right: 12px; }
 .ov-trilho { position: relative; height: 14px; margin-bottom: 10px; }
 .ov-et:not(:last-child) .ov-trilho::before { content: ""; position: absolute; top: 6px; left: 20px; right: -6px; height: 2px; border-radius: 2px; background: var(--border-strong); }
@@ -134,13 +134,14 @@ export function renderTurno(h: any, p: TurnoProps) {
         t.queuedCount ? h("span", { className: "ov-mudo", style: { fontSize: "11.5px" } }, `mais ${t.queuedCount} na fila dele`) : null)));
 }
 
-const COR: Record<string, string> = { agente: "var(--primary)", ci: "var(--status-running)", revisao: "var(--status-waiting)", main: "var(--status-done)" };
+const COR: Record<string, string> = { agente: "var(--primary)", fila: "var(--status-waiting)", ci: "var(--status-running)", conserto: "var(--status-failed)", revisao: "var(--status-running)", aprovado: "var(--status-done)", main: "var(--status-done)" };
 function EtapaViva(h: any, e: Etapa, rostos: Rosto[], corre: boolean, a: AcoesVivas) {
   const dig = String(e.total).split("");
   const acao = e.id === "ideia" ? "liberar" : e.id === "pronto" ? "guardar" : null;
   return h("div", { key: e.id, className: "ov-et", "data-cheia": String(e.total > 0), "data-corre": String(corre), style: { "--ov-cor": COR[e.id] } },
     h("div", { className: "ov-trilho", "aria-hidden": true }, h("span", { className: "ov-no" })),
     h("div", { className: "ov-conta", "aria-label": `${e.nome}: ${e.total}` }, dig.map((d, i) => h("span", { key: `${dig.length - i}-${d}`, "aria-hidden": true }, d))),
+    e.nota && e.total > 0 && h("div", { className: "ov-mudo", style: { fontSize: "11px", marginBottom: "3px" } }, e.nota),
     e.id === "agente" || !e.cards.length
       ? h("div", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, rostos.length > 0 && h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", marginTop: "10px", paddingLeft: "3px" } }, rostos.map((r) => h("span", { key: r.nome }, Face(h, r, true, true)))))
       : h("details", null, h("summary", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, h("span", { className: "ov-ver ov-mudo", style: { fontWeight: 400, marginLeft: "7px" } }, "ver")),
