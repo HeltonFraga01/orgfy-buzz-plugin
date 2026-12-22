@@ -18,6 +18,7 @@ import ssl
 import subprocess
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
 import uuid
@@ -195,7 +196,14 @@ def _gravar_json(arquivo: Path, dados: dict) -> None:
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     tmp = arquivo.with_name(f".{arquivo.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    tmp.chmod(0o600)
     os.replace(tmp, arquivo)
+
+
+def _anotar_falha(onde: str) -> None:
+    """A tela recebe só o tipo do erro; o detalhe fica neste arquivo, para diagnóstico."""
+    with open(ESTADO / "forgejo_painel.erros.log", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.now().isoformat(timespec='seconds')} {onde}\n{traceback.format_exc(limit=-4)}\n")
 
 
 def _por_tras(*args: str) -> None:
@@ -222,6 +230,7 @@ def coletar() -> None:
         except ErroPainel as exc:
             novo = {"dados": antes or None, "erro": str(exc)}
         except Exception as exc:  # a tela precisa saber de qualquer falha da coleta
+            _anotar_falha("coleta")
             novo = {"dados": antes or None, "erro": f"A leitura do Forgejo falhou ({type(exc).__name__})"}
         falhas = int(guardado.get("falhas") or 0) + 1 if novo["erro"] else 0
         _gravar_json(destino, {**novo, "falhas": falhas, "tentado_em": time.time()})
@@ -256,13 +265,13 @@ def _resumo(repo: str, i: dict) -> dict:
     return {"repo": repo, "numero": i["number"], "titulo": i["title"], "fechado": i["state"] == "closed", "etiquetas": [r["name"] for r in i.get("labels") or []], "url": i["html_url"]}
 
 
-def _diff_por_arquivo(texto: str) -> dict[str, str]:
-    """Separa o diff por arquivo. Pacote montado e excesso ficam de fora."""
+def _diff_por_arquivo(texto: str, montado: str = "") -> dict[str, str]:
+    """Separa o diff por arquivo. `montado` é o pacote gerado, que o CI compara com a fonte; a tela mostra só a contagem."""
     saida, total = {}, 0
     for bloco in re.split(r"^diff --git ", texto or "", flags=re.M)[1:]:
         nome = bloco.split("\n", 1)[0].split(" b/")[-1].strip()
         corpo = bloco[bloco.find("\n@@") + 1:] if "\n@@" in bloco else ""
-        if nome != "plugin.js" and corpo and total + len(corpo) <= LIMITE_DIFF:
+        if nome != montado and corpo and total + len(corpo) <= LIMITE_DIFF:
             saida[nome] = "\n".join(corpo.splitlines()[:600])
             total += len(saida[nome])
     return saida
@@ -272,10 +281,10 @@ def _pr_completo(repo: str, numero: int) -> dict:
     base = f"/repos/{repo}/pulls/{numero}"
     with ThreadPoolExecutor(4) as ex:
         p, revisoes, arquivos, commits, diff = ex.map(api, (base, base + "/reviews", base + "/files?limit=50", base + "/commits?limit=30&files=false&verification=false", base + ".diff"))
-    trechos = _diff_por_arquivo(diff)
+    trechos = _diff_por_arquivo(diff, "plugin.js" if repo == "orgfy/orgfy-buzz-plugin" else "")
     return {
-        **_pr(repo, p), "aberto": p["state"] == "open", "ci": _ci(repo, p["head"]["sha"]), "conflito": p["state"] == "open" and p.get("mergeable") is False, "corpo": p.get("body") or "",
-        "revisoes": [{"por": (r.get("user") or {}).get("login") or "", "estado": r["state"], "texto": r.get("body") or "", "em": _ts(r.get("submitted_at")), "vale": r.get("commit_id") == p["head"]["sha"]} for r in revisoes or [] if r.get("state") in ("APPROVED", "REQUEST_CHANGES", "COMMENT")],
+        **_pr(repo, p), "aberto": p["state"] == "open", "ci": _ci(repo, p["head"]["sha"]), "conflito": p["state"] == "open" and p.get("mergeable") is False,
+        "revisoes": [{"por": (r.get("user") or {}).get("login") or "", "estado": r["state"], "texto": (r.get("body") or "")[:8000], "em": _ts(r.get("submitted_at")), "vale": r.get("commit_id") == p["head"]["sha"]} for r in revisoes or [] if r.get("state") in ("APPROVED", "REQUEST_CHANGES", "COMMENT")],
         "arquivos": [{"nome": f["filename"], "mais": f["additions"], "menos": f["deletions"], "estado": f["status"], "trecho": trechos.get(f["filename"])} for f in arquivos or []],
         "commits": [{"sha": c["sha"][:8], "titulo": c["commit"]["message"].splitlines()[0][:140], "em": _ts(c["commit"]["committer"]["date"])} for c in commits or []],
     }
@@ -294,8 +303,18 @@ def _pasta_do_card(repo: str, numero: int) -> dict | None:
         return None
 
 
+def _sem_segredo(texto: str) -> str:
+    """Troca por "…" o que parece chave ou token: sequência longa sem espaço com letra e número, e nsec."""
+    texto = re.sub(r"-----BEGIN[\s\S]*?(?:-----END[^-]*-----|$)|nsec1\w+", "…", texto)
+    return re.sub(r"(?<![\w/.-])(?=[\w+/=-]*\d)(?=[\w+/=-]*[A-Za-z])[\w+=-][\w+/=-]{27,}", "…", texto)
+
+
 def _sessao_do_card(repo: str, numero: int) -> dict | None:
-    """Quem trabalha no card e o que disse por último. Só fala do agente: comando e saída não vão para a tela."""
+    """Quem trabalha no card e o que disse por último, para a tela dizer se o card anda.
+
+    Lê só a sessão que recebeu este card, no banco do agente deste mesmo app e usuário. Sai apenas a fala,
+    curta e sem segredo; comando, saída de comando e raciocínio ficam no banco.
+    """
     if not SESSOES.is_file():
         return None
     try:
@@ -307,7 +326,7 @@ def _sessao_do_card(repo: str, numero: int) -> dict | None:
             for bruto, em in c.execute("select content_json, created_timestamp from messages where session_id = ? and role = 'assistant' order by id desc limit 40", (achado[0],)):
                 texto = " ".join(x.get("text", "") for x in json.loads(bruto) if x.get("type") == "text").strip()
                 if texto and len(falas) < 6:
-                    falas.append({"em": em if em < 1e11 else em / 1000, "texto": texto[:400]})
+                    falas.append({"em": em if em < 1e11 else em / 1000, "texto": _sem_segredo(texto)[:400]})
         return {"agente": achado[1].split(" · ")[0], "visto": datetime.fromisoformat(achado[2] + "+00:00").timestamp(), "falas": falas}
     except (sqlite3.Error, ValueError):
         return None
@@ -359,6 +378,8 @@ def coletar_ficha(repo: str, numero: int) -> None:
     except ErroPainel as exc:
         novo = {"ficha": antes.get("ficha"), "erro": str(exc)}
     except Exception as exc:  # a tela precisa saber de qualquer falha da coleta
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        _anotar_falha(f"ficha {repo}#{numero}")
         novo = {"ficha": antes.get("ficha"), "erro": f"A leitura do card falhou ({type(exc).__name__})"}
     _gravar_json(destino, {**novo, "em": time.time()})
 
