@@ -46,6 +46,8 @@ export class Linha {
 
   /** De onde sai uma caixa que acabou de surgir: ideia liberada sai do palete; entrada na main, dos aprovados; PR novo, da mesa do agente. */
   private origem(l: WorkshopLayout, lugar: LugarCaixa): { pos: Ponto; onde: ZoneId } {
+    // Ideia nova desce pela calha do Mirante.
+    if (lugar === "ideia") return { pos: { x: (l.pallet.x0 + l.pallet.x1) / 2, y: 1.7, z: (l.pallet.z0 + l.pallet.z1) / 2 }, onde: "intake" };
     if (lugar === "pronto") return { pos: { x: (l.pallet.x0 + l.pallet.x1) / 2, y: 0.12, z: l.pallet.z1 - 0.2 }, onde: "intake" };
     if (lugar === "main") return { pos: pontoDaCaixa(l, "aprovado", 0), onde: "merge" };
     const mesa = l.seats.bench[Math.min(1, l.seats.bench.length - 1)]!.desk!;

@@ -1,11 +1,12 @@
 // FM8-LINHA: a linha do Forgejo na cena. Boneco é agente de verdade; card pronto e PR aberto são caixas que as máquinas levam de uma estação à outra.
 import type { Box, Point, WorkshopLayout, ZoneId } from "./layout";
 import { DESK, FRENTE, faixaDaEsteira } from "./layout";
+import type { TipoCard } from "./tipos";
 
-export type LugarCaixa = "pronto" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
+export type LugarCaixa = "ideia" | "pronto" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
 export type CorCaixa = "papel" | "espera" | "rodando" | "verde" | "vermelho";
-/** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. `rotulo` troca o número na etiqueta. */
-export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string }
+/** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. `rotulo` troca o número na etiqueta. `tipo` é o do card, também quando a caixa é o PR dele. */
+export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; tipo?: TipoCard | null; urgente?: boolean }
 export interface Esteira {
   caixas: Caixa[];
   ideias: number;
@@ -20,13 +21,13 @@ export interface Esteira {
 /** Quantas rodadas o servidor aceita ao mesmo tempo: `capacity` em `/data/config.yml` do runner do Forgejo. Mudou lá, muda aqui. */
 export const VAGAS_CI = 2;
 export const ESTEIRA_VAZIA: Esteira = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
-export const NOME_LUGAR: Record<LugarCaixa, string> = { pronto: "Pronto para um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
+export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: "Pronto para um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
 /** Quantas caixas cada lugar desenha; o resto aparece só no número da placa. */
-export const CABEM: Record<LugarCaixa, number> = { pronto: 6, conserto: 6, fila: 6, rodando: VAGAS_CI, revisao: 4, aprovado: 2, main: 48 };
+export const CABEM: Record<LugarCaixa, number> = { ideia: 28, pronto: 6, conserto: 6, fila: 6, rodando: VAGAS_CI, revisao: 4, aprovado: 2, main: 48 };
 export const LADO_CAIXA = 0.32;
 export const ALTURA_ESTEIRA = 0.24;
 /** A zona de cada lugar, na ordem do processo. */
-export const ZONA_DO_LUGAR: Record<LugarCaixa, ZoneId> = { pronto: "pronto", conserto: "conserto", fila: "fila", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" };
+export const ZONA_DO_LUGAR: Record<LugarCaixa, ZoneId> = { ideia: "intake", pronto: "pronto", conserto: "conserto", fila: "fila", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" };
 
 export const zona = (l: WorkshopLayout, id: string): Box => {
   const z = l.zones.find((x) => x.id === id)!;
@@ -35,6 +36,9 @@ export const zona = (l: WorkshopLayout, id: string): Box => {
 export const meio = (l: WorkshopLayout, id: string): number => (zona(l, id).x0 + zona(l, id).x1) / 2;
 const grade = (x0: number, z: number, colunas: number, i: number, passoX: number, passoZ: number): Point => ({ x: x0 + (i % colunas) * passoX, z: z - Math.floor(i / colunas) * passoZ });
 const FUNDO = -(FRENTE + 0.35);
+/** A estante das ideias, na parede da esquerda: vagas por prateleira e altura de cada uma. */
+export const ESTANTE = { porAndar: 7, andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
+export const fimDaEstante = (l: WorkshopLayout): number => Math.min(-FRENTE - 0.15, l.bounds.z0 + 0.35 + ESTANTE.porAndar * ESTANTE.passo);
 
 /** As máquinas do CI, uma atrás da outra: uma por vaga do servidor. */
 export const maquinas = (l: WorkshopLayout): Point[] => Array.from({ length: VAGAS_CI }, (_, i) => ({ x: meio(l, "ci"), z: FUNDO - 0.15 - i * 1.3 }));
@@ -42,7 +46,9 @@ export const maquinas = (l: WorkshopLayout): Point[] => Array.from({ length: VAG
 /** Onde fica a caixa `i` de um lugar: chão, esteira, máquina ou mesa. */
 export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): { x: number; y: number; z: number } {
   switch (lugar) {
-    case "pronto": return { ...grade(zona(l, "pronto").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: 0.09 };
+    // Da frente para o fundo, de baixo para cima a partir da altura dos olhos: o mais urgente fica onde se vê primeiro.
+    case "ideia": { const andar = [2, 3, 1, 0][Math.floor(i / ESTANTE.porAndar)]!; return { x: ESTANTE.x, y: ESTANTE.base + andar * ESTANTE.alto, z: fimDaEstante(l) - ESTANTE.passo / 2 - (i % ESTANTE.porAndar) * ESTANTE.passo }; }
+    case "pronto": return { ...grade(zona(l, "pronto").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
     case "conserto": return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, 3, i, 0.8, 0.9), y: 0 };
     case "fila": return { ...grade(zona(l, "fila").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
     case "rodando": return { ...maquinas(l)[i]!, y: ALTURA_ESTEIRA };

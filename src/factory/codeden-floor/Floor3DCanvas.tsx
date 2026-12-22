@@ -18,6 +18,7 @@ import {
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
+import { corDoTipo, nomeDoTipo } from "./scene/tipos";
 import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, VAGAS_CI } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
@@ -38,7 +39,7 @@ const DEMO_PASSO_MS = 7500;
 type Nomes = { po: string; dev: string; qa: string };
 /** O ciclo de hoje, com a volta pelo conserto. `caixa` diz onde o PR está; sem ela, o trabalho está com alguém. */
 const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lugar" | "cor" | "motivo">; agente?: boolean }> = [
-  { texto: (n) => `${n.po} manda uma ideia para a fábrica` },
+  { texto: (n) => `${n.po} manda uma ideia para a fábrica`, caixa: { lugar: "ideia", cor: "papel", motivo: "demonstração" } },
   { texto: () => "A ideia é liberada e fica pronta para um agente", caixa: { lugar: "pronto", cor: "papel", motivo: "Espera um agente livre" } },
   { texto: (n) => `${n.dev} pega o card e programa`, agente: true },
   { texto: () => "O PR abre e espera vaga na fila do CI", caixa: { lugar: "fila", cor: "espera", motivo: "na fila do CI" } },
@@ -171,7 +172,7 @@ export function adaptStatusFor3D(
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
-    caixas: passo?.caixa ? [...reais, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }] : real.caixas,
+    caixas: passo?.caixa ? [...reais, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", ...passo.caixa }] : real.caixas,
   };
   // O robô revisor só aparece quando há PR para ler.
   const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
@@ -968,7 +969,8 @@ export function createFloor3DComponent(ctx: Context) {
               key: `placa-${p.id}`, "data-andar-placa": p.id, ref: (no: HTMLElement | null) => { if (no) etiquetasRef.current.set(`placa:${p.id}`, no); else etiquetasRef.current.delete(`placa:${p.id}`); },
               style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" },
             }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
-          scene.esteira.caixas.filter((c) => c.lugar !== "main" || !c.numero).map((c) =>
+          // Na estante cabem dezenas: ali o número só aparece no card urgente e no apontado.
+          scene.esteira.caixas.filter((c) => !c.numero || (c.lugar !== "main" && (c.lugar !== "ideia" || c.urgente || hoveredKey === `caixa:${c.id}`))).map((c) =>
             h("button", {
               key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
               "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),
@@ -1545,6 +1547,7 @@ export function createFloor3DComponent(ctx: Context) {
             return c ? h("div", { "data-andar-caixa": c.id, style: { position: "absolute", top: "10px", right: "10px", zIndex: 25, width: "276px", borderRadius: "10px", border: `1px solid ${COR_ETIQUETA[c.cor]}`, background: "rgba(18, 20, 26, 0.96)", color: "#f5f3ee", padding: "11px 13px", fontSize: "12px", pointerEvents: "none" } },
               h("strong", { style: { display: "block", fontSize: "13px", lineHeight: 1.35 } }, `${c.numero ? `#${c.numero} ` : ""}${c.titulo}`),
               h("div", { style: { marginTop: "6px" } }, NOME_LUGAR[c.lugar], c.motivo.toLowerCase() !== NOME_LUGAR[c.lugar].toLowerCase() ? `: ${c.motivo}` : ""),
+              (c.tipo || c.lugar === "ideia" || c.lugar === "pronto") && h("div", { style: { marginTop: "4px", display: "flex", alignItems: "center", gap: "6px" } }, h("span", { style: { width: "9px", height: "9px", borderRadius: "2px", background: `rgb(${corDoTipo(c.tipo).map((n) => Math.round(n * 255)).join(",")})` } }), `${nomeDoTipo(c.tipo)}${c.urgente ? ", urgente (p0)" : ""}`),
               h("div", { style: { marginTop: "4px", opacity: 0.7 } }, "Clique para abrir a ficha")) : null;
           }
           const sceneAg = scene.agents.find((a: SceneAgent) => a.key === focusKey || a.sessionId === focusKey) || null;

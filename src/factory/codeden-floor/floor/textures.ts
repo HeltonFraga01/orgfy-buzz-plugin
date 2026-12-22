@@ -1,6 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/textures.ts
 import { providerMark } from "../provider-marks";
 import { oklchToSrgb, type Rgb, srgbToHex } from "../oklch";
+import { type TipoCard, corDoTipo, nomeDoTipo } from "../scene/tipos";
 import { BOOTH, FRENTE, type WorkshopLayout } from "../scene/layout";
 import { canvasOf } from "./kit";
 import type { FloorPalette } from "./palette";
@@ -152,6 +153,38 @@ export function signAtlas(
 }
 
 /** A display: a big number with a caption under it. */
+/** O quadro das ideias: o total e quantas há de cada tipo, com a cor da peça. Serve de legenda. */
+export function quadroDeTipos(total: number, tipos: readonly [TipoCard | null, number][], p: FloorPalette): HTMLCanvasElement {
+  const linha = 52, alto = linha * (tipos.length + 2), canvas = canvasOf(520, alto), ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.fillStyle = hex(p.sign);
+  ctx.fillRect(0, 0, 520, alto);
+  ctx.strokeStyle = hex(p.lane);
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 514, alto - 6);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = hex(p.lamp.amber);
+  ctx.font = `700 64px ${FONT}`;
+  ctx.fillText(String(total), 34, linha * 0.95);
+  ctx.fillStyle = p.signInk;
+  ctx.font = `600 32px ${FONT}`;
+  ctx.fillText(total === 1 ? "ideia na estante" : "ideias na estante", 48 + String(total).length * 40, linha * 0.98);
+  tipos.forEach(([tipo, n], i) => {
+    const y = linha * (i + 2.1);
+    ctx.fillStyle = hex(corDoTipo(tipo));
+    ctx.fillRect(34, y - 15, 30, 30);
+    ctx.fillStyle = p.signInk;
+    ctx.font = `500 32px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(nomeDoTipo(tipo), 84, y);
+    ctx.textAlign = "right";
+    ctx.font = `700 34px ${FONT}`;
+    ctx.fillText(String(n), 486, y);
+    ctx.textAlign = "left";
+  });
+  return canvas;
+}
+
 export function displayCanvas(value: string, caption: string, p: FloorPalette): HTMLCanvasElement {
   const canvas = canvasOf(256, 128);
   const ctx = canvas.getContext("2d");

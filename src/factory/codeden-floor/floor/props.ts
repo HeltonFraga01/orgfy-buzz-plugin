@@ -16,12 +16,13 @@ import { buildDeskProps } from "./desk-meshes";
 import { type SeatUse, seatKey } from "./desk-props";
 import { colour, type Kit } from "./kit";
 import type { FloorPalette } from "./palette";
-import { boardCanvas, closedCanvas, dialCanvas, displayCanvas } from "./textures";
+import { contarTipos } from "../scene/tipos";
+import { boardCanvas, closedCanvas, dialCanvas, displayCanvas, quadroDeTipos } from "./textures";
 import { type BoxSpec, boxes } from "./workshop";
 
 /**
  * Floor mode's live props (#420): what follows the factory's state rather than the layout. The
- * tickets on intake's pallet (at most 8 drawn) and the sign with the full count, the signal
+ * the board with the ideas waiting by type, the signal
  * tower (amber while CI runs), a crate on the belt for each agent merging, the status board over
  * the dock door (merges today, agents working, items waiting on you), the repair bay's crates
  * (at most 3, by kind), the budget dial (hidden without a budget) and, on each occupied desk, the
@@ -37,7 +38,7 @@ export function propsKey(
 ): string {
   return JSON.stringify([
     scene.tickets.ids.length,
-    scene.tickets.items.length,
+    contarTipos(scene.esteira.caixas.filter((c) => c.lugar === "ideia")),
     scene.esteira.main,
     (Object.keys(CABEM) as LugarCaixa[]).map((l) => quantas(scene.esteira, l)),
     scene.shipped,
@@ -95,30 +96,16 @@ export function buildProps(
     for (const m of meshes) if (m) group.add(m);
   };
 
-  // Tickets on the pallet: two piles, at most 8 sheets.
-  const pallet = layout.pallet;
-  const tickets: BoxSpec[] = scene.tickets.items.map((t) => {
-    const pile = t.slot % 2;
-    const level = Math.floor(t.slot / 2);
-    return {
-      x: pallet.x0 + 0.45 + pile * 0.7,
-      y: 0.13 + level * 0.035,
-      z: (pallet.z0 + pallet.z1) / 2 + (t.slot % 3) * 0.03 - 0.03,
-      w: 0.5,
-      h: 0.03,
-      d: 0.36,
-      turn: ((t.slot * 37) % 11) * 0.02 - 0.1,
-    };
-  });
-  add(boxes(kit, unit, kit.matte(p.paper, { roughness: 0.9 }), tickets));
+  // Quantas ideias de cada tipo esperam. A soma é a mesma da placa do chão.
+  const tipos = contarTipos(scene.esteira.caixas.filter((c) => c.lugar === "ideia"));
   add(
     display(
       kit,
-      displayCanvas(String(scene.esteira.ideias), "IDEIAS", p),
-      0.84,
-      0.42,
-      layout.countSign.x,
-      0.9,
+      quadroDeTipos(scene.esteira.ideias, tipos, p),
+      1.3,
+      0.13 * (tipos.length + 2),
+      layout.countSign.x - 0.25,
+      0.62 + 0.065 * (tipos.length + 2),
       layout.countSign.z,
     ),
   );

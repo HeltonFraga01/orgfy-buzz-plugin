@@ -24,7 +24,7 @@ import {
   type WorkshopLayout,
   faixaDaEsteira,
 } from "../scene/layout";
-import { TRILHO, maquinas, meio, zona } from "../scene/esteira";
+import { ESTANTE, TRILHO, fimDaEstante, maquinas, meio, zona } from "../scene/esteira";
 import { hasLaptop } from "./desk-props";
 import { at, type Kit, setColour } from "./kit";
 import type { FloorPalette } from "./palette";
@@ -241,11 +241,14 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     boxes(kit, unit, kit.matte(p.paper), marks),
   );
 
-  // Prontos: prateleira baixa. Fila do CI: duas esteiras de espera. CI: um túnel por vaga do servidor.
+  // Prontos e Fila do CI: duas esteiras de espera cada. CI: um túnel por vaga do servidor.
   const pronto = zona(layout, "pronto"), fila = zona(layout, "fila"), zEstoque = -(FRENTE + 1.2);
-  woodParts.push({ x: (pronto.x0 + pronto.x1) / 2, y: 0.045, z: zEstoque, w: 1.5, h: 0.09, d: 2.4 });
-  for (const x of [fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: zEstoque, w: 0.48, h: 0.22, d: 2.4 });
-  const correias: BoxSpec[] = [fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: zEstoque, w: 0.4, h: 0.02, d: 2.36 }));
+  // Ideias: estante na parede da esquerda, um card por vaga.
+  const fimE = fimDaEstante(layout), largoE = ESTANTE.porAndar * ESTANTE.passo, zE = fimE - largoE / 2;
+  for (let a = 0; a < ESTANTE.andares; a++) darkParts.push({ x: ESTANTE.x, y: ESTANTE.base + a * ESTANTE.alto - 0.02, z: zE, w: 0.44, h: 0.03, d: largoE + 0.06 });
+  for (const z of [fimE + 0.02, zE, fimE - largoE - 0.02]) for (const x of [ESTANTE.x - 0.2, ESTANTE.x + 0.2]) steelParts.push({ x, y: 0.75, z, w: 0.035, h: 1.5, d: 0.035 });
+  for (const x of [pronto.x0 + 0.45, pronto.x0 + 1.2, fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: zEstoque, w: 0.48, h: 0.22, d: 2.4 });
+  const correias: BoxSpec[] = [pronto.x0 + 0.45, pronto.x0 + 1.2, fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: zEstoque, w: 0.4, h: 0.02, d: 2.36 }));
   for (const m of maquinas(layout)) {
     steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.62 });
     correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.46 });
@@ -354,7 +357,7 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     d: 0.14,
   });
   const pallet = layout.pallet;
-  woodParts.push(
+  darkParts.push(
     {
       x: (pallet.x0 + pallet.x1) / 2,
       y: 0.03,

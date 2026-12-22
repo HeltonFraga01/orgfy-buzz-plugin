@@ -2483,4 +2483,6 @@ export { CABEM, caixasNoLugar, placas } from "./factory/codeden-floor/scene/este
 export { workshopLayout } from "./factory/codeden-floor/scene/layout";
 export { sceneOf, sceneSummary } from "./factory/codeden-floor/scene/scene-model";
 export { Linha } from "./factory/codeden-floor/floor/linha";
+export { pecaDoTipo } from "./factory/codeden-floor/floor/pecas";
+export { TIPOS, contarTipos, nomeDoTipo } from "./factory/codeden-floor/scene/tipos";
 export { giroflex } from "./factory/codeden-floor/floor/caixas";

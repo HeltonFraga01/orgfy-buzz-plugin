@@ -3,6 +3,7 @@ import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-a
 import type { ForgejoCard } from "../services/kanban-forgejo";
 import type { Caixa, CorCaixa, Esteira } from "../factory/codeden-floor/scene/esteira";
 import { VAGAS_CI } from "../factory/codeden-floor/scene/esteira";
+import { tipoDoCard } from "../factory/codeden-floor/scene/tipos";
 import { ciPendente, duracao, estadoPr, etapaDoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
 
 export type RaiaQuadro = "intake" | "classify" | "building" | "reviewing" | "merge" | "merged";
@@ -59,10 +60,16 @@ const COR_DA_ETAPA: Record<ReturnType<typeof etapaDoPr>, CorCaixa> = { fila: "es
 /** A linha que o Andar 3D desenha: card pronto e PR aberto viram caixa, pela mesma regra da linha de produção. */
 export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWorkItem[]>, cards: ForgejoCard[], agoraMs: number): Esteira {
   const k = kpisVivos(v, cards, agoraMs), estados = v.repos.map((r) => r.main.ci.estado);
-  const prontos = quadro.classify.map((i): Caixa => ({ id: String(i.id), numero: Number(String(i.id).split("#")[1]), titulo: i.title, lugar: "pronto", cor: "papel", motivo: "Espera um agente livre" }));
+  const porId = new Map(cards.map((c) => [String(c.id), c]));
+  const doCard = (c: ForgejoCard | undefined): Pick<Caixa, "tipo" | "urgente"> => ({ tipo: tipoDoCard(c?.tipo), urgente: c?.prioridade === "p0" });
+  const deCard = (lugar: "ideia" | "pronto", motivo: string) => (i: FactoryWorkItem): Caixa => ({ id: String(i.id), numero: Number(String(i.id).split("#")[1]), titulo: i.title, lugar, cor: "papel", motivo, ...doCard(porId.get(String(i.id))) });
+  const ordem = (i: FactoryWorkItem) => porId.get(String(i.id))?.prioridade || "p9";
+  const porUrgencia = (a: FactoryWorkItem, b: FactoryWorkItem) => ordem(a).localeCompare(ordem(b)) || Number(String(a.id).split("#")[1]) - Number(String(b.id).split("#")[1]);
+  const prontos = [...quadro.intake.slice().sort(porUrgencia).map(deCard("ideia", "ainda não liberada")), ...quadro.classify.slice().sort(porUrgencia).map(deCard("pronto", "Espera um agente livre"))];
+  const cardDoPr = new Map(cards.map((c) => [prDoCard(v, String(c.id)), c]));
   const prs = v.repos.flatMap((r) => r.abertos).map((p): Caixa => {
     const lugar = etapaDoPr(p), motivo = estadoPr(p).rotulo;
-    return { id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar, cor: motivo === "mudança pedida" ? "espera" : COR_DA_ETAPA[lugar], motivo };
+    return { id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar, cor: motivo === "mudança pedida" ? "espera" : COR_DA_ETAPA[lugar], motivo, ...doCard(cardDoPr.get(p)) };
   });
   const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
   const naMain = v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => a.mesclado! - b.mesclado!)

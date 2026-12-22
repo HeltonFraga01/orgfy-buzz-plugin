@@ -3,9 +3,11 @@ import { AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, DoubleSi
 import type { Rgb } from "../oklch";
 import { ALTURA_ESTEIRA, type Caixa, type CorCaixa, type Esteira, LADO_CAIXA, type Ponto, TRILHO, baseDoBraco, maquinas, meio, naBeira } from "../scene/esteira";
 import { type WorkshopLayout, type ZoneId, faixaDaEsteira } from "../scene/layout";
+import { corDoTipo } from "../scene/tipos";
 import { Kit, Pool } from "./kit";
 import { Linha } from "./linha";
 import type { FloorPalette } from "./palette";
+import { type Forma, pecaDoTipo } from "./pecas";
 
 export const corDaCaixa = (cor: CorCaixa, p: FloorPalette): Rgb => ({ papel: p.paper, espera: p.lamp.amber, rodando: p.blueprint, verde: p.lamp.green, vermelho: p.lamp.red })[cor];
 const GIRO = 4.2;
@@ -44,6 +46,7 @@ export class Caixas {
   private readonly brilho: Pool;
   private readonly junta: Pool;
   private readonly luz: Pool;
+  private readonly peca: Record<Forma, Pool>;
   private readonly facho: Pool;
   private readonly todos: Pool[];
   private readonly linha = new Linha();
@@ -64,7 +67,11 @@ export class Caixas {
     this.brilho = new Pool(grupo, cubo, aceso, { colours: true, order: 2 });
     this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.085, 0.13, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
     this.facho = new Pool(grupo, cone, this.kit.own(new MeshBasicMaterial({ transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })), { colours: true, order: 3 });
-    this.todos = [this.corpo, this.fita, this.metal, this.junta, this.brilho, this.luz, this.facho];
+    this.peca = {
+      cubo: new Pool(grupo, cubo, fosco, { colours: true, cast: true }), esfera: new Pool(grupo, this.kit.own(new SphereGeometry(0.5, 16, 12)), fosco, { colours: true, cast: true }),
+      cilindro: new Pool(grupo, this.kit.own(new CylinderGeometry(0.5, 0.5, 1, 16)), fosco, { colours: true, cast: true }), cone: new Pool(grupo, this.kit.own(new ConeGeometry(0.5, 1, 18)), fosco, { colours: true, cast: true }),
+    };
+    this.todos = [...Object.values(this.peca), this.corpo, this.fita, this.metal, this.junta, this.brilho, this.luz, this.facho];
   }
 
   atualizar(layout: WorkshopLayout, e: Esteira, parado: boolean): void {
@@ -86,6 +93,20 @@ export class Caixas {
 
   passo(t: number, parado: boolean): void {
     this.linha.passo(t, parado);
+  }
+
+  /** A peça do tipo, virada para a câmera. */
+  private montar(tipo: Caixa["tipo"], x: number, y: number, z: number, lado: number, tom: (c: Rgb) => Rgb): void {
+    const onde = new Matrix4().makeRotationY(Math.PI / 4).scale(new Vector3(lado, lado, lado)).setPosition(x, y, z);
+    for (const { forma, m, cor } of pecaDoTipo(tipo)) this.peca[forma].push(new Matrix4().multiplyMatrices(onde, m), tom(cor));
+  }
+
+  /** Card que ainda não virou PR: a peça sobre uma base com a luz do tipo; o urgente (p0) tem a base acesa em vermelho. */
+  private card(caixa: Caixa, x: number, y: number, z: number, lado: number, tom: (c: Rgb) => Rgb, luz: number): void {
+    const base = lado * 1.16;
+    this.metal.push(bloco(x, y + 0.014, z, base, 0.028, base), tom([0.13, 0.14, 0.17]));
+    if (luz === 1) this.brilho.push(bloco(x, y + 0.014, z, base + 0.025, caixa.urgente ? 0.036 : 0.012, base + 0.025), caixa.urgente ? [1, 0.16, 0.12] : corDoTipo(caixa.tipo));
+    this.montar(caixa.tipo, x, y + 0.028, z, lado, tom);
   }
 
   private girar(x: number, y: number, z: number, cor: Rgb | null, apagada: Rgb, t: number, tamanho: number): void {
@@ -113,11 +134,12 @@ export class Caixas {
     const tom = (rgb: Rgb): Rgb => [rgb[0] * luz, rgb[1] * luz, rgb[2] * luz], giro = parado ? 0.6 : t;
     for (const q of this.todos) q.begin();
     for (const { caixa, pos: { x, y, z } } of this.linha.cena.values()) {
-      const papel = caixa.cor === "papel", alto = LADO_CAIXA * (papel ? 0.3 : 0.8), cor = corDaCaixa(caixa.cor, p);
-      this.corpo.push(bloco(x, y + alto / 2, z, LADO_CAIXA, alto, LADO_CAIXA), tom(papel ? p.paper : p.wood));
-      if (papel) continue;
+      const alto = LADO_CAIXA * 0.8, cor = corDaCaixa(caixa.cor, p);
+      if (caixa.cor === "papel") { this.card(caixa, x, y, z, LADO_CAIXA * (caixa.lugar === "ideia" ? 0.84 : 1.15), tom, luz); continue; }
+      this.corpo.push(bloco(x, y + alto / 2, z, LADO_CAIXA, alto, LADO_CAIXA), tom(p.wood));
       this.fita.push(bloco(x, y + alto * 0.55, z, LADO_CAIXA + 0.012, alto * 0.34, LADO_CAIXA + 0.012), tom(cor));
       this.fita.push(bloco(x, y + alto + 0.002, z, LADO_CAIXA * 0.34, 0.012, LADO_CAIXA + 0.014), tom(cor));
+      if (caixa.tipo && caixa.lugar !== "main") this.montar(caixa.tipo, x, y + alto, z, LADO_CAIXA * 0.6, tom);
     }
     const l = this.layout;
     if (l && luz === 1) this.maquinas(l, p, giro, parado, tom);
