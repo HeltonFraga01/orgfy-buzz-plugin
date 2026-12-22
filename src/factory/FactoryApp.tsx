@@ -14,7 +14,8 @@ import {
   type FactoryWorkItem,
 } from "./factory-adapter";
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
-import { aplicarForgejo, filtrarVivo, pedirAoForgejo, reposDaEmpresa, type ForgejoVivo } from "../overview/forgejo-vivo";
+import { aplicarForgejo, filtrarVivo, montarAlertas, pedirAoForgejo, placarComForgejo, reposDaEmpresa, type AcaoForgejo, type ForgejoVivo, type PrVivo } from "../overview/forgejo-vivo";
+import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso } from "../overview/BlocosVivos";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import {
   readPlacarSnapshotV1,
@@ -611,7 +612,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
 
     // Forgejo ao vivo: lido na abertura, a cada 30 s com a Visão geral à vista e depois de cada ação.
     const [forgejoVivo, setForgejoVivo] = React.useState<ForgejoVivo | null>(null);
-    const [, setForgejoErro] = React.useState<string | null>(null);
+    const [forgejoErro, setForgejoErro] = React.useState<string | null>(null);
+    const [acaoEmCurso, setAcaoEmCurso] = React.useState<string | null>(null);
     const lendoForgejoRef = React.useRef<boolean>(false);
     const forgejoErroRef = React.useRef<string | null>(null);
     const esperaForgejoRef = React.useRef<number>(0);
@@ -2773,6 +2775,40 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       return seatsList;
     }, [holding, liveCrew, liveChannelAgents, isBoardTenant, telemetry, handleOpenAgentDmInBuzz]);
 
+    const agirNoForgejo = async (pedido: AcaoForgejo) => {
+      setAcaoEmCurso(`${pedido.acao}-${pedido.repo}-${pedido.numero}`);
+      try {
+        notify((await pedirAoForgejo(ctx, pedido)).mensagem || "Feito");
+        await lerForgejo();
+        await refresh(tenant, false, true);
+      } catch (err: any) {
+        notify(String(err?.message || err));
+      } finally {
+        setAcaoEmCurso(null);
+      }
+    };
+    const slotsVivos = () => {
+      const repos = reposDaEmpresa(tenant);
+      if (!repos.length) return {};
+      const agoraMs = Date.now();
+      const vivo = filtrarVivo(forgejoVivo, tenant);
+      const cards = (status.forgejoSnapshot?.cards || []).filter((c) => repos.includes(String(c.id).split("#")[0]));
+      const nomesDoTime = new Set(tenantAgents.map((a: any) => String(a.name || "").toLowerCase()));
+      const turnos = (telemetry?.activeTurns || []).filter((t) => tenant === "board" || nomesDoTime.has(t.agentName.toLowerCase()));
+      const doTime = telemetry ? { ...telemetry, activeTurns: turnos } : undefined;
+      const emTurno = new Set(turnos.map((t) => t.agentName));
+      const livres = tenantAgents.filter((a: any) => a.categoria === "execucao" && !emTurno.has(a.name)).map((a: any) => String(a.name));
+      const acoes = { ocupado: acaoEmCurso, agir: (a: AcaoForgejo) => void agirNoForgejo(a), livres };
+      const rostos = [...emTurno].map((nome) => ({ nome, foto: liveCrew.find((c) => c.name === nome)?.picture }));
+      const prs = (vivo?.repos || []).flatMap((r) => r.abertos) as PrVivo[];
+      return {
+        alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
+        linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
+        pulsoSlot: renderPulso(h, vivo, agoraMs),
+        prsSlot: prs.length ? h("div", null, renderPrsVivos(h, prs, acoes, agoraMs)) : null,
+      };
+    };
+
     const renderNavBtn = (id: FactoryTab, label: string, badge?: string, tone?: "warn" | "danger") =>
       h(
         "button",
@@ -2844,6 +2880,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         },
       },
       h("style", { "data-orgfy-factory-inline-fallback": "true" }, FACTORY_SHADOW_CSS),
+      h("style", null, BLOCOS_VIVOS_CSS),
       h(
         "div",
         {
@@ -3067,9 +3104,10 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     tenant,
                     isBoardTenant,
                     status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
+                    ...slotsVivos(),
                     placarSlot: renderFactoryLiquidPlacar({
                       h,
-                      snapshot: placarSnapshot,
+                      snapshot: placarComForgejo(placarSnapshot, forgejoVivo, Date.now()),
                       loadError: placarError,
                       categoria: placarCategoria,
                       onSelectCategoria: (c) => {
