@@ -74946,14 +74946,24 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const [forgejoVivo, setForgejoVivo] = React.useState(null);
     const [, setForgejoErro] = React.useState(null);
     const lendoForgejoRef = React.useRef(false);
+    const forgejoErroRef = React.useRef(null);
+    const esperaForgejoRef = React.useRef(0);
+    const ultimaLeituraRef = React.useRef(0);
     const lerForgejo = React.useCallback(async () => {
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
+      ultimaLeituraRef.current = Date.now();
       try {
         setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
         setForgejoErro(null);
+        forgejoErroRef.current = null;
+        esperaForgejoRef.current = 0;
       } catch (err) {
-        setForgejoErro(String((err == null ? void 0 : err.message) || err));
+        const motivo = String((err == null ? void 0 : err.message) || err);
+        if (forgejoErroRef.current !== motivo) notify2(`Visão geral sem o Forgejo: ${motivo}`);
+        forgejoErroRef.current = motivo;
+        esperaForgejoRef.current = Math.min(3e5, (esperaForgejoRef.current || 3e4) * 2);
+        setForgejoErro(motivo);
       } finally {
         lendoForgejoRef.current = false;
       }
@@ -74962,7 +74972,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       if (tab !== "overview") return;
       void lerForgejo();
       const t = setInterval(() => {
-        if (typeof document === "undefined" || !document.hidden) void lerForgejo();
+        if ((typeof document === "undefined" || !document.hidden) && Date.now() - ultimaLeituraRef.current >= esperaForgejoRef.current) void lerForgejo();
       }, 3e4);
       return () => clearInterval(t);
     }, [tab, lerForgejo]);
