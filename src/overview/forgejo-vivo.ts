@@ -1,6 +1,9 @@
 // FM8-VISAO-GERAL-VIVA: dados do Forgejo lidos na hora pelo comando `orgfy-forgejo` e ligados aos blocos da Visão geral.
 // O que a esteira antiga deixou parado não entra: sem dado vivo, o bloco diz que não tem dado.
 import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
+import type { BuzzLiveTelemetrySnapshot } from "../factory/buzz-live-telemetry";
+import type { PlacarSnapshotV1 } from "../factory/FactoryLiquidPlacar";
+import type { ForgejoCard, ForgejoSnapshot } from "../services/kanban-forgejo";
 
 export interface CheckVivo { nome: string; estado: string; texto: string; duracao_s: number | null; url: string; em: number | null }
 export interface CiVivo { estado: string; checks: CheckVivo[] }
@@ -53,6 +56,32 @@ export function estadoPr(pr: PrVivo): { rotulo: string; tom: "failed" | "waiting
   return { rotulo: pr.ci?.estado === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
 }
 
+export interface Alerta { id: string; tom: "failed" | "waiting"; area: string; texto: string; desde: number | null; url?: string; pr?: PrVivo }
+
+export function montarAlertas(v: ForgejoVivo | null, erro: string | null, cards: ForgejoCard[], telemetry: BuzzLiveTelemetrySnapshot | undefined, snap: PlacarSnapshotV1 | null, agoraMs: number): Alerta[] {
+  const a: Alerta[] = [];
+  if (erro) a.push({ id: "leitura", tom: "failed", area: "Forgejo", texto: `${erro}. Os números abaixo são da última leitura.`, desde: v?.lido_em ?? null });
+  for (const r of v?.repos || []) {
+    if (falhou(r.main.ci.estado)) a.push({ id: `main-${r.repo}`, tom: "failed", area: "main", texto: `${nomeCurto(r.repo)}: a main está vermelha e nenhum PR entra`, desde: r.main.historico[0]?.em ?? null, url: r.main.ci.checks.find((c) => falhou(c.estado))?.url });
+    for (const pr of r.abertos) {
+      const e = estadoPr(pr);
+      if (e.corrigir) a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url, pr });
+    }
+  }
+  if (v && !v.despachante) a.push({ id: "despachante", tom: "failed", area: "despachante", texto: "O serviço que chama os agentes não respondeu. Card liberado não acorda ninguém", desde: null });
+  for (const c of cards) if (c.etapa === "bloqueado") a.push({ id: c.id, tom: "waiting", area: "card", texto: `${tituloLimpo(c.titulo)}: ${c.motivo_bloqueio || "bloqueado"}`, desde: null, url: c.url || undefined });
+  for (const t of telemetry?.activeTurns || []) {
+    if (t.state === "error") a.push({ id: `e-${t.agentPubkey}`, tom: "failed", area: "agente", texto: `${t.agentName} parou com erro${t.error ? `: ${t.error}` : ""}`, desde: t.startedAt / 1000 });
+    else if (t.startedAt > 0 && agoraMs - t.startedAt > 45 * 60_000) a.push({ id: `l-${t.agentPubkey}`, tom: "waiting", area: "agente", texto: `${t.agentName} está há muito tempo no mesmo turno. Pode ser repetição`, desde: t.startedAt / 1000 });
+  }
+  const ideias = cards.filter((c) => c.etapa === "triagem").length;
+  if (v && ideias && !(telemetry?.activeTurns || []).length && !cards.some((c) => c.etapa === "despacho")) a.push({ id: "fila", tom: "waiting", area: "fila", texto: `Nenhum card pronto e ${ideias} em ideia. Os agentes ficam parados até alguém liberar`, desde: null });
+  const fora = snap?.router?.open_circuits || [];
+  if (snap?.router && !snap.router.ok) a.push({ id: "roteador", tom: "failed", area: "modelos", texto: "O roteador de modelos não respondeu", desde: null });
+  else if (fora.length) a.push({ id: "modelos", tom: "waiting", area: "modelos", texto: `${fora.join(", ")} fora do ar. Os outros seguem atendendo`, desde: null });
+  return a.sort((x, y) => Number(y.tom === "failed") - Number(x.tom === "failed"));
+}
+
 const cardDoPr = (pr: PrVivo, stage: FactoryWorkItem["stage"], step: string, note: string): FactoryWorkItem =>
   ({ id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || pr.revisao?.em || pr.criado || 0) * 1000 }) as unknown as FactoryWorkItem;
 
@@ -90,4 +119,68 @@ export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | nu
     launchAgent: "xyz.orgfy.despachante",
     lastTickAt: v.lido_em * 1000,
   };
+}
+
+/** Corrige no placar os números do Forgejo que o gerador calcula errado por empresa. */
+export function placarComForgejo(snap: PlacarSnapshotV1 | null, v: ForgejoVivo | null, agoraMs: number): PlacarSnapshotV1 | null {
+  if (!snap || !v) return snap;
+  const categorias: any = { ...snap.categorias };
+  for (const [id, tenant] of [["holding", "board"], ["orgfy", "orgfy"], ["lumen", "lumen-iptv"]] as const) {
+    const cat = categorias[id];
+    const repos = filtrarVivo(v, tenant)?.repos || [];
+    if (!cat || !repos.length) continue;
+    const abertos = repos.flatMap((r) => r.abertos), feitos = repos.flatMap((r) => r.mesclados);
+    const dias = Array.from({ length: 7 }, (_, i) => { const d = new Date(agoraMs); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); const fim = new Date(d); fim.setDate(fim.getDate() + 1); return { dia: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`, qtd: feitos.filter((p) => (p.mesclado || 0) * 1000 >= d.getTime() && (p.mesclado || 0) * 1000 < fim.getTime()).length }; });
+    const conta = (f: (p: PrVivo) => boolean) => abertos.filter(f).length;
+    const aprovado = conta((p) => estadoPr(p).rotulo.startsWith("aprovado")), vermelho = conta((p) => falhou(p.ci?.estado)), conflito = conta((p) => Boolean(p.conflito)), rodando = conta((p) => p.ci?.estado === "pending"), semCi = conta((p) => p.ci?.estado === "sem_ci");
+    const verde = Math.max(0, conta((p) => p.ci?.estado === "success" && !p.conflito) - aprovado);
+    const tempos = feitos.filter((p) => p.mesclado && p.criado).map((p) => p.mesclado! - p.criado!).sort((a, b) => a - b);
+    categorias[id] = { ...cat, forgejo: { ...cat.forgejo,
+      main: { sha: repos[0].main.sha, msg: repos[0].main.titulo || "", ci: repos[0].main.ci.estado, url: repos[0].main.url || "" },
+      merges_7d: feitos.length, abertos_count: abertos.length, daily_merges: dias, lead_p50_s: tempos.length ? tempos[Math.floor(tempos.length / 2)] : null,
+      ci_open_ok: conta((p) => p.ci?.estado === "success"), ci_open_total: abertos.length - rodando - semCi,
+      open_counts: { aprovado, ci_verde: verde, conflito, ci_vermelho: vermelho, rodando, sem_ci: semCi },
+      donut_counts: { mesclados: feitos.length, aprovados: aprovado, ci_verde: verde, ci_vermelho: vermelho, pendente: rodando + semCi },
+    } };
+  }
+  return { ...snap, categorias };
+}
+
+export interface Etapa { id: string; nome: string; total: number; cards: Array<{ id: string; repo: string; numero: number; titulo: string; url?: string | null; prioridade?: string | null }> }
+export function linhaDeProducao(v: ForgejoVivo | null, kanban: ForgejoSnapshot | null | undefined, tenant: string, trabalhando: number, agoraMs: number): Etapa[] {
+  const repos = reposDaEmpresa(tenant);
+  const ficha = (c: ForgejoCard) => { const [repo, n] = c.id.split("#"); return { id: c.id, repo, numero: Number(n), titulo: tituloLimpo(c.titulo), url: c.url, prioridade: c.prioridade }; };
+  const na = (e: string) => (kanban?.cards || []).filter((c) => c.etapa === e && repos.includes(c.id.split("#")[0])).map(ficha).sort((a, b) => String(a.prioridade || "p9").localeCompare(String(b.prioridade || "p9")));
+  const doPr = (p: PrVivo) => ({ id: `${p.repo}#${p.numero}`, repo: p.repo, numero: p.numero, titulo: tituloLimpo(p.titulo), url: p.url });
+  const abertos = (v?.repos || []).flatMap((r) => r.abertos);
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
+  const hoje = (v?.repos || []).flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => b.mesclado! - a.mesclado!);
+  const rodando = abertos.filter((p) => p.ci?.estado === "pending"), resto = abertos.filter((p) => p.ci?.estado !== "pending");
+  const e = (id: string, nome: string, cards: Etapa["cards"], total = cards.length): Etapa => ({ id, nome, cards, total });
+  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), e("ci", "No CI", rodando.map(doPr)), e("revisao", "Em revisão", resto.map(doPr)), e("main", "Na main hoje", hoje.map(doPr))];
+}
+
+export interface Evento { id: string; em: number; tom: string; texto: string; quem: string; url: string }
+export function atividade(v: ForgejoVivo | null): Evento[] {
+  const e: Evento[] = [];
+  for (const r of v?.repos || []) {
+    for (const p of r.mesclados) if (p.mesclado) e.push({ id: `m${p.repo}${p.numero}`, em: p.mesclado, tom: "done", texto: `#${p.numero} entrou na main: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+    for (const p of r.abertos) {
+      if (p.criado) e.push({ id: `a${p.repo}${p.numero}`, em: p.criado, tom: "running", texto: `#${p.numero} aberto: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+      if (p.revisao?.em) e.push({ id: `r${p.repo}${p.numero}`, em: p.revisao.em, tom: p.revisao.estado === "APPROVED" ? "done" : "waiting", texto: `#${p.numero} ${p.revisao.estado === "APPROVED" ? "aprovado" : "voltou com mudança pedida"}`, quem: p.revisao.por, url: p.url });
+    }
+    for (const h of r.main.historico) for (const c of h.ci.checks) if (c.em && falhou(c.estado)) e.push({ id: `c${h.sha}${c.nome}`, em: c.em, tom: "failed", texto: `CI da main falhou em ${h.sha}: ${c.nome}`, quem: nomeCurto(r.repo), url: c.url });
+  }
+  return e.sort((a, b) => b.em - a.em);
+}
+
+/** Merges por dia e hora local dos últimos 7 dias: [dia][hora]. */
+export function mapaDeRitmo(v: ForgejoVivo | null, agoraMs: number): Array<{ dia: string; horas: number[]; total: number }> {
+  const feitos = (v?.repos || []).flatMap((r) => r.mesclados).map((p) => new Date((p.mesclado || 0) * 1000));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(agoraMs); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - 6 + i);
+    const horas = Array<number>(24).fill(0);
+    for (const f of feitos) if (f.toDateString() === d.toDateString()) horas[f.getHours()]++;
+    return { dia: `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]} ${String(d.getDate()).padStart(2, "0")}`, horas, total: horas.reduce((a, b) => a + b, 0) };
+  });
 }
