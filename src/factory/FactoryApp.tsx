@@ -16,7 +16,7 @@ import {
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
 import { aplicarForgejo, filtrarVivo, montarAlertas, pedirAoForgejo, placarComForgejo, reposDaEmpresa, type AcaoForgejo, type ForgejoVivo, type PrVivo } from "../overview/forgejo-vivo";
 import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPulso } from "../overview/BlocosVivos";
-import { indicadores, lerBoletins, porAgente, type Boletins } from "../overview/qualidade";
+import { indicadores, porAgente, type Boletins } from "../overview/qualidade";
 import { renderQualidade } from "../overview/BlocoQualidade";
 import { renderTabelaPrs, type FiltroPr } from "../overview/TabelaPrs";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
@@ -101,6 +101,7 @@ import { createTabErrorBoundary } from "../components/TabErrorBoundary";
 import { filterBuzzDocsForTenant, listBuzzDocs, openBuzzBundledPage, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, type BuzzDocsCatalogSnapshot } from "../services/buzz-docs-live";
 import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
+import { lerBoletins } from "../overview/boletins";
 
 type FactoryTab =
   | "holding"
