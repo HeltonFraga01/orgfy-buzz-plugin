@@ -8,6 +8,7 @@ import {
   tenantParaCategoriaPlacar,
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
+  isAgentTurnActive,
   formatarDuracaoPlacar,
   decodePlacarBytes,
   readPlacarSnapshotV1,
@@ -92,5 +93,13 @@ describe("FM8-PLACAR-LIQUID-HOLDING", () => {
     assert.ok(PLACAR_LIQUID_CSS.includes("var(--border)"));
     assert.ok(PLACAR_LIQUID_CSS.includes("var(--muted-foreground)"));
     assert.equal(/gradient|backdrop-filter|box-shadow|--nm-glow/i.test(PLACAR_LIQUID_CSS), false);
+  });
+
+  it("nao marca agente ocioso como ativo apenas por estar online (live.running)", () => {
+    const activePubkeys = new Set(["deadbeef"]);
+    assert.equal(isAgentTurnActive({ pubkey: "abc123", estado: "ociosa", running: true }, undefined, activePubkeys), false);
+    assert.equal(isAgentTurnActive({ pubkey: "deadbeef", estado: "ociosa" }, undefined, activePubkeys), true);
+    assert.equal(isAgentTurnActive({ pubkey: "abc123", estado: "ociosa" }, { stepLabel: "shell" }, activePubkeys), true);
+    assert.equal(isAgentTurnActive({ pubkey: "abc123", estado: "ocupada" }, undefined, new Set()), true);
   });
 });

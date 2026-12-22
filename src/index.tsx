@@ -347,6 +347,7 @@ export {
   tenantParaCategoriaPlacar,
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
+  isAgentTurnActive,
   formatarDuracaoPlacar,
   decodePlacarBytes,
   readPlacarSnapshotV1,

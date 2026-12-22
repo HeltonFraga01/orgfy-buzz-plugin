@@ -92,9 +92,11 @@ export interface PlacarCategoriaData {
     prs: PlacarPrItem[];
   };
   agentes: {
-    ocupadas: number;
-    ociosas: number;
-    sumidas: number;
+    ocupados?: number;
+    ocupadas?: number;
+    ociosas?: number;
+    sumidas?: number;
+    recentes?: number;
     fila: number;
     total_buzz: number;
     sessoes_ativas_2m: number;
@@ -179,6 +181,17 @@ export function selecionarCategoriaPlacar(
 ): PlacarCategoriaData | null {
   if (!snapshot?.categorias) return null;
   return snapshot.categorias[categoria] || snapshot.categorias.holding || snapshot.categorias.orgfy || null;
+}
+
+export function isAgentTurnActive(
+  ag: { pubkey?: string | null; estado?: string | null },
+  turn: unknown,
+  activePubkeys: Set<string>
+): boolean {
+  if (turn) return true;
+  const pk = String(ag?.pubkey || "").toLowerCase();
+  if (pk && activePubkeys.has(pk)) return true;
+  return ag?.estado === "ocupada";
 }
 
 export function particionarFasesPlacar(fases: PlacarFase[] | null | undefined): {
@@ -369,7 +382,8 @@ export function renderFactoryLiquidPlacar(props: FactoryLiquidPlacarProps) {
     const live = liveByName.get(ag.id.toLowerCase());
     const pk = String(ag.pubkey || live?.pubkey || "").toLowerCase();
     const turn = pk ? activeTurns.find((t) => String(t.agentPubkey || "").toLowerCase() === pk) : undefined;
-    const isLiveTurn = Boolean(turn || (pk && activePubkeys.has(pk)) || live?.running);
+    // live?.running indica runner online/ocioso no Buzz, não turno executando agora.
+    const isLiveTurn = isAgentTurnActive({ pubkey: pk, estado: ag.estado }, turn, activePubkeys);
     return {
       ...ag,
       pubkey: pk || undefined,
