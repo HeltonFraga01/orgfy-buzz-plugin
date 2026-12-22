@@ -14,6 +14,7 @@ import {
   type FactoryWorkItem,
 } from "./factory-adapter";
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
+import { montarPmInfo } from "./pm-barra";
 import { aplicarForgejo, filtrarVivo, montarAlertas, pedirAoForgejo, placarComForgejo, reposDaEmpresa, type AcaoForgejo, type ForgejoVivo, type PrVivo } from "../overview/forgejo-vivo";
 import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPulso } from "../overview/BlocosVivos";
 import { indicadores, porAgente, type Boletins } from "../overview/qualidade";
@@ -2635,16 +2636,50 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const masterAgentName = masterLive?.name || holding?.ceoHolding?.nome || "OrgFy Iris";
     const masterTurn = masterLive?.pubkey ? telemetry.byPubkey[masterLive.pubkey.toLowerCase()] || null : null;
 
+    // Caminho real no estado: status.orgfyVision.papeis (manifesto do tenant).
+    const papeisAtuais =
+      status.orgfyVision?.papeis && typeof status.orgfyVision.papeis === "object"
+        ? (status.orgfyVision.papeis as Record<string, string>)
+        : {};
+    // Campo do manifesto: papeis.po (não papeis.pm). Nome exato do PO da empresa.
+    const poNomeAtual = papeisAtuais.po || "";
+
+    // Busca do agente por nome EXATO (never includes: "OrgFy Sol" ≠ "OrgFy Sol PO").
+    function pubkeyDoAgente(nome: string): string {
+      if (!nome) return "";
+      const alvo = nome.toLowerCase();
+      const exato = liveCrew.find((a) => a.name.toLowerCase() === alvo);
+      return exato?.pubkey || "";
+    }
+
     const workspaces =
       holding?.empresas && holding.empresas.length > 0
-        ? holding.empresas.map((e) => ({
-            slug: e.slug,
-            nome: e.workspaceBuzz || e.nome,
-            estagio: e.estagio,
-            canal: e.canal || "",
-            agentesInfo: `${e.agentesProntos}/${e.agentesTotal}`,
-          }))
-        : DEFAULT_WORKSPACES.map((w) => ({ ...w, agentesInfo: "" }));
+        ? holding.empresas.map((e) => {
+            // Cada empresa traz seu próprio PO no dado de holding.empresas (lido do manifesto dela).
+            const pm = montarPmInfo(String(e.po || ""), liveCrew);
+            return {
+              slug: e.slug,
+              nome: e.workspaceBuzz || e.nome,
+              estagio: e.estagio,
+              canal: e.canal || "",
+              agentesInfo: `${e.agentesProntos}/${e.agentesTotal}`,
+              pmNome: pm.nome,
+              poDisponivel: e.po !== undefined,
+              pmPubkey: pm.pubkey,
+              pmAgenteNoApp: pm.agenteNoApp,
+            };
+          })
+        : DEFAULT_WORKSPACES.map((w) => {
+            const pm = montarPmInfo(w.slug === tenant ? poNomeAtual : "", liveCrew);
+            return {
+              ...w,
+              agentesInfo: "",
+              pmNome: pm.nome,
+              poDisponivel: w.slug === tenant,
+              pmPubkey: pm.pubkey,
+              pmAgenteNoApp: pm.agenteNoApp,
+            };
+          });
 
     const isBoardTenant = tenant === "board";
     const activeWorkspace = workspaces.find((w) => w.slug === tenant) || workspaces[0];

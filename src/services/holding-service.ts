@@ -48,6 +48,7 @@ export interface CompanyReadinessItem {
   canalPronto: boolean;
   budgetTokensDiario: number | null;
   cpiMinimo: number | null;
+  po?: string;
   agentesTotal: number;
   agentesProntos: number;
   locksAtivos: number;
@@ -416,6 +417,7 @@ export async function fetchHoldingControlPlane(ctx: Context): Promise<HoldingCon
       workspaceBuzz: String(man?.hierarquia?.workspace_buzz || nome),
       ceoEmpresa,
       reportaA,
+      po: man?.papeis && typeof man.papeis === "object" ? String(man.papeis.po || "") : undefined,
       estagio: pendencias.length === 0 ? "operacional" : estagio,
       canal,
       canalPronto,
