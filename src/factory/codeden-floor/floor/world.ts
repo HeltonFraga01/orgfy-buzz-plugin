@@ -150,7 +150,8 @@ export class FloorWorld {
         )
         .map((a) => a.area as string),
     );
-    const lk = lookout ? lookoutKey(lookout, litPods, palette) : "";
+    const linha = { esteira: scene.esteira, comAgente: scene.board.working };
+    const lk = lookout ? lookoutKey(lookout, litPods, palette) + JSON.stringify(linha) : "";
     if (lk !== this.keys.lookout) {
       this.keys.lookout = lk;
       this.retire(this.lookout, this.lookoutKit);
@@ -158,7 +159,7 @@ export class FloorWorld {
       this.lookoutKit = new Kit();
       this.chuteKit = new Kit();
       if (lookout) {
-        this.lookout.add(buildLookout(lookout, litPods, palette, this.lookoutKit, this.unit));
+        this.lookout.add(buildLookout(lookout, litPods, palette, this.lookoutKit, this.unit, linha));
         this.chute.add(buildChute(lookout, palette, this.chuteKit));
       }
       this.lit.lookout = -1;

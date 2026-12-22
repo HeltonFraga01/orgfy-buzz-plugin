@@ -2955,11 +2955,11 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   });
 
   // SPECSFY: US-001, US-002, US-003, FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, AC-002
-  test("SPEC-0020 T002: Lookout 8 pods Specsfy, trava da calha e Avatares por tier/carga", () => {
+  test("SPEC-0020 T002: Mirante, trava da calha e Avatares por tier/carga", () => {
     const lookoutSrc = fs.readFileSync(path.join(__dirname, "src/factory/codeden-floor/scene/lookout.ts"), "utf8");
     const stationsSrc = fs.readFileSync(path.join(__dirname, "src/factory/codeden-floor/scene/stations.ts"), "utf8");
     const avatarSrc = fs.readFileSync(path.join(__dirname, "src/factory/Avatar3DBuilder.ts"), "utf8");
-    assert.ok(lookoutSrc.includes("SPECSFY_POD_LABELS"), "lookout.ts deve mapear os 8 pods para Specsfy Ato I/II");
+    assert.ok(!lookoutSrc.includes("SPECSFY_POD_LABELS"), "o Mirante só tem posto de agente de verdade");
     assert.ok(stationsSrc.includes("canDescendChute"), "stations.ts deve condicionar descida da calha a Definition + Plan Gate Passed");
     assert.ok(avatarSrc.includes("resolveAvatarTierBadge"), "Avatar3DBuilder.ts deve distinguir tier_1, reviewer_l01 e persistent");
     assert.ok(avatarSrc.includes("spec_ticket") && avatarSrc.includes("gate_crate"), "Avatar3DBuilder.ts deve diferenciar spec_ticket vs gate_crate");

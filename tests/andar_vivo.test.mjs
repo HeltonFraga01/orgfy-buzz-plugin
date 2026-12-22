@@ -170,3 +170,12 @@ describe("Andar 3D com a linha do Forgejo", () => {
     for (const f of ["codeden-floor/Floor3DCanvas.tsx", "Boardroom3DCanvas.tsx"]) assert.ok(!readFileSync(new URL(`../src/factory/${f}`, import.meta.url), "utf8").includes("Em execução"), f);
   });
 });
+
+describe("Mirante", () => {
+  it("mostra a linha lá embaixo e nenhum texto de enfeite", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ler = (f) => readFileSync(new URL(`../src/factory/codeden-floor/${f}`, import.meta.url), "utf8");
+    for (const f of ["floor/lookout.ts", "scene/lookout.ts"]) for (const x of ["PAUTA-0002", "PROTOCOLO A2A", "LUMEN 100%", "CFO / EVM"]) assert.ok(!ler(f).includes(x), `${f} ainda diz "${x}"`);
+    assert.ok(ler("floor/lookout.ts").includes("numerosDaLinha(") && ler("floor/textures.ts").includes("numerosDaLinha("), "maquete e telão leem os mesmos números da fábrica");
+  });
+});

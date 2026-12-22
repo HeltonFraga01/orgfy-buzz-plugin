@@ -90,11 +90,15 @@ export function trajeto(l: WorkshopLayout, de: Ponto, zonaDe: ZoneId | null, par
   return zonaDe ? [{ meio: "desliza", ate: naBeira(l, zonaDe) }, { meio: "braco", ate: naEsteira(l, zonaDe), zona: zonaDe }, ...chega] : chega;
 }
 
-export interface Placa { id: string; nome: string; total: number; alerta: boolean; x: number; y: number; z: number }
-/** Nome e número de cada estação, na ordem do processo, no chão à frente da linha. */
-export function placas(l: WorkshopLayout, e: Esteira, comAgente: number): Placa[] {
+export interface NumeroDaLinha { id: ZoneId; nome: string; total: number; alerta: boolean }
+/** Nome e número de cada estação, na ordem do processo. Fábrica, Mirante e Torre leem daqui. */
+export function numerosDaLinha(e: Esteira, comAgente: number): NumeroDaLinha[] {
   const lista: [ZoneId, string, number][] = [["intake", "Ideias", e.ideias], ["pronto", "Prontos", quantas(e, "pronto")], ["conserto", "Conserto", quantas(e, "conserto")], ["bench", "Com agente", comAgente], ["fila", "Fila do CI", quantas(e, "fila")], ["ci", "CI rodando", quantas(e, "rodando")], ["review", "Revisão", quantas(e, "revisao")], ["merge", "Aprovados", quantas(e, "aprovado")], ["ship", "Na main", e.naMainHoje]];
-  return lista.map(([id, nome, total]) => ({ id, nome, total, alerta: id === "conserto" && total > 0, x: meio(l, id), y: 0, z: 1.25 }));
+  return lista.map(([id, nome, total]) => ({ id, nome, total, alerta: id === "conserto" && total > 0 }));
 }
+
+export interface Placa extends NumeroDaLinha { x: number; y: number; z: number }
+/** Os números da linha no chão, à frente de cada estação. */
+export const placas = (l: WorkshopLayout, e: Esteira, comAgente: number): Placa[] => numerosDaLinha(e, comAgente).map((n) => ({ ...n, x: meio(l, n.id), y: 0, z: 1.25 }));
 
 export const quantas = (e: Esteira, lugar: LugarCaixa): number => e.caixas.filter((c) => c.lugar === lugar).length;

@@ -32,7 +32,7 @@ export function cotovelo(ombro: Ponto, garra: Ponto): Ponto {
 
 const CIMA = new Vector3(0, 1, 0);
 /** Uma barra entre dois pontos. */
-function barra(a: Ponto, b: Ponto, grossura: number): Matrix4 {
+export function barra(a: Ponto, b: Ponto, grossura: number): Matrix4 {
   const eixo = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z), comprimento = eixo.length() || 0.001;
   return new Matrix4().compose(new Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), new Quaternion().setFromUnitVectors(CIMA, eixo.normalize()), new Vector3(grossura, comprimento, grossura));
 }
