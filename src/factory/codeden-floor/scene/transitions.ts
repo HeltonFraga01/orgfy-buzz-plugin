@@ -100,7 +100,6 @@ export function sceneEvents(prev: Scene | null, next: Scene): Transition[] {
   }
 
   const merged = new Set(next.merged);
-  const inBay = new Set(next.bay.flatMap((c) => c.entries.map((e) => e.card.item.id)));
   for (const b of prev.agents) {
     const item = itemOf(b);
     const seat = before(b.key);
@@ -108,7 +107,7 @@ export function sceneEvents(prev: Scene | null, next: Scene): Transition[] {
     if (merged.has(item)) {
       out.push({ kind: "celebrate", agent: b, at: ref(seat) });
       if (seat.station === "merge") out.push({ kind: "ship", from: ref(seat) });
-    } else if (inBay.has(item)) out.push({ kind: "fail", agent: b, at: ref(seat), stays: false });
+    }
   }
   return out;
 }

@@ -9,6 +9,7 @@ import {
 } from "three";
 import { floorSeats, WALL_H, type WorkshopLayout } from "../scene/layout";
 import { LOOKOUT_WALL_H, type LookoutLayout, SLAB_H } from "../scene/lookout";
+import { placas } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { type StoreyFocus, type StoreyId, storeyOf } from "../scene/storeys";
 import { sceneEvents } from "../scene/transitions";
@@ -22,7 +23,8 @@ import { dimTree, Lights } from "./lights";
 import { buildChute, buildLookout, lookoutKey } from "./lookout";
 import { FloorMotion } from "./motion";
 import type { FloorPalette } from "./palette";
-import { bayCrateSpots, buildProps, propsKey } from "./props";
+import { Caixas } from "./caixas";
+import { buildProps, propsKey } from "./props";
 import { seatFrames } from "./seat-frames";
 import { type StoreyPose, StoreyRig } from "./storey-rig";
 import { buildWorkshop } from "./workshop";
@@ -65,6 +67,7 @@ export class FloorWorld {
   private chuteKit = new Kit();
   private readonly shared = new Kit();
   private retired: Kit[] = [];
+  private readonly caixas = new Caixas(this.workshop);
   private readonly unit = this.shared.own(new BoxGeometry(1, 1, 1));
   private readonly windowGeo = this.shared.own(new PlaneGeometry(0.2, 0.15));
   private readonly windowMat = this.shared.own(new MeshBasicMaterial());
@@ -171,6 +174,7 @@ export class FloorWorld {
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
       for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * 0.3);
     }
+    this.caixas.atualizar(layout, scene.esteira.caixas, new Set(scene.merged), t, reduced || scene.stopped);
     this.prevScene = scene;
     this.rebuildProps(t);
   }
@@ -198,6 +202,7 @@ export class FloorWorld {
     if (!scene) return false;
     return (
       this.motion.busy(t) ||
+      (!reduced && this.caixas.animando(t)) ||
       this.storeys.moving(t) ||
       this.capsules.some((s) => t < s + CAPSULE_S) ||
       (Boolean(scene.scout?.filing) && !reduced && !scene.stopped) ||
@@ -235,6 +240,7 @@ export class FloorWorld {
       selected,
       crates: this.motion.crates(t),
     });
+    this.caixas.desenhar(c.palette, t, poses.workshop.light, still);
     this.drawWindows(c, poses);
     this.drawCapsules(c, t, poses, reduced);
     if (this.motion.shipsInFlight(t) !== this.shipping) this.rebuildProps(t);
@@ -312,16 +318,15 @@ export class FloorWorld {
     this.capsulePool.end();
   }
 
-  /** The repair bay's crates as targets keyed `bay:<kind>` (with the Workshop's offset). */
-  crateTargets(): { key: string; x: number; y: number; z: number }[] {
+  placas(): { key: string; x: number; y: number; z: number }[] {
     const c = this.content;
-    if (!c) return [];
+    return c && this.storeys.pose(performance.now() / 1000).workshop.light === 1 ? placas(c.layout, c.scene.esteira, 0).map((p) => ({ key: `placa:${p.id}`, x: p.x, y: p.y, z: p.z })) : [];
+  }
+
+  /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */
+  crateTargets(t = performance.now() / 1000): { key: string; x: number; y: number; z: number }[] {
     const o = this.workshop.position;
-    const spots = bayCrateSpots(c.layout, c.scene.bay.length);
-    return c.scene.bay.slice(0, spots.length).map((crate, i) => {
-      const at = spots[i] as { x: number; z: number };
-      return { key: `bay:${crate.kind}`, x: at.x + o.x, y: o.y, z: at.z + o.z };
-    });
+    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos(t).map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
   }
 
   /**
@@ -347,6 +352,7 @@ export class FloorWorld {
     this.windows.workshop.dispose();
     this.windows.lookout.dispose();
     this.capsulePool.dispose();
+    this.caixas.dispose();
     this.crew.dispose();
     this.shared.dispose();
     this.lights.dispose();

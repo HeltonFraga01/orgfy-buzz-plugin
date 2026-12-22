@@ -315,6 +315,10 @@ export class FloorStage {
       });
       figures.push({ key: crate.key, status: null, foot, head });
     }
+    for (const p of this.world.placas()) {
+      const at = screenAnchor(this.rig.camera, this.viewport, p);
+      figures.push({ key: p.key, status: null, foot: at, head: at });
+    }
     this.events.onFrame(figures, this.rig.pxPerUnit(), this.viewport.width);
   }
 

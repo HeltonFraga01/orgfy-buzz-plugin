@@ -1,8 +1,8 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/scene/scene-model.ts
-import { drainText, type FactoryStatus, type WorkType } from "../contracts-shim";
+import { type FactoryStatus, type WorkType } from "../contracts-shim";
 import type { ViewCard } from "../contracts-shim";
 import { type AgentInputs, type SceneAgent, sceneAgents } from "./agents";
-import { type BayCrate, bayCount, repairBay } from "./repair-bay";
+import { type Esteira, quantas } from "./esteira";
 import { assignSeats, type Seating } from "./seating";
 import { type StationId, type StationTable, stationOf } from "./stations";
 
@@ -40,7 +40,7 @@ export interface Scene {
   agents: SceneAgent[];
   seating: Seating;
   tickets: TicketPile;
-  bay: BayCrate[];
+  esteira: Esteira;
   /** Items merged today: off the floor, only counted. */
   merged: string[];
   /** The counter by the shipping door: merges today, as the figures count them. */
@@ -50,8 +50,6 @@ export interface Scene {
    * person, the same figures the stats strip and the header use.
    */
   board: { working: number; waiting: number };
-  /** Some pull request waits on CI, or CI on the default branch is watched after a merge. */
-  ciRunning: boolean;
   /** Spend against the daily budget, 0..1; null when no budget is set. */
   gauge: number | null;
   /** Dark factory only; `filing` while the scout files its round's issues (capsules drop). */
@@ -89,7 +87,6 @@ export type FloorPlan = (demand: StationDemand) => StationTable;
 /** How many agents want each station. */
 export function stationDemand(requests: readonly { station: StationId }[]): StationDemand {
   const out: StationDemand = {
-    prep: 0,
     bench: 0,
     review: 0,
     merge: 0,
@@ -111,19 +108,17 @@ export function sceneOf(inputs: AgentInputs, prev: Seating | null, plan: FloorPl
   const agents = sceneAgents(inputs);
   const requests = agents.map((a) => ({ key: a.key, station: stationOf(a) }));
   const seating = assignSeats(prev, requests, plan(stationDemand(requests)));
-  const all = [...Object.values(pipeline.stages).flat(), ...pipeline.needsYou];
-  const stopped = f.killSwitch || f.globalKillSwitch || f.loopState === "stopped";
+  const { esteira } = inputs, stopped = esteira.parada;
   return {
     stopped,
     draining: f.drain && !stopped ? f.drain.inFlight : null,
     agents,
     seating,
-    tickets: ticketsOf([...pipeline.stages.intake, ...pipeline.stages.type]),
-    bay: repairBay(pipeline),
+    tickets: ticketsOf(pipeline.stages.intake),
+    esteira,
     merged: pipeline.stages.merged.filter((c) => c.item.stage === "merged").map((c) => c.item.id),
-    shipped: f.limits.autoMerge ? f.mergesToday : f.stats.mergedToday,
-    board: { working: f.activeSessions, waiting: pipeline.needsPerson },
-    ciRunning: all.some((c) => c.pr?.state === "waiting_ci" || c.item.stage === "watching"),
+    shipped: esteira.naMainHoje,
+    board: { working: f.activeSessions, waiting: esteira.esperandoVoce },
     gauge: budgetGauge(f),
     scout:
       f.mode === "dark_factory" && f.scout
@@ -136,32 +131,19 @@ export function sceneOf(inputs: AgentInputs, prev: Seating | null, plan: FloorPl
   };
 }
 
-const STATION_WORDS: [StationId[], string][] = [
-  [["prep", "bench"], "com agente"],
-  [["review"], "em revisão"],
-  [["merge"], "na fila de merge"],
-];
-
-/**
- * The scene in words, for the live caption that stands in for the canvas: "4 building, 1 in
- * review, 3 merged today, 1 waiting for approval, 2 in the repair bay." Full counts, drawn or not.
- */
+/** A cena em palavras, com os mesmos números das placas. */
 export function sceneSummary(scene: Scene): string {
-  const parts: string[] = [];
-  const add = (n: number, text: string) => {
-    if (n > 0) parts.push(`${n} ${text}`);
-  };
-  add(scene.tickets.ids.length, "em ideia");
-  const work = scene.agents.filter((a) => a.card);
-  for (const [stations, words] of STATION_WORDS)
-    add(work.filter((a) => stations.includes(stationOf(a))).length, words);
-  add(scene.shipped, "na main hoje");
-  add(scene.agents.filter((a) => a.status === "approval").length, "esperando aprovação");
-  add(bayCount(scene.bay), "no conserto");
-  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "Ninguém trabalhando agora."];
-  if (scene.draining !== null) {
-    lines.push(`${drainText(scene.draining)}; a entrada está fechada até a fábrica voltar.`);
-  }
-  if (scene.stopped) lines.push("A fábrica está parada.");
-  return lines.join(" ");
+  const e = scene.esteira, partes: string[] = [];
+  const add = (n: number, um: string, varios = um) => { if (n > 0) partes.push(`${n} ${n === 1 ? um : varios}`); };
+  add(e.ideias, "em ideia");
+  add(quantas(e, "pronto"), "pronto", "prontos");
+  add(scene.board.working, "com agente");
+  add(quantas(e, "fila"), "na fila do CI");
+  add(quantas(e, "rodando"), "com CI rodando");
+  add(quantas(e, "conserto"), "no conserto");
+  add(quantas(e, "revisao"), "em revisão");
+  add(quantas(e, "aprovado"), "aprovado", "aprovados");
+  add(e.naMainHoje, "na main hoje");
+  add(e.esperandoVoce, "esperando você");
+  return `${partes.length ? partes.join(", ") : "Nada na linha agora"}.${e.main === "vermelha" ? " A main está vermelha e nada entra." : ""}${e.parada ? " O despachante parou e nenhum agente é chamado." : ""}`;
 }

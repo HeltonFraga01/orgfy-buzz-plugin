@@ -33,7 +33,7 @@ export type DeskProp =
   | "pen";
 
 /** Stations whose desks carry a laptop: everyone there works at a computer. */
-const LAPTOP_STATIONS: ReadonlySet<StationId> = new Set(["prep", "bench", "review", "pm"]);
+const LAPTOP_STATIONS: ReadonlySet<StationId> = new Set(["bench", "review", "pm"]);
 
 /** Whether a desk at `station` has a laptop on it (seated or not, so the room stays alike). */
 export const hasLaptop = (station: StationId): boolean => LAPTOP_STATIONS.has(station);
@@ -42,11 +42,9 @@ export const hasLaptop = (station: StationId): boolean => LAPTOP_STATIONS.has(st
 export function deskProps(station: StationId, use: SeatUse | undefined): DeskProp[] {
   if (!use) return [];
   switch (station) {
-    case "prep":
+    case "bench":
       if (use.step === "reproducing") return ["jar", "magnifier"];
       if (use.step === "analyzing") return ["whiteboard", "notes"];
-      return [];
-    case "bench":
       if (use.type === "bug") return ["toolbox", "wrench"];
       if (use.type === "feature") return ["toolbox", "blueprint"];
       return ["toolbox"];

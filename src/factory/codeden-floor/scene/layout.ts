@@ -15,7 +15,7 @@ import type { StationId, StationTable, Tile } from "./stations";
  * back in). Pure.
  */
 
-export type ZoneId = "intake" | "prep" | "bench" | "review" | "merge" | "ship";
+export type ZoneId = "intake" | "pronto" | "bench" | "fila" | "ci" | "review" | "merge" | "ship";
 
 /** Seats sit this far apart in x. */
 export const SEAT_PITCH = 1;
@@ -38,6 +38,8 @@ const AREA_SEATS = 8;
 
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
+/** Zonas só de caixas, sem lugar para boneco. */
+const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, fila: 1.65, ci: 1.5 };
 const LEFT_MARGIN = 0.3;
 const RIGHT_MARGIN = 0.4;
 /** Room behind the last row of figures, before the back wall. */
@@ -146,7 +148,6 @@ export interface WorkshopLayout {
 }
 
 const STATION_ORDER: StationId[] = [
-  "prep",
   "bench",
   "review",
   "merge",
@@ -157,12 +158,14 @@ const STATION_ORDER: StationId[] = [
 ];
 
 const ZONES: { id: ZoneId; label: string; station: StationId | null }[] = [
-  { id: "intake", label: "INTAKE", station: null },
-  { id: "prep", label: "PREP · RED", station: "prep" },
-  { id: "bench", label: "BUILD · GREEN", station: "bench" },
-  { id: "review", label: "REVIEW · GATE III", station: "review" },
-  { id: "merge", label: "MERGE · DLQ", station: "merge" },
-  { id: "ship", label: "SHIP · L-22", station: "ship" },
+  { id: "intake", label: "IDEIAS", station: null },
+  { id: "pronto", label: "PRONTOS", station: null },
+  { id: "bench", label: "COM AGENTE", station: "bench" },
+  { id: "fila", label: "FILA DO CI", station: null },
+  { id: "ci", label: "CI RODANDO", station: null },
+  { id: "review", label: "REVISÃO", station: "review" },
+  { id: "merge", label: "APROVADOS", station: "merge" },
+  { id: "ship", label: "NA MAIN", station: "ship" },
 ];
 
 const clampLimit = (n: number) =>
@@ -171,13 +174,11 @@ const clampLimit = (n: number) =>
 /** Seats each station starts with for agent limit `n`. */
 export function startingSeats(n: number): Record<StationId, number> {
   const N = clampLimit(n);
-  const half = Math.ceil(N / 2);
   return {
-    prep: half,
     bench: N,
-    review: N,
-    merge: N,
-    ship: half,
+    review: 4,
+    merge: 2,
+    ship: 2,
     pm: 1,
     scout: 1,
     area: AREA_SEATS,
@@ -187,7 +188,7 @@ export function startingSeats(n: number): Record<StationId, number> {
 /** Seats per row for a station that starts with `start` seats. */
 function colsFor(station: StationId, start: number): number {
   if (station === "pm" || station === "scout") return 1;
-  return Math.min(ROW_SEATS, Math.max(2, start));
+  return station === "bench" ? Math.min(ROW_SEATS, Math.max(2, start)) : 2;
 }
 
 /** Enough seats for `want`, adding whole rows past `have`. */
@@ -197,7 +198,7 @@ function grow(have: number, want: number, cols: number): number {
 
 const rowsOf = (seats: number, cols: number) => Math.ceil(seats / cols);
 const zoneWidth = (id: ZoneId, cols: number) =>
-  id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH;
+  LARGURA_CAIXAS[id] ?? (id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH);
 
 /** The z of a row's desk centre; rows go back from the front walkway. */
 export const deskZ = (row: number) => -(WALKWAY + DESK.d / 2) - row * ROW_PITCH;
@@ -293,7 +294,7 @@ export function workshopLayout(
 
   const intake = zones[0] as LayoutZone;
   const merge = zones.find((z) => z.id === "merge") as LayoutZone;
-  const prep = zones.find((z) => z.id === "prep") as LayoutZone;
+  const pronto = zones.find((z) => z.id === "pronto") as LayoutZone;
   const doorX = (intake.x0 + intake.x1) / 2 - 0.2;
   const pallet: Box = {
     x0: doorX - 0.8,
@@ -321,7 +322,7 @@ export function workshopLayout(
     signalTower: { x: merge.x0 + TOWER_W / 2, z: deskZ(0) },
     // At the front of the right wall, clear of the booth at its back.
     shipDoor: { z: -0.95, w: 1.2 },
-    budgetDial: { x: (prep.x0 + prep.x1) / 2 },
+    budgetDial: { x: (pronto.x0 + pronto.x1) / 2 },
     walk: { x0: 0, z0: 0, cell: WALK_CELL, cols: 0, rows: 0, blocked: [] },
   };
   layout.walk = walkGrid(layout);
@@ -340,7 +341,8 @@ function prevWidth(layout: WorkshopLayout, id: ZoneId): number {
 /** The furniture nobody walks through: desks and belts, the pallet, the repair bay, the booth. */
 export function furniture(layout: WorkshopLayout): Box[] {
   const out: Box[] = [layout.pallet, layout.bay, layout.booth];
-  for (const s of ["prep", "bench", "review", "merge"] as const) {
+  for (const z of layout.zones) if (LARGURA_CAIXAS[z.id]) out.push({ x0: z.x0, x1: z.x1, z0: -3.8, z1: -WALKWAY });
+  for (const s of ["bench", "review", "merge"] as const) {
     for (const seat of layout.seats[s]) {
       if (!seat.desk) continue;
       const w = s === "merge" ? SEAT_PITCH : DESK.w;

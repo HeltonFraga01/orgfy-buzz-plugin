@@ -10,14 +10,14 @@ import {
 } from "three";
 import type { Rgb } from "../oklch";
 import type { WorkshopLayout } from "../scene/layout";
-import type { BayCrate } from "../scene/repair-bay";
+import { CABEM, type LugarCaixa, quantas, zona } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { buildDeskProps } from "./desk-meshes";
 import { type SeatUse, seatKey } from "./desk-props";
 import { colour, type Kit } from "./kit";
 import type { FloorPalette } from "./palette";
 import { boardCanvas, closedCanvas, dialCanvas, displayCanvas } from "./textures";
-import { BELT_TOP, type BoxSpec, boxes } from "./workshop";
+import { type BoxSpec, boxes } from "./workshop";
 
 /**
  * Floor mode's live props (#420): what follows the factory's state rather than the layout. The
@@ -38,11 +38,11 @@ export function propsKey(
   return JSON.stringify([
     scene.tickets.ids.length,
     scene.tickets.items.length,
-    scene.ciRunning,
+    scene.esteira.main,
+    (Object.keys(CABEM) as LugarCaixa[]).map((l) => quantas(scene.esteira, l)),
     scene.shipped,
     scene.board,
     scene.gauge === null ? null : Math.round(scene.gauge * 100),
-    scene.bay.map((c) => [c.kind, c.entries.length]),
     scene.draining !== null,
     [...occupied],
     layout.bounds,
@@ -79,18 +79,8 @@ function display(
   return mesh;
 }
 
-const CRATE_SIZE = 0.3;
 /** A repair bay crate's size. */
 export const BAY_CRATE = { w: 0.42, h: 0.34, d: 0.42 };
-
-/** Where the repair bay's crates stand (at most three), in the bay's order. */
-export function bayCrateSpots(layout: WorkshopLayout, n: number): { x: number; z: number }[] {
-  const bay = layout.bay;
-  return Array.from({ length: Math.min(3, n) }, (_, i) => ({
-    x: bay.x0 + 0.55 + i * 0.7,
-    z: bay.z0 + 0.75 + (i % 2) * 0.35,
-  }));
-}
 
 export function buildProps(
   scene: Scene,
@@ -124,7 +114,7 @@ export function buildProps(
   add(
     display(
       kit,
-      displayCanvas(String(scene.tickets.ids.length), "IN INTAKE", p),
+      displayCanvas(String(scene.esteira.ideias), "IDEIAS", p),
       0.56,
       0.28,
       layout.countSign.x,
@@ -133,13 +123,13 @@ export function buildProps(
     ),
   );
 
-  // The signal tower: red over amber over green, amber lit while CI runs.
+  // O semáforo da main: verde passou, âmbar com CI em curso, vermelho falhou. Apagado, o Forgejo não informou.
   const tower = layout.signalTower;
   const lampGeo = kit.own(new CylinderGeometry(0.06, 0.06, 0.1, 20));
   const lamps: [Rgb, boolean][] = [
-    [p.lamp.green, false],
-    [p.lamp.amber, scene.ciRunning],
-    [p.lamp.red, false],
+    [p.lamp.green, scene.esteira.main === "verde"],
+    [p.lamp.amber, scene.esteira.main === "rodando"],
+    [p.lamp.red, scene.esteira.main === "vermelha"],
   ];
   lamps.forEach(([rgb, lit], i) => {
     const m = new MeshStandardMaterial({
@@ -157,21 +147,6 @@ export function buildProps(
   cap.position.set(tower.x, 1.03 + 3 * 0.105 - 0.035, tower.z);
   group.add(cap);
 
-  // A crate on the belt in front of each agent merging.
-  const crates: BoxSpec[] = [];
-  for (const seat of layout.seats.merge) {
-    if (!seat.desk || !occupied.has(seatKey(seat))) continue;
-    crates.push({
-      x: seat.desk.x,
-      y: BELT_TOP + CRATE_SIZE / 2,
-      z: seat.desk.z,
-      w: CRATE_SIZE,
-      h: CRATE_SIZE * 0.8,
-      d: CRATE_SIZE,
-    });
-  }
-  add(boxes(kit, unit, kit.matte(p.wood), crates));
-
   // The status board over the dock door: today's merges, agents working, items waiting on you.
   const door = layout.shipDoor;
   add(
@@ -186,28 +161,13 @@ export function buildProps(
     ),
   );
 
-  // The repair bay's crates, one per kind, with their counts.
-  const spots = bayCrateSpots(layout, scene.bay.length);
-  scene.bay.slice(0, 3).forEach((crate: BayCrate, i) => {
-    const { x, z } = spots[i] as { x: number; z: number };
-    const box = new Mesh(unit, kit.matte(p.crate[crate.kind], { roughness: 0.7 }));
-    box.scale.set(BAY_CRATE.w, BAY_CRATE.h, BAY_CRATE.d);
-    box.position.set(x, BAY_CRATE.h / 2, z);
-    box.castShadow = true;
-    group.add(box);
-    group.add(
-      display(
-        kit,
-        displayCanvas(String(crate.entries.length), crate.title.toUpperCase(), p),
-        0.36,
-        0.18,
-        x,
-        0.17,
-        z + 0.212,
-        0,
-      ),
-    );
-  });
+  // Uma placa com o número de cada estação de caixas, sob o nome dela na parede; a do conserto fica na cerca.
+  const placas: [LugarCaixa, string, string][] = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
+  for (const [lugar, id, nome] of placas) {
+    const z = zona(layout, id);
+    add(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 0.62, 0.31, (z.x0 + z.x1) / 2, 0.92, layout.bounds.z0 + 0.05, 0));
+  }
+  add(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 0.72, 0.36, (layout.bay.x0 + layout.bay.x1) / 2, 0.52, layout.bay.z0 + 0.04, 0));
 
   // Draining: a CLOSED sign hangs on intake's roll-up door until the factory resumes.
   if (scene.draining !== null)

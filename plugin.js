@@ -24606,23 +24606,6 @@ const AREA_LABEL = {
   bugs: "Bugs",
   docs: "Docs"
 };
-function drainText(drain) {
-  const n = typeof drain === "number" ? drain : drain.inFlight;
-  return `Draining (${n} in flight)`;
-}
-function stoppedKind(w, _pr) {
-  if (w.stage === "escalated") return "merge";
-  if (w.stage === "failed" || w.stage === "reverted") return "retry";
-  return "stuck";
-}
-function stoppedLabel(w, _pr) {
-  return w.reason || w.note || w.stage;
-}
-function stoppedAction(w, _pr) {
-  if (w.stage === "escalated") return "open_pr";
-  if (w.stage === "failed" || w.stage === "reverted") return "retry";
-  return "none";
-}
 const SEAT_PITCH = 1;
 const ROW_PITCH = 1.2;
 const ROW_SEATS = 4;
@@ -24636,6 +24619,7 @@ const MAX_START_LIMIT = 32;
 const AREA_SEATS$1 = 8;
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
+const LARGURA_CAIXAS = { pronto: 1.65, fila: 1.65, ci: 1.5 };
 const LEFT_MARGIN = 0.3;
 const RIGHT_MARGIN = 0.4;
 const BACK_CLEARANCE = 0.6;
@@ -24651,7 +24635,6 @@ function cellAt(grid, p) {
   };
 }
 const STATION_ORDER = [
-  "prep",
   "bench",
   "review",
   "merge",
@@ -24661,23 +24644,23 @@ const STATION_ORDER = [
   "area"
 ];
 const ZONES = [
-  { id: "intake", label: "INTAKE", station: null },
-  { id: "prep", label: "PREP · RED", station: "prep" },
-  { id: "bench", label: "BUILD · GREEN", station: "bench" },
-  { id: "review", label: "REVIEW · GATE III", station: "review" },
-  { id: "merge", label: "MERGE · DLQ", station: "merge" },
-  { id: "ship", label: "SHIP · L-22", station: "ship" }
+  { id: "intake", label: "IDEIAS", station: null },
+  { id: "pronto", label: "PRONTOS", station: null },
+  { id: "bench", label: "COM AGENTE", station: "bench" },
+  { id: "fila", label: "FILA DO CI", station: null },
+  { id: "ci", label: "CI RODANDO", station: null },
+  { id: "review", label: "REVISÃO", station: "review" },
+  { id: "merge", label: "APROVADOS", station: "merge" },
+  { id: "ship", label: "NA MAIN", station: "ship" }
 ];
 const clampLimit = (n) => Math.min(MAX_START_LIMIT, Math.max(1, Math.floor(Number.isFinite(n) ? n : 1)));
 function startingSeats(n) {
   const N = clampLimit(n);
-  const half = Math.ceil(N / 2);
   return {
-    prep: half,
     bench: N,
-    review: N,
-    merge: N,
-    ship: half,
+    review: 4,
+    merge: 2,
+    ship: 2,
     pm: 1,
     scout: 1,
     area: AREA_SEATS$1
@@ -24685,13 +24668,13 @@ function startingSeats(n) {
 }
 function colsFor(station, start) {
   if (station === "pm" || station === "scout") return 1;
-  return Math.min(ROW_SEATS, Math.max(2, start));
+  return station === "bench" ? Math.min(ROW_SEATS, Math.max(2, start)) : 2;
 }
 function grow(have, want, cols) {
   return want <= have ? have : Math.ceil(want / cols) * cols;
 }
 const rowsOf = (seats, cols) => Math.ceil(seats / cols);
-const zoneWidth = (id, cols) => id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH;
+const zoneWidth = (id, cols) => LARGURA_CAIXAS[id] ?? (id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH);
 const deskZ = (row) => -1.25 - row * ROW_PITCH;
 const depthFor = (rows) => -deskZ(Math.max(0, rows - 1)) + STAND_BEHIND + 0.22 + BACK_CLEARANCE;
 function workshopLayout(n, demand, prev) {
@@ -24767,7 +24750,7 @@ function workshopLayout(n, demand, prev) {
   }
   const intake = zones[0];
   const merge = zones.find((z) => z.id === "merge");
-  const prep = zones.find((z) => z.id === "prep");
+  const pronto = zones.find((z) => z.id === "pronto");
   const doorX = (intake.x0 + intake.x1) / 2 - 0.2;
   const pallet = {
     x0: doorX - 0.8,
@@ -24793,7 +24776,7 @@ function workshopLayout(n, demand, prev) {
     signalTower: { x: merge.x0 + TOWER_W / 2, z: deskZ(0) },
     // At the front of the right wall, clear of the booth at its back.
     shipDoor: { z: -0.95, w: 1.2 },
-    budgetDial: { x: (prep.x0 + prep.x1) / 2 },
+    budgetDial: { x: (pronto.x0 + pronto.x1) / 2 },
     walk: { x0: 0, z0: 0, cell: WALK_CELL, cols: 0, rows: 0, blocked: [] }
   };
   layout.walk = walkGrid(layout);
@@ -24808,7 +24791,8 @@ function prevWidth(layout, id) {
 }
 function furniture(layout) {
   const out = [layout.pallet, layout.bay, layout.booth];
-  for (const s of ["prep", "bench", "review", "merge"]) {
+  for (const z of layout.zones) if (LARGURA_CAIXAS[z.id]) out.push({ x0: z.x0, x1: z.x1, z0: -3.8, z1: -WALKWAY });
+  for (const s of ["bench", "review", "merge"]) {
     for (const seat of layout.seats[s]) {
       if (!seat.desk) continue;
       const w = s === "merge" ? SEAT_PITCH : DESK.w;
@@ -25134,47 +25118,53 @@ function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster }) {
   }
   return out;
 }
-const BAY_TITLE = {
-  retry: "Needs a retry",
-  stuck: "Stuck",
-  merge: "Yours to merge"
+const ESTEIRA_VAZIA = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
+const CABEM = { pronto: 6, fila: 6, rodando: 3, conserto: 6, revisao: 4, aprovado: 2 };
+const LADO_CAIXA = 0.32;
+const ALTURA_ESTEIRA = 0.24;
+const zona = (l, id) => {
+  const z = l.zones.find((x) => x.id === id);
+  return { x0: z.x0, x1: z.x1, z0: l.bounds.z0, z1: l.bounds.z1 };
 };
-const ORDER = ["retry", "stuck", "merge"];
-function kindOf(card) {
-  var _a, _b, _c;
-  const kind = stoppedKind(card.item, card.pr);
-  if (kind) return kind;
-  if (((_a = card.need) == null ? void 0 : _a.kind) === "merge") return "merge";
-  if (((_b = card.need) == null ? void 0 : _b.kind) === "retry" || ((_c = card.need) == null ? void 0 : _c.kind) === "retry_or_dismiss") return "retry";
-  return null;
-}
-function repairBay(pipeline) {
-  var _a, _b, _c;
-  const stuckElsewhere = Object.values(pipeline.stages).flat().filter((c) => {
-    var _a2;
-    return ((_a2 = c.pr) == null ? void 0 : _a2.state) === "stuck";
-  });
-  const groups = /* @__PURE__ */ new Map();
-  for (const card of [...pipeline.needsYou, ...stuckElsewhere]) {
-    if (((_a = card.need) == null ? void 0 : _a.kind) === "answer" || ((_b = card.need) == null ? void 0 : _b.kind) === "approve_spec") continue;
-    const kind = kindOf(card);
-    if (!kind) continue;
-    const entry = {
-      card,
-      label: stoppedLabel(card.item, card.pr) ?? ((_c = card.need) == null ? void 0 : _c.label) ?? BAY_TITLE[kind],
-      action: stoppedAction(card.item, card.pr)
-    };
-    groups.set(kind, [...groups.get(kind) ?? [], entry]);
+const grade = (x0, z, colunas, i, passoX, passoZ) => ({ x: x0 + i % colunas * passoX, z: z - Math.floor(i / colunas) * passoZ });
+const maquinas = (l) => Array.from({ length: CABEM.rodando }, (_, i) => ({ x: (zona(l, "ci").x0 + zona(l, "ci").x1) / 2, z: -1.35 - i * 1.05 }));
+function pontoDaCaixa(l, lugar, i) {
+  switch (lugar) {
+    case "pronto":
+      return { ...grade(zona(l, "pronto").x0 + 0.45, -1.35, 2, i, 0.75, 0.85), y: 0.09 };
+    case "fila":
+      return { ...grade(zona(l, "fila").x0 + 0.45, -1.35, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
+    case "rodando":
+      return { ...maquinas(l)[i], y: ALTURA_ESTEIRA };
+    case "conserto":
+      return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, 3, i, 0.8, 0.8), y: 0 };
+    case "revisao": {
+      const m = l.seats.review[i].desk;
+      return { x: m.x + 0.22, y: DESK.h, z: m.z };
+    }
+    case "aprovado": {
+      const m = l.seats.merge[i].desk;
+      return { ...m, y: ALTURA_ESTEIRA };
+    }
   }
-  return ORDER.filter((k) => groups.has(k)).map((kind) => ({
-    kind,
-    title: BAY_TITLE[kind],
-    entries: groups.get(kind) ?? []
-  }));
 }
-function bayCount(bay) {
-  return bay.reduce((n, c) => n + c.entries.length, 0);
+function caixasNoLugar(l, caixas) {
+  const usados = /* @__PURE__ */ new Map();
+  return caixas.flatMap((caixa) => {
+    const i = usados.get(caixa.lugar) || 0;
+    usados.set(caixa.lugar, i + 1);
+    return i < CABEM[caixa.lugar] ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, i) }] : [];
+  });
 }
+function placas(l, e, comAgente) {
+  const lista = [["intake", "Ideias", e.ideias], ["pronto", "Prontos", quantas(e, "pronto")], ["bench", "Com agente", comAgente], ["fila", "Fila do CI", quantas(e, "fila")], ["ci", "CI rodando", quantas(e, "rodando")], ["review", "Revisão", quantas(e, "revisao")], ["merge", "Aprovados", quantas(e, "aprovado")], ["ship", "Na main", e.naMainHoje]];
+  const conserto = quantas(e, "conserto");
+  return [
+    ...lista.map(([id, nome, total]) => ({ id, nome, total, alerta: false, x: (zona(l, id).x0 + zona(l, id).x1) / 2, y: 0, z: 1.25 })),
+    { id: "conserto", nome: "Conserto", total: conserto, alerta: conserto > 0, x: l.bay.x0 - 0.9, y: 0, z: 0.1 }
+  ];
+}
+const quantas = (e, lugar) => e.caixas.filter((c) => c.lugar === lugar).length;
 const sameTile$1 = (a, b) => a.c === b.c && a.r === b.r;
 function stationOf(a) {
   var _a, _b;
@@ -25182,7 +25172,6 @@ function stationOf(a) {
   switch (a.step) {
     case "reproducing":
     case "analyzing":
-      return "prep";
     case "implementing":
     case "revising":
     case "rebasing":
@@ -25256,7 +25245,6 @@ function ticketsOf(cards) {
 }
 function stationDemand(requests) {
   const out = {
-    prep: 0,
     bench: 0,
     review: 0,
     merge: 0,
@@ -25273,22 +25261,17 @@ function sceneOf(inputs, prev, plan) {
   const agents = sceneAgents(inputs);
   const requests = agents.map((a) => ({ key: a.key, station: stationOf(a) }));
   const seating = assignSeats(prev, requests, plan(stationDemand(requests)));
-  const all = [...Object.values(pipeline.stages).flat(), ...pipeline.needsYou];
-  const stopped = f.killSwitch || f.globalKillSwitch || f.loopState === "stopped";
+  const { esteira } = inputs, stopped = esteira.parada;
   return {
     stopped,
     draining: f.drain && !stopped ? f.drain.inFlight : null,
     agents,
     seating,
-    tickets: ticketsOf([...pipeline.stages.intake, ...pipeline.stages.type]),
-    bay: repairBay(pipeline),
+    tickets: ticketsOf(pipeline.stages.intake),
+    esteira,
     merged: pipeline.stages.merged.filter((c) => c.item.stage === "merged").map((c) => c.item.id),
-    shipped: f.limits.autoMerge ? f.mergesToday : f.stats.mergedToday,
-    board: { working: f.activeSessions, waiting: pipeline.needsPerson },
-    ciRunning: all.some((c) => {
-      var _a;
-      return ((_a = c.pr) == null ? void 0 : _a.state) === "waiting_ci" || c.item.stage === "watching";
-    }),
+    shipped: esteira.naMainHoje,
+    board: { working: f.activeSessions, waiting: esteira.esperandoVoce },
     gauge: budgetGauge(f),
     scout: f.mode === "dark_factory" && f.scout ? {
       round: f.scout.rounds,
@@ -25297,29 +25280,22 @@ function sceneOf(inputs, prev, plan) {
     } : null
   };
 }
-const STATION_WORDS = [
-  [["prep", "bench"], "com agente"],
-  [["review"], "em revisão"],
-  [["merge"], "na fila de merge"]
-];
 function sceneSummary(scene) {
-  const parts = [];
-  const add2 = (n, text) => {
-    if (n > 0) parts.push(`${n} ${text}`);
+  const e = scene.esteira, partes = [];
+  const add2 = (n, um, varios = um) => {
+    if (n > 0) partes.push(`${n} ${n === 1 ? um : varios}`);
   };
-  add2(scene.tickets.ids.length, "em ideia");
-  const work = scene.agents.filter((a) => a.card);
-  for (const [stations, words] of STATION_WORDS)
-    add2(work.filter((a) => stations.includes(stationOf(a))).length, words);
-  add2(scene.shipped, "na main hoje");
-  add2(scene.agents.filter((a) => a.status === "approval").length, "esperando aprovação");
-  add2(bayCount(scene.bay), "no conserto");
-  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "Ninguém trabalhando agora."];
-  if (scene.draining !== null) {
-    lines.push(`${drainText(scene.draining)}; a entrada está fechada até a fábrica voltar.`);
-  }
-  if (scene.stopped) lines.push("A fábrica está parada.");
-  return lines.join(" ");
+  add2(e.ideias, "em ideia");
+  add2(quantas(e, "pronto"), "pronto", "prontos");
+  add2(scene.board.working, "com agente");
+  add2(quantas(e, "fila"), "na fila do CI");
+  add2(quantas(e, "rodando"), "com CI rodando");
+  add2(quantas(e, "conserto"), "no conserto");
+  add2(quantas(e, "revisao"), "em revisão");
+  add2(quantas(e, "aprovado"), "aprovado", "aprovados");
+  add2(e.naMainHoje, "na main hoje");
+  add2(e.esperandoVoce, "esperando você");
+  return `${partes.length ? partes.join(", ") : "Nada na linha agora"}.${e.main === "vermelha" ? " A main está vermelha e nada entra." : ""}${e.parada ? " O despachante parou e nenhum agente é chamado." : ""}`;
 }
 const clamp01$1 = (x) => Math.min(1, Math.max(0, x));
 function encode(x) {
@@ -55953,16 +55929,14 @@ function bindInput(canvas, rig, on) {
     canvas.removeEventListener("dblclick", double);
   };
 }
-const LAPTOP_STATIONS = /* @__PURE__ */ new Set(["prep", "bench", "review", "pm"]);
+const LAPTOP_STATIONS = /* @__PURE__ */ new Set(["bench", "review", "pm"]);
 const hasLaptop = (station) => LAPTOP_STATIONS.has(station);
 function deskProps(station, use) {
   if (!use) return [];
   switch (station) {
-    case "prep":
+    case "bench":
       if (use.step === "reproducing") return ["jar", "magnifier"];
       if (use.step === "analyzing") return ["whiteboard", "notes"];
-      return [];
-    case "bench":
       if (use.type === "bug") return ["toolbox", "wrench"];
       if (use.type === "feature") return ["toolbox", "blueprint"];
       return ["toolbox"];
@@ -56287,9 +56261,9 @@ function boardCanvas(merged2, working, waiting, p) {
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, 570, 170);
   const cols = [
-    [String(merged2), "MERGED TODAY", hex(p.lamp.green)],
-    [String(working), "AGENTS WORKING", p.signInk],
-    [String(waiting), "WAITING ON YOU", waiting > 0 ? hex(p.lamp.amber) : p.signInk]
+    [String(merged2), "NA MAIN HOJE", hex(p.lamp.green)],
+    [String(working), "COM AGENTE", p.signInk],
+    [String(waiting), "ESPERANDO VOCÊ", waiting > 0 ? hex(p.lamp.amber) : p.signInk]
   ];
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -56321,7 +56295,7 @@ function closedCanvas(p) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = `800 46px ${FONT}`;
-  ctx.fillText("CLOSED", 120, 43);
+  ctx.fillText("FECHADO", 120, 43);
   return canvas;
 }
 function dialCanvas(fraction, p) {
@@ -56367,7 +56341,7 @@ function dialCanvas(fraction, p) {
   ctx.textAlign = "center";
   ctx.fillText(`${Math.round(fraction * 100)}%`, c, c + 64);
   ctx.font = `600 18px ${FONT}`;
-  ctx.fillText("BUDGET", c, c + 90);
+  ctx.fillText("GASTO", c, c + 90);
   return canvas;
 }
 function shadowCanvas() {
@@ -56648,7 +56622,7 @@ const BUILD = {
 function buildDeskProps(layout, p, kit, unit, occupied) {
   const group = new Group();
   const parts = new Parts();
-  for (const seat of [...layout.seats.prep, ...layout.seats.bench, ...layout.seats.review]) {
+  for (const seat of [...layout.seats.bench, ...layout.seats.review]) {
     if (!seat.desk) continue;
     const top = { x: seat.desk.x, y: seat.floorY + DESK.h, z: seat.desk.z };
     const deskRgb = seat.station === "bench" ? p.bench : p.desk;
@@ -56713,7 +56687,7 @@ function boxes(kit, unit, material, specs, colours) {
   );
 }
 function signLabels(layout) {
-  return [...layout.zones.map((z) => z.label), "PM BOOTH"];
+  return [...layout.zones.map((z) => z.label), "COORDENAÇÃO"];
 }
 function atlasPlanes(rows) {
   const n = rows.length;
@@ -56800,7 +56774,6 @@ function buildWorkshop(layout, p, kit) {
   const legs = [];
   const laptops = [];
   const desks = [
-    ...layout.seats.prep,
     ...layout.seats.bench,
     ...layout.seats.review,
     ...layout.seats.pm
@@ -56872,6 +56845,17 @@ function buildWorkshop(layout, p, kit) {
     boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), belts),
     boxes(kit, unit, kit.matte(p.paper), marks)
   );
+  const pronto = zona(layout, "pronto"), fila = zona(layout, "fila");
+  woodParts.push({ x: (pronto.x0 + pronto.x1) / 2, y: 0.045, z: -2.2, w: 1.5, h: 0.09, d: 2.4 });
+  for (const x of [fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: -2.2, w: 0.48, h: 0.22, d: 2.4 });
+  const correias = [fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: -2.2, w: 0.4, h: 0.02, d: 2.36 }));
+  for (const m of maquinas(layout)) {
+    steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.5 });
+    correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.42 });
+    for (const s of [-1, 1]) steelParts.push({ x: m.x + s * 0.42, y: 0.5, z: m.z - 0.24, w: 0.07, h: 0.78, d: 0.07 }, { x: m.x + s * 0.42, y: 0.5, z: m.z + 0.24, w: 0.07, h: 0.78, d: 0.07 });
+    darkParts.push({ x: m.x, y: 0.86, z: m.z, w: 0.94, h: 0.07, d: 0.58 });
+  }
+  add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));
   const bay = layout.bay;
   const posts = [];
   for (let x = bay.x0 + 0.15; x <= bay.x1; x += 0.4)
@@ -56995,16 +56979,15 @@ function buildWorkshop(layout, p, kit) {
   );
   return group;
 }
-const BELT_TOP = 0.24;
 function propsKey(scene, layout, p, occupied) {
   return JSON.stringify([
     scene.tickets.ids.length,
     scene.tickets.items.length,
-    scene.ciRunning,
+    scene.esteira.main,
+    Object.keys(CABEM).map((l) => quantas(scene.esteira, l)),
     scene.shipped,
     scene.board,
     scene.gauge === null ? null : Math.round(scene.gauge * 100),
-    scene.bay.map((c) => [c.kind, c.entries.length]),
     scene.draining !== null,
     [...occupied],
     layout.bounds,
@@ -57029,15 +57012,7 @@ function display(kit, canvas, w, h, x, y, z, turn = Math.PI / 4) {
   mesh.rotation.y = turn;
   return mesh;
 }
-const CRATE_SIZE = 0.3;
-const BAY_CRATE = { w: 0.42, h: 0.34, d: 0.42 };
-function bayCrateSpots(layout, n) {
-  const bay = layout.bay;
-  return Array.from({ length: Math.min(3, n) }, (_, i) => ({
-    x: bay.x0 + 0.55 + i * 0.7,
-    z: bay.z0 + 0.75 + i % 2 * 0.35
-  }));
-}
+const BAY_CRATE = { w: 0.42, h: 0.34 };
 function buildProps(scene, layout, p, kit, unit, occupied) {
   const group = new Group();
   const add2 = (...meshes) => {
@@ -57061,7 +57036,7 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
   add2(
     display(
       kit,
-      displayCanvas(String(scene.tickets.ids.length), "IN INTAKE", p),
+      displayCanvas(String(scene.esteira.ideias), "IDEIAS", p),
       0.56,
       0.28,
       layout.countSign.x,
@@ -57072,9 +57047,9 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
   const tower = layout.signalTower;
   const lampGeo = kit.own(new CylinderGeometry(0.06, 0.06, 0.1, 20));
   const lamps = [
-    [p.lamp.green, false],
-    [p.lamp.amber, scene.ciRunning],
-    [p.lamp.red, false]
+    [p.lamp.green, scene.esteira.main === "verde"],
+    [p.lamp.amber, scene.esteira.main === "rodando"],
+    [p.lamp.red, scene.esteira.main === "vermelha"]
   ];
   lamps.forEach(([rgb, lit], i) => {
     const m = new MeshStandardMaterial({
@@ -57091,19 +57066,6 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
   cap.scale.set(1.05, 0.3, 1.05);
   cap.position.set(tower.x, 1.03 + 3 * 0.105 - 0.035, tower.z);
   group.add(cap);
-  const crates = [];
-  for (const seat of layout.seats.merge) {
-    if (!seat.desk || !occupied.has(seatKey(seat))) continue;
-    crates.push({
-      x: seat.desk.x,
-      y: BELT_TOP + CRATE_SIZE / 2,
-      z: seat.desk.z,
-      w: CRATE_SIZE,
-      h: CRATE_SIZE * 0.8,
-      d: CRATE_SIZE
-    });
-  }
-  add2(boxes(kit, unit, kit.matte(p.wood), crates));
   const door = layout.shipDoor;
   add2(
     display(
@@ -57116,27 +57078,12 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
       door.z + 0.2
     )
   );
-  const spots = bayCrateSpots(layout, scene.bay.length);
-  scene.bay.slice(0, 3).forEach((crate, i) => {
-    const { x, z } = spots[i];
-    const box2 = new Mesh(unit, kit.matte(p.crate[crate.kind], { roughness: 0.7 }));
-    box2.scale.set(BAY_CRATE.w, BAY_CRATE.h, BAY_CRATE.d);
-    box2.position.set(x, BAY_CRATE.h / 2, z);
-    box2.castShadow = true;
-    group.add(box2);
-    group.add(
-      display(
-        kit,
-        displayCanvas(String(crate.entries.length), crate.title.toUpperCase(), p),
-        0.36,
-        0.18,
-        x,
-        0.17,
-        z + 0.212,
-        0
-      )
-    );
-  });
+  const placas2 = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
+  for (const [lugar, id, nome] of placas2) {
+    const z = zona(layout, id);
+    add2(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 0.62, 0.31, (z.x0 + z.x1) / 2, 0.92, layout.bounds.z0 + 0.05, 0));
+  }
+  add2(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 0.72, 0.36, (layout.bay.x0 + layout.bay.x1) / 2, 0.52, layout.bay.z0 + 0.04, 0));
   if (scene.draining !== null)
     group.add(
       display(kit, closedCanvas(p), 0.9, 0.3, layout.inDoor.x, 0.75, layout.bounds.z0 + 0.06, 0)
@@ -57249,7 +57196,6 @@ function sceneEvents(prev, next) {
       out.push({ kind: "arrive", key: a.key, to: ref(to) });
   }
   const merged2 = new Set(next.merged);
-  const inBay = new Set(next.bay.flatMap((c) => c.entries.map((e) => e.card.item.id)));
   for (const b of prev.agents) {
     const item = itemOf(b);
     const seat = before(b.key);
@@ -57257,7 +57203,7 @@ function sceneEvents(prev, next) {
     if (merged2.has(item)) {
       out.push({ kind: "celebrate", agent: b, at: ref(seat) });
       if (seat.station === "merge") out.push({ kind: "ship", from: ref(seat) });
-    } else if (inBay.has(item)) out.push({ kind: "fail", agent: b, at: ref(seat), stays: false });
+    }
   }
   return out;
 }
@@ -59216,6 +59162,92 @@ function along(path, k) {
   }
   return path[path.length - 1];
 }
+const VIAGEM_S = 1.6;
+const suave = (k) => k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+const corDaCaixa = (cor, p) => ({ papel: p.paper, espera: p.lamp.amber, rodando: p.blueprint, verde: p.lamp.green, vermelho: p.lamp.red })[cor];
+class Caixas {
+  constructor(grupo) {
+    __publicField(this, "kit", new Kit());
+    __publicField(this, "corpo");
+    __publicField(this, "fita");
+    __publicField(this, "luz");
+    __publicField(this, "cena", /* @__PURE__ */ new Map());
+    __publicField(this, "layout", null);
+    __publicField(this, "aberta", false);
+    const cubo = this.kit.own(new BoxGeometry(1, 1, 1));
+    const material = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 }));
+    this.corpo = new Pool(grupo, cubo, material, { colours: true, cast: true });
+    this.fita = new Pool(grupo, cubo, material, { colours: true });
+    this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.075, 0.12, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
+  }
+  /** Recebe a cena nova. Caixa que mudou de lugar viaja; a que entrou na main sai pela doca. */
+  atualizar(layout, caixas, naMain, t, parado) {
+    var _a;
+    this.layout = layout;
+    const agora = new Map(caixasNoLugar(layout, caixas).map((c) => [c.caixa.id, c]));
+    const bancada = (_a = layout.seats.bench[0]) == null ? void 0 : _a.desk;
+    for (const [id, c] of agora) {
+      const tinha = this.cena.get(id), para = { x: c.x, y: c.y, z: c.z };
+      const de = tinha ? this.posicao(tinha, t) : this.aberta && bancada && c.caixa.lugar !== "pronto" ? { ...bancada, y: 0.3 } : para;
+      const igual = tinha && !tinha.sai && tinha.para.x === para.x && tinha.para.z === para.z;
+      this.cena.set(id, igual ? { ...tinha, caixa: c.caixa } : { caixa: c.caixa, de: parado ? para : de, para, inicio: t, sai: false });
+    }
+    for (const [id, c] of this.cena) {
+      if (agora.has(id) || c.sai) continue;
+      if (parado || !naMain.has(id)) this.cena.delete(id);
+      else this.cena.set(id, { ...c, de: this.posicao(c, t), para: { x: layout.bounds.x1 + 0.8, y: 0.24, z: layout.shipDoor.z }, inicio: t, sai: true });
+    }
+    this.aberta = true;
+  }
+  posicao(c, t) {
+    const k = suave(Math.min(1, Math.max(0, (t - c.inicio) / VIAGEM_S)));
+    const longe = Math.hypot(c.para.x - c.de.x, c.para.z - c.de.z) > 0.01;
+    const entre = (a, b) => a + (b - a) * k;
+    return { x: entre(c.de.x, c.para.x), y: entre(c.de.y, c.para.y) + (longe ? Math.sin(k * Math.PI) * 0.9 : 0), z: entre(c.de.z, c.para.z) };
+  }
+  viajando(t) {
+    return [...this.cena.values()].some((c) => t < c.inicio + VIAGEM_S);
+  }
+  animando(t) {
+    return this.viajando(t) || [...this.cena.values()].some((c) => c.caixa.lugar === "rodando");
+  }
+  desenhar(p, t, luz, parado) {
+    const tom = (rgb, f = 1) => [rgb[0] * f * luz, rgb[1] * f * luz, rgb[2] * f * luz];
+    this.corpo.begin();
+    this.fita.begin();
+    this.luz.begin();
+    for (const [id, c] of this.cena) {
+      if (c.sai && t >= c.inicio + VIAGEM_S) {
+        this.cena.delete(id);
+        continue;
+      }
+      const { x, y, z } = this.posicao(c, t), alto = LADO_CAIXA * (c.caixa.cor === "papel" ? 0.3 : 0.8), cor = corDaCaixa(c.caixa.cor, p);
+      this.corpo.push(new Matrix4().makeScale(LADO_CAIXA, alto, LADO_CAIXA).setPosition(x, y + alto / 2, z), tom(c.caixa.cor === "papel" ? p.paper : p.wood));
+      if (c.caixa.cor === "papel") continue;
+      this.fita.push(new Matrix4().makeScale(LADO_CAIXA + 0.012, alto * 0.34, LADO_CAIXA + 0.012).setPosition(x, y + alto * 0.55, z), tom(cor));
+      this.fita.push(new Matrix4().makeScale(LADO_CAIXA * 0.34, 0.012, LADO_CAIXA + 0.014).setPosition(x, y + alto + 2e-3, z), tom(cor));
+    }
+    if (this.layout) {
+      const rodando = [...this.cena.values()].filter((c) => c.caixa.lugar === "rodando" && !c.sai).length;
+      maquinas(this.layout).forEach((m, i) => {
+        const pulso = parado ? 1 : 0.7 + 0.3 * Math.sin(t * 5 + i);
+        this.luz.push(new Matrix4().makeTranslation(m.x + 0.36, 0.955, m.z), tom(i < rodando ? p.lamp.amber : p.steel, i < rodando ? pulso : 0.6));
+      });
+    }
+    this.corpo.end();
+    this.fita.end();
+    this.luz.end();
+  }
+  alvos(t) {
+    return [...this.cena.values()].filter((c) => !c.sai).map((c) => ({ key: `caixa:${c.caixa.id}`, ...this.posicao(c, t) }));
+  }
+  dispose() {
+    this.corpo.dispose();
+    this.fita.dispose();
+    this.luz.dispose();
+    this.kit.dispose();
+  }
+}
 const SLIDE_S = 0.5;
 const ASIDE = {
   workshop: { x: 0, y: -2.4, z: 2.4 },
@@ -59284,6 +59316,7 @@ class FloorWorld {
     __publicField(this, "chuteKit", new Kit());
     __publicField(this, "shared", new Kit());
     __publicField(this, "retired", []);
+    __publicField(this, "caixas", new Caixas(this.workshop));
     __publicField(this, "unit", this.shared.own(new BoxGeometry(1, 1, 1)));
     __publicField(this, "windowGeo", this.shared.own(new PlaneGeometry(0.2, 0.15)));
     __publicField(this, "windowMat", this.shared.own(new MeshBasicMaterial()));
@@ -59378,6 +59411,7 @@ class FloorWorld {
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
       for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * 0.3);
     }
+    this.caixas.atualizar(layout, scene.esteira.caixas, new Set(scene.merged), t, reduced || scene.stopped);
     this.prevScene = scene;
     this.rebuildProps(t);
   }
@@ -59402,7 +59436,7 @@ class FloorWorld {
     var _a, _b;
     const scene = (_a = this.content) == null ? void 0 : _a.scene;
     if (!scene) return false;
-    return this.motion.busy(t) || this.storeys.moving(t) || this.capsules.some((s) => t < s + CAPSULE_S) || Boolean((_b = scene.scout) == null ? void 0 : _b.filing) && !reduced && !scene.stopped || this.crew.animating(this.frames, {
+    return this.motion.busy(t) || !reduced && this.caixas.animando(t) || this.storeys.moving(t) || this.capsules.some((s) => t < s + CAPSULE_S) || Boolean((_b = scene.scout) == null ? void 0 : _b.filing) && !reduced && !scene.stopped || this.crew.animating(this.frames, {
       t,
       reduced,
       still: scene.stopped,
@@ -59429,6 +59463,7 @@ class FloorWorld {
       selected,
       crates: this.motion.crates(t)
     });
+    this.caixas.desenhar(c.palette, t, poses.workshop.light, still);
     this.drawWindows(c, poses);
     this.drawCapsules(c, t, poses, reduced);
     if (this.motion.shipsInFlight(t) !== this.shipping) this.rebuildProps(t);
@@ -59496,16 +59531,14 @@ class FloorWorld {
       }
     this.capsulePool.end();
   }
-  /** The repair bay's crates as targets keyed `bay:<kind>` (with the Workshop's offset). */
-  crateTargets() {
+  placas() {
     const c = this.content;
-    if (!c) return [];
+    return c && this.storeys.pose(performance.now() / 1e3).workshop.light === 1 ? placas(c.layout, c.scene.esteira, 0).map((p) => ({ key: `placa:${p.id}`, x: p.x, y: p.y, z: p.z })) : [];
+  }
+  /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */
+  crateTargets(t = performance.now() / 1e3) {
     const o = this.workshop.position;
-    const spots = bayCrateSpots(c.layout, c.scene.bay.length);
-    return c.scene.bay.slice(0, spots.length).map((crate, i) => {
-      const at2 = spots[i];
-      return { key: `bay:${crate.kind}`, x: at2.x + o.x, y: o.y, z: at2.z + o.z };
-    });
+    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos(t).map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
   }
   /**
    * Takes a rebuilt part's old meshes off the scene, freeing their GPU resources only after the
@@ -59528,6 +59561,7 @@ class FloorWorld {
     this.windows.workshop.dispose();
     this.windows.lookout.dispose();
     this.capsulePool.dispose();
+    this.caixas.dispose();
     this.crew.dispose();
     this.shared.dispose();
     this.lights.dispose();
@@ -59788,6 +59822,10 @@ class FloorStage {
         y: crate.y + BAY_CRATE.h
       });
       figures.push({ key: crate.key, status: null, foot, head });
+    }
+    for (const p of this.world.placas()) {
+      const at2 = screenAnchor(this.rig.camera, this.viewport, p);
+      figures.push({ key: p.key, status: null, foot: at2, head: at2 });
     }
     this.events.onFrame(figures, this.rig.pxPerUnit(), this.viewport.width);
   }
@@ -60164,6 +60202,7 @@ function createFloor3DComponent(ctx) {
         {
           f: adapted.f,
           pipeline: adapted.pipeline,
+          esteira: status.andar ?? ESTEIRA_VAZIA,
           sessions: adapted.sessions,
           pmSessionId: adapted.pmSessionId,
           workshopRoster: adapted.workshopRoster
@@ -79344,6 +79383,7 @@ export {
   BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
+  CABEM,
   CARTAO_SEM_DADOS,
   CATEGORIAS_PLACAR,
   FACTORY_SHADOW_CSS,
@@ -79395,6 +79435,7 @@ export {
   buildOrgfyStatus,
   buildQuickViewItems,
   buildUnifiedOrgfyTools,
+  caixasNoLugar,
   checkMentionTargetIdentity,
   checkThreadWakeAntiLoop,
   checksReais,
@@ -79489,6 +79530,7 @@ export {
   percurso,
   persistMcpDiscovery,
   placarComForgejo,
+  placas,
   porAgente,
   quadroVivo,
   readBuzzFocusState,
@@ -79531,5 +79573,6 @@ export {
   triageCardWithDecisions,
   triageDiffWithDecisions,
   verifyHostCommandIntegrity,
+  workshopLayout,
   writeTenantControl
 };
