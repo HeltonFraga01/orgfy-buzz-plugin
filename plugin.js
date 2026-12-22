@@ -20786,10 +20786,12 @@ function statusEmTodasAsAbas(s, v2, agoraMs) {
   var _a, _b;
   if (!(v2 == null ? void 0 : v2.repos.length) || !s.forgejoSnapshot) return s;
   const cards = s.forgejoSnapshot.cards || [];
+  const quadro = quadroVivo(v2, cards, [...s.backlog, ...s.inProgress]);
   return {
     ...s,
+    inProgress: quadro.building,
     forgejoSnapshot: { ...s.forgejoSnapshot, kpis: { ...s.forgejoSnapshot.kpis, ...kpisVivos(v2, cards, agoraMs), fpy_real_pct: ((_b = (_a = s.kpis) == null ? void 0 : _a.qualidade) == null ? void 0 : _b.fpy_real_pct) ?? null } },
-    quadro: quadroVivo(v2, cards, [...s.backlog, ...s.inProgress])
+    quadro
   };
 }
 const MAX_CHIPS = 4;
@@ -21700,7 +21702,7 @@ function renderFactoryOverviewPanel(props) {
               h(
                 "div",
                 { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", width: "100%", fontSize: "10px", color: "var(--muted-foreground)" } },
-                h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `#${item.id.slice(0, 8)} · ${stageBadge}`),
+                h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `${idCurto(item.id)} · ${stageBadge}`),
                 h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(item.updatedAt))
               )
             );
@@ -69087,9 +69089,10 @@ function projectBadgeStyle(slug) {
   };
 }
 function buildDigestBody(tenant, status) {
-  var _a;
+  var _a, _b;
   const merged2 = status.recent.filter((i) => i.stage === "merged").slice(0, 5);
-  const failed = [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted").slice(0, 5);
+  const voltaram = (((_a = status.quadro) == null ? void 0 : _a.reviewing) || []).filter((i) => i.stage === "failed" || /mudança pedida/.test(String(i.note)));
+  const failed = (status.quadro ? voltaram : [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted")).slice(0, 5);
   const waiting = [...status.inProgress.filter((i) => i.stage === "verifying" || i.stage === "escalated")].slice(0, 5);
   const lines = [
     `Digest da fábrica para ${tenant}, ${(/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE")}`,
@@ -69097,13 +69100,13 @@ function buildDigestBody(tenant, status) {
     `Integrados hoje (${status.mergesToday})${status.mergesToday > merged2.length ? `, os ${merged2.length} últimos` : ""}:`,
     ...merged2.length > 0 ? merged2.map((m) => `• ${idCurto(m.id)} ${m.title}`) : ["• nenhum"],
     "",
-    `Recusados ou com falha (${failed.length}):`,
+    `PRs que voltaram para conserto (${failed.length}):`,
     ...failed.length > 0 ? failed.map((f) => `• ${idCurto(f.id)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"],
     "",
     `Aguardando revisão ou decisão (${waiting.length}):`,
     ...waiting.length > 0 ? waiting.map((w) => `• ${idCurto(w.id)} ${w.title}`) : ["• nenhum"],
     "",
-    `Gasto hoje: $${status.spendToday.usd.toFixed(2)} / $${((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50} · WIP: ${status.wip.openPrs}/${status.wip.limit} PRs`
+    `Gasto hoje: $${status.spendToday.usd.toFixed(2)} / $${((_b = status.limits.dailyBudget) == null ? void 0 : _b.usd) ?? 50} · WIP: ${status.wip.openPrs}/${status.wip.limit} PRs`
   ];
   return lines.join("\n");
 }
@@ -69200,7 +69203,7 @@ function buildEntries(props) {
   }
   const today = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE");
   const mergedCount = status.stats.mergedToday;
-  const failedCount = status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
+  const failedCount = status.quadro ? status.quadro.reviewing.filter((i) => i.stage === "failed" || /mudança pedida/.test(String(i.note))).length : status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
   const waitingCount = entries.filter((e) => e.waitsOnYou).length;
   entries.push({
     id: `factory-digest:${tenant}:${today}`,
@@ -69208,7 +69211,7 @@ function buildEntries(props) {
     filter: "reviews",
     projectSlug: tenant,
     projectLabel: companyName || tenant,
-    title: `${tenant}, ${today} (${mergedCount} integrados, ${failedCount} recusados, ${waitingCount} aguardando)`,
+    title: `${tenant}, ${today} (${mergedCount} integrados, ${failedCount} para conserto, ${waitingCount} aguardando)`,
     body: buildDigestBody(tenant, status),
     priority: "normal",
     createdAt: status.lastTickAt || Date.now(),
@@ -74257,7 +74260,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = joinHome(".
       detail: "Comando não listado na tabela de pinagem SHA-256."
     };
   }
-  const readFile = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile;
+  const readFile = typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) === "function" ? (p) => ctx.host.readFile(p) : null;
   if (typeof readFile !== "function") {
     return {
       id: spec.id,
@@ -75152,7 +75155,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const matchedRepoDtag = (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === expectedDtag.toLowerCase() ? liveRepo.dtag : expectedDtag;
       const readLocalCardFallback = async () => {
         var _a3;
-        const readFile = (_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile;
+        const readFile = typeof ((_a3 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a3.readFile) === "function" ? (p) => ctx.host.readFile(p) : void 0;
         if (typeof readFile !== "function") return null;
         const decode = (raw) => raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw || "");
         const repoRoot = joinHome(".buzz", "REPOS", expectedDtag);
@@ -75701,7 +75704,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       let cancelled = false;
       (async () => {
         try {
-          const readFile = ctx.host.readFile;
+          const readFile = typeof ctx.host.readFile === "function" ? (p) => ctx.host.readFile(p) : null;
           if (!readFile) {
             if (!cancelled) setPonteCrew([]);
             return;
@@ -76064,7 +76067,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     React.useEffect(() => {
       var _a2;
       if (tab !== "agents") return;
-      const readFile = (_a2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a2.readFile;
+      const readFile = typeof ((_a2 = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a2.readFile) === "function" ? (p) => ctx.host.readFile(p) : void 0;
       if (typeof readFile !== "function" || tenantAgents.length === 0) return;
       let cancelled = false;
       const decodeText2 = (raw) => {

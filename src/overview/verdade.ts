@@ -72,9 +72,11 @@ export function checksReais(v: ForgejoVivo | null, id: string): CheckReal[] | nu
 export function statusEmTodasAsAbas(s: FactoryStatusPayload, v: ForgejoVivo | null, agoraMs: number): FactoryStatusPayload {
   if (!v?.repos.length || !s.forgejoSnapshot) return s;
   const cards = s.forgejoSnapshot.cards || [];
+  const quadro = quadroVivo(v, cards, [...s.backlog, ...s.inProgress]);
   return {
     ...s,
+    inProgress: quadro.building,
     forgejoSnapshot: { ...s.forgejoSnapshot, kpis: { ...(s.forgejoSnapshot.kpis as any), ...kpisVivos(v, cards, agoraMs), fpy_real_pct: (s.kpis as any)?.qualidade?.fpy_real_pct ?? null } },
-    quadro: quadroVivo(v, cards, [...s.backlog, ...s.inProgress]),
+    quadro,
   };
 }

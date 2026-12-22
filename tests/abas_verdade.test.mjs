@@ -43,10 +43,11 @@ test("gaveta não inventa check: sem PR a lista é vazia, com PR vem o que o For
   assert.equal(c[0].detail, "Passou em 1m 50s");
 });
 
-test("integridade procura os scripts na pasta certa quando a pasta do usuário só é conhecida depois", async () => {
+test("integridade lê pelo próprio host e procura os scripts na pasta certa quando a pasta do usuário só é conhecida depois", async () => {
   const antes = process.env.ORGFY_HOME; process.env.ORGFY_HOME = "/Users/depois";
   const lidos = [];
-  await auditAllHostCommandsIntegrity({ host: { readFile: async (p) => { lidos.push(p); return "x"; } } });
+  const r = await auditAllHostCommandsIntegrity({ host: { lidos, async readFile(p) { this.lidos.push(p); return "x"; } } });
   if (antes === undefined) delete process.env.ORGFY_HOME; else process.env.ORGFY_HOME = antes;
+  assert.equal(r.results.filter((x) => x.status === "unreadable").length, 0);
   assert.ok(lidos.length >= 13 && lidos.every((p) => p.startsWith("/Users/depois/.buzz/REPOS/")), lidos[0]);
 });
