@@ -4,7 +4,7 @@ import type { CiVivo, PrVivo } from "../overview/forgejo-vivo";
 export interface Resumo { repo: string; numero: number; titulo: string; fechado: boolean; etiquetas: string[]; url: string }
 export interface Revisao { por: string; estado: string; texto: string; em: number | null; vale: boolean }
 export interface ArquivoPr { nome: string; mais: number; menos: number; estado: string; trecho?: string | null }
-export interface PrFicha extends Omit<PrVivo, "arquivos"> { aberto: boolean; corpo: string; ci: CiVivo; revisoes: Revisao[]; arquivos: ArquivoPr[]; commits: { sha: string; titulo: string; em: number | null }[] }
+export interface PrFicha extends Omit<PrVivo, "arquivos"> { aberto: boolean; ci: CiVivo; revisoes: Revisao[]; arquivos: ArquivoPr[]; commits: { sha: string; titulo: string; em: number | null }[] }
 export interface Ficha extends Resumo {
   corpo: string; autor: string; criado: number | null; terminou: number | null; historico: { etapa: string; em: number }[];
   conversa: { por: string; em: number | null; texto: string }[]; antes: Resumo[]; mae: Resumo | null; filhas: Resumo[]; prs: PrFicha[];
