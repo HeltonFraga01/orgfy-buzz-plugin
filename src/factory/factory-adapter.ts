@@ -475,6 +475,8 @@ export interface FactoryStatusPayload {
   viewRecent: FactoryWorkItem[];
   /** Raias do Kanban montadas do Forgejo. */
   quadro?: Record<string, FactoryWorkItem[]>;
+  /** O que o Andar 3D mostra na linha, vindo do Forgejo. Ausente = sem leitura. */
+  andar?: import("./codeden-floor/scene/esteira").Esteira;
   ignored: FactoryWorkItem[];
   held: unknown[];
   visionExists: boolean;

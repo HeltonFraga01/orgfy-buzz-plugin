@@ -20785,6 +20785,23 @@ function kpisVivos(v2, cards, agoraMs) {
     }).length + v2.repos.filter((r) => ruim(r.main.ci.estado)).length
   };
 }
+const COR_DA_ETAPA = { fila: "espera", rodando: "rodando", conserto: "vermelho", revisao: "verde", aprovado: "verde" };
+function andarVivo(v2, quadro, cards, agoraMs) {
+  const k = kpisVivos(v2, cards, agoraMs), estados = v2.repos.map((r) => r.main.ci.estado);
+  const prontos = quadro.classify.map((i) => ({ id: String(i.id), numero: Number(String(i.id).split("#")[1]), titulo: i.title, lugar: "pronto", cor: "papel", motivo: "Espera um agente livre" }));
+  const prs = v2.repos.flatMap((r) => r.abertos).map((p) => {
+    const lugar = etapaDoPr(p), motivo = estadoPr(p).rotulo;
+    return { id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar, cor: motivo === "mudança pedida" ? "espera" : COR_DA_ETAPA[lugar], motivo };
+  });
+  return {
+    caixas: [...prontos, ...prs],
+    ideias: quadro.intake.length,
+    naMainHoje: k.merges_hoje,
+    esperandoVoce: k.precisam_de_voce,
+    parada: !v2.despachante,
+    main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null
+  };
+}
 function checksReais(v2, id) {
   var _a, _b;
   if (!ehDoForgejo(id)) return null;
@@ -20807,7 +20824,8 @@ function statusEmTodasAsAbas(s, v2, agoraMs) {
     ...s,
     inProgress: quadro.building,
     forgejoSnapshot: { ...s.forgejoSnapshot, kpis: { ...s.forgejoSnapshot.kpis, ...kpisVivos(v2, cards, agoraMs), fpy_real_pct: ((_b = (_a = s.kpis) == null ? void 0 : _a.qualidade) == null ? void 0 : _b.fpy_real_pct) ?? null } },
-    quadro
+    quadro,
+    andar: andarVivo(v2, quadro, cards, agoraMs)
   };
 }
 const MAX_CHIPS = 4;
@@ -79356,6 +79374,7 @@ export {
   VERIFIED_TOOLCALL_FAILOVER_CHAIN,
   abrirLista,
   acquireCheckoutLock,
+  andarVivo,
   aplicarForgejo,
   apply,
   applyStepUpdateToMarkdown,
