@@ -509,10 +509,10 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     return val;
   };
   const aceiteCacheByIssue = /* @__PURE__ */ new Map();
-  for (const [, item] of Object.entries(aceiteCache)) {
-    if (item == null ? void 0 : item.issue_id) {
-      aceiteCacheByIssue.set(item.issue_id, item);
-      aceiteCacheByIssue.set(item.issue_id.slice(0, 8), item);
+  for (const [, item2] of Object.entries(aceiteCache)) {
+    if (item2 == null ? void 0 : item2.issue_id) {
+      aceiteCacheByIssue.set(item2.issue_id, item2);
+      aceiteCacheByIssue.set(item2.issue_id.slice(0, 8), item2);
     }
   }
   const issueTimestampMap = /* @__PURE__ */ new Map();
@@ -520,9 +520,9 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
   for (const fullK of Object.keys(aceites)) {
     if (/^[0-9a-f]{64}$/i.test(fullK)) short8ToFull64.set(fullK.slice(0, 8).toLowerCase(), fullK.toLowerCase());
   }
-  for (const [, item] of Object.entries(aceiteCache)) {
-    if ((item == null ? void 0 : item.issue_id) && /^[0-9a-f]{64}$/i.test(item.issue_id)) {
-      short8ToFull64.set(item.issue_id.slice(0, 8).toLowerCase(), item.issue_id.toLowerCase());
+  for (const [, item2] of Object.entries(aceiteCache)) {
+    if ((item2 == null ? void 0 : item2.issue_id) && /^[0-9a-f]{64}$/i.test(item2.issue_id)) {
+      short8ToFull64.set(item2.issue_id.slice(0, 8).toLowerCase(), item2.issue_id.toLowerCase());
     }
   }
   try {
@@ -651,8 +651,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
     }
   }
   if (!snapshotAuthoritative && cardMap.size === 0 && hasEsteiraState && aceites) {
-    for (const [fullId, item] of Object.entries(aceites)) {
-      if (!item || typeof item !== "object") continue;
+    for (const [fullId, item2] of Object.entries(aceites)) {
+      if (!item2 || typeof item2 !== "object") continue;
       const shortId = fullId.slice(0, 8);
       const cachedAceite = aceiteCacheByIssue.get(fullId) || aceiteCacheByIssue.get(shortId) || null;
       const isMerged = mergedSet.has(fullId) || mergedSet.has(shortId);
@@ -677,8 +677,8 @@ async function fetchLiveKanbanSnapshot(ctx, filter) {
         stage: resolvedStage.stage,
         commitSha: (cachedAceite == null ? void 0 : cachedAceite.sha_pr) ? String(cachedAceite.sha_pr).slice(0, 7) : void 0,
         ciStatus: (cachedAceite == null ? void 0 : cachedAceite.status) === "VERDE" ? "pass" : void 0,
-        acceptanceCommand: item.comando || (cachedAceite == null ? void 0 : cachedAceite.comando) || void 0,
-        acceptanceHash: item.hash_comando || void 0,
+        acceptanceCommand: item2.comando || (cachedAceite == null ? void 0 : cachedAceite.comando) || void 0,
+        acceptanceHash: item2.hash_comando || void 0,
         worktreePath: `.worktrees/${shortId}`
       });
     }
@@ -1099,7 +1099,7 @@ async function buildOrgfyStatus(ctx, empresa) {
   };
   const reentregasObj = (_a = live.porteiroState) == null ? void 0 : _a.v87_reentregas;
   const maxReentregas = reentregasObj && typeof reentregasObj === "object" ? Object.values(reentregasObj).reduce(
-    (max, item) => Math.max(max, Number(item == null ? void 0 : item.contador) || 0),
+    (max, item2) => Math.max(max, Number(item2 == null ? void 0 : item2.contador) || 0),
     0
   ) : null;
   const porteiroOnline = ((_b = live.esteiraState) == null ? void 0 : _b.cutover_at) !== void 0 || live.porteiroState !== null;
@@ -2165,37 +2165,37 @@ function readBuzzLiveTelemetry(ctx, nameByPubkey) {
       const clean = baseLabel.replace(/\s*\(\+\d+\s+na fila\)$/, "");
       return queuedCount > 0 ? `${clean} (+${queuedCount} na fila)` : clean;
     };
-    const pushTurn = (item) => {
-      const sk = `${item.agentPubkey}:${item.channelId}:${item.threadRootId || ""}`;
+    const pushTurn = (item2) => {
+      const sk = `${item2.agentPubkey}:${item2.channelId}:${item2.threadRootId || ""}`;
       const existing = turnBySessionKey.get(sk);
       if (existing) {
-        const isDistinctMessage = Boolean(item.messageId && existing.messageId && item.messageId !== existing.messageId);
+        const isDistinctMessage = Boolean(item2.messageId && existing.messageId && item2.messageId !== existing.messageId);
         if (isDistinctMessage) {
           existing.queuedCount = (existing.queuedCount || 0) + 1;
         }
-        if (item.startedAt > 0 && (existing.startedAt <= 0 || item.startedAt < existing.startedAt)) {
-          existing.startedAt = item.startedAt;
+        if (item2.startedAt > 0 && (existing.startedAt <= 0 || item2.startedAt < existing.startedAt)) {
+          existing.startedAt = item2.startedAt;
         }
-        if (stateRank(item.state) > stateRank(existing.state) || item.toolName && !existing.toolName) {
-          existing.state = item.state;
-          existing.toolName = item.toolName || existing.toolName;
-          existing.toolTarget = item.toolTarget || existing.toolTarget;
-          existing.stepLabel = formatStepWithQueue(item.stepLabel, existing.queuedCount || 0);
+        if (stateRank(item2.state) > stateRank(existing.state) || item2.toolName && !existing.toolName) {
+          existing.state = item2.state;
+          existing.toolName = item2.toolName || existing.toolName;
+          existing.toolTarget = item2.toolTarget || existing.toolTarget;
+          existing.stepLabel = formatStepWithQueue(item2.stepLabel, existing.queuedCount || 0);
         } else {
           existing.stepLabel = formatStepWithQueue(existing.stepLabel, existing.queuedCount || 0);
         }
-        if (item.stoppable && !existing.stoppable) {
+        if (item2.stoppable && !existing.stoppable) {
           existing.stoppable = true;
-          if (item.messageId) existing.messageId = item.messageId;
+          if (item2.messageId) existing.messageId = item2.messageId;
         }
         return;
       }
-      turnBySessionKey.set(sk, item);
-      turns.push(item);
-      if (!turnsByPubkey[item.agentPubkey]) turnsByPubkey[item.agentPubkey] = [];
-      turnsByPubkey[item.agentPubkey].push(item);
-      if (!byPubkey[item.agentPubkey] || item.startedAt >= byPubkey[item.agentPubkey].startedAt) {
-        byPubkey[item.agentPubkey] = item;
+      turnBySessionKey.set(sk, item2);
+      turns.push(item2);
+      if (!turnsByPubkey[item2.agentPubkey]) turnsByPubkey[item2.agentPubkey] = [];
+      turnsByPubkey[item2.agentPubkey].push(item2);
+      if (!byPubkey[item2.agentPubkey] || item2.startedAt >= byPubkey[item2.agentPubkey].startedAt) {
+        byPubkey[item2.agentPubkey] = item2;
       }
     };
     const localList = Array.isArray(actSnap == null ? void 0 : actSnap.local) ? actSnap.local : [];
@@ -2805,27 +2805,27 @@ async function loadLiveGatewayModelCatalog(ctx) {
     if (aS !== bS) return bS - aS;
     return (a.latencyMs ?? 999999) - (b.latencyMs ?? 999999);
   });
-  for (const item of sortedApproved) {
-    const keyLower = item.model.toLowerCase();
+  for (const item2 of sortedApproved) {
+    const keyLower = item2.model.toLowerCase();
     if (seen.has(keyLower)) continue;
     seen.add(keyLower);
-    const parts = [item.model, "TC ✓"];
-    if (typeof item.qualityScore === "number") parts.push(`Q${Math.round(item.qualityScore)}`);
-    else if (typeof item.rankingScore === "number") parts.push(`score ${item.rankingScore.toFixed(1)}`);
-    const latStr = formatLatencyShort(item.latencyMs);
+    const parts = [item2.model, "TC ✓"];
+    if (typeof item2.qualityScore === "number") parts.push(`Q${Math.round(item2.qualityScore)}`);
+    else if (typeof item2.rankingScore === "number") parts.push(`score ${item2.rankingScore.toFixed(1)}`);
+    const latStr = formatLatencyShort(item2.latencyMs);
     if (latStr) parts.push(latStr);
-    if (item.isFree) parts.push("FREE");
-    else if (item.mode === "vip") parts.push("VIP");
+    if (item2.isFree) parts.push("FREE");
+    else if (item2.mode === "vip") parts.push("VIP");
     approvedOptions.push({
-      provider: item.provider,
-      model: item.model,
+      provider: item2.provider,
+      model: item2.model,
       label: parts.join(" · "),
       group: "eval_approved",
-      isFree: item.isFree,
-      mode: item.mode,
-      qualityScore: item.qualityScore,
-      rankingScore: item.rankingScore,
-      latencyMs: item.latencyMs
+      isFree: item2.isFree,
+      mode: item2.mode,
+      qualityScore: item2.qualityScore,
+      rankingScore: item2.rankingScore,
+      latencyMs: item2.latencyMs
     });
     if (approvedOptions.length >= 20) break;
   }
@@ -2994,13 +2994,13 @@ function pickLiveRecommendedModel(roleOrName, catalog) {
     const interleaveByProvider = (sorted, maxItems) => {
       const buckets = /* @__PURE__ */ new Map();
       const provOrder = [];
-      for (const item of sorted) {
-        const p = String(item.provider || "default").toLowerCase();
+      for (const item2 of sorted) {
+        const p = String(item2.provider || "default").toLowerCase();
         if (!buckets.has(p)) {
           buckets.set(p, []);
           provOrder.push(p);
         }
-        buckets.get(p).push(item);
+        buckets.get(p).push(item2);
       }
       const out = [];
       let round = 0;
@@ -3308,15 +3308,15 @@ function createAgentOrgfyTabComponent(ctx) {
       } catch {
       }
     };
-    const handleOpenDirectIssue = async (item) => {
+    const handleOpenDirectIssue = async (item2) => {
       const ok2 = await openBuzzRepoEntity(ctx, {
-        type: item.kind === "pr" ? "pr" : "issue",
-        owner: item.owner || repoOwner,
-        dtag: item.dtag || "orgfy",
-        id: item.id
+        type: item2.kind === "pr" ? "pr" : "issue",
+        owner: item2.owner || repoOwner,
+        dtag: item2.dtag || "orgfy",
+        id: item2.id
       }).catch(() => false);
       if (!ok2) {
-        await openIssueInBuzz(ctx, { id: item.id, owner: item.owner || repoOwner, dtag: item.dtag || "orgfy" }).catch(() => false);
+        await openIssueInBuzz(ctx, { id: item2.id, owner: item2.owner || repoOwner, dtag: item2.dtag || "orgfy" }).catch(() => false);
       }
     };
     const targetLower = normName$1(agentName);
@@ -6301,19 +6301,19 @@ function resetGovernanceMemoryStateForTests() {
 function parseWaitersFromRaw(raw) {
   if (!Array.isArray(raw)) return void 0;
   const out = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const issueId = String(item.issueId || "").trim();
-    const agentKey = String(item.agentKey || "").trim();
+  for (const item2 of raw) {
+    if (!item2 || typeof item2 !== "object") continue;
+    const issueId = String(item2.issueId || "").trim();
+    const agentKey = String(item2.agentKey || "").trim();
     if (!issueId || !agentKey) continue;
-    const paths = Array.isArray(item.paths) ? item.paths.filter((p) => typeof p === "string" && p.trim()).map((p) => p.trim()) : [];
+    const paths = Array.isArray(item2.paths) ? item2.paths.filter((p) => typeof p === "string" && p.trim()).map((p) => p.trim()) : [];
     out.push({
       issueId,
       agentKey,
       paths,
-      desde: typeof item.desde === "number" && Number.isFinite(item.desde) ? item.desde : Date.now(),
-      channelId: typeof item.channelId === "string" && item.channelId.trim() ? item.channelId.trim() : void 0,
-      threadRoot: typeof item.threadRoot === "string" && item.threadRoot.trim() ? item.threadRoot.trim() : void 0
+      desde: typeof item2.desde === "number" && Number.isFinite(item2.desde) ? item2.desde : Date.now(),
+      channelId: typeof item2.channelId === "string" && item2.channelId.trim() ? item2.channelId.trim() : void 0,
+      threadRoot: typeof item2.threadRoot === "string" && item2.threadRoot.trim() ? item2.threadRoot.trim() : void 0
     });
   }
   return out.length > 0 ? out : void 0;
@@ -8292,10 +8292,10 @@ const ORGFY_MCP_DISCOVERY_COMMAND = "orgfy-mcp-descoberta-write";
 function normalizeMcpHeaders(raw) {
   const out = [];
   if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (item && typeof item === "object") {
-        const name = String(item.name || "").trim();
-        const value = String(item.value || "");
+    for (const item2 of raw) {
+      if (item2 && typeof item2 === "object") {
+        const name = String(item2.name || "").trim();
+        const value = String(item2.value || "");
         if (name) out.push({ name, value });
       }
     }
@@ -8951,20 +8951,20 @@ async function searchResolvedArchive(ctx, options = {}) {
   const q = String(options.query || "").trim().toLowerCase();
   const specFilter = String(options.spec || "").trim().toLowerCase();
   const limit = Math.max(1, Math.min(50, Number(options.limit || 10)));
-  const matched = loaded.itens.filter((item) => {
-    if (specFilter && specFilter !== "all" && item.spec.toLowerCase() !== specFilter) {
+  const matched = loaded.itens.filter((item2) => {
+    if (specFilter && specFilter !== "all" && item2.spec.toLowerCase() !== specFilter) {
       return false;
     }
     if (!q) return true;
     const haystack = [
-      item.issueId,
-      item.fullIssueId,
-      item.code,
-      item.titulo,
-      item.spec,
-      item.commitSha || "",
-      item.causaRaiz,
-      ...item.arquivosAlterados || []
+      item2.issueId,
+      item2.fullIssueId,
+      item2.code,
+      item2.titulo,
+      item2.spec,
+      item2.commitSha || "",
+      item2.causaRaiz,
+      ...item2.arquivosAlterados || []
     ].join(" ").toLowerCase();
     return q.split(/\s+/).every((tok) => haystack.includes(tok));
   });
@@ -12981,14 +12981,14 @@ function createOrgfyComposerPickerComponent(ctx) {
     }, [open, props == null ? void 0 : props.channelId]);
     const filtered = React.useMemo(() => {
       const q = query.trim().toLowerCase();
-      return entries.filter((item) => {
-        if (category !== "all" && item.category !== category) return false;
+      return entries.filter((item2) => {
+        if (category !== "all" && item2.category !== category) return false;
         if (!q) return true;
-        return `${item.title} ${item.subtitle} ${item.badge}`.toLowerCase().includes(q);
+        return `${item2.title} ${item2.subtitle} ${item2.badge}`.toLowerCase().includes(q);
       });
     }, [entries, category, query]);
-    const handleSelect = (item) => {
-      const result = insertOrgfyPickerEntry(item, {
+    const handleSelect = (item2) => {
+      const result = insertOrgfyPickerEntry(item2, {
         insertResource: props == null ? void 0 : props.insertResource,
         insertText: props == null ? void 0 : props.insertText,
         focus: props == null ? void 0 : props.focus
@@ -13190,12 +13190,12 @@ function createOrgfyComposerPickerComponent(ctx) {
             },
             "Nenhum item encontrado para esse filtro."
           ) : filtered.map(
-            (item) => h(
+            (item2) => h(
               "button",
               {
-                key: item.id,
+                key: item2.id,
                 type: "button",
-                onClick: () => handleSelect(item),
+                onClick: () => handleSelect(item2),
                 style: {
                   width: "100%",
                   display: "flex",
@@ -13225,7 +13225,7 @@ function createOrgfyComposerPickerComponent(ctx) {
                     color: "var(--text-subtle, #a1a1aa)"
                   }
                 },
-                item.badge
+                item2.badge
               ),
               h(
                 "span",
@@ -13248,7 +13248,7 @@ function createOrgfyComposerPickerComponent(ctx) {
                       whiteSpace: "nowrap"
                     }
                   },
-                  item.title
+                  item2.title
                 ),
                 h(
                   "span",
@@ -13261,7 +13261,7 @@ function createOrgfyComposerPickerComponent(ctx) {
                       whiteSpace: "nowrap"
                     }
                   },
-                  item.subtitle
+                  item2.subtitle
                 )
               )
             )
@@ -13786,7 +13786,7 @@ function createCodeDenInspectorDrawer(React) {
     var _a, _b, _c, _d, _e;
     const {
       ctx,
-      item,
+      item: item2,
       tenant,
       repoOwner,
       repoDtag,
@@ -13815,7 +13815,7 @@ function createCodeDenInspectorDrawer(React) {
       onClose
     } = props;
     const FORGEJO_CARD_RX = /^[^/]+\/[^#]+#\d+$/;
-    const forgejoM = (item == null ? void 0 : item.id) && FORGEJO_CARD_RX.test(String(item.id)) ? String(item.id).match(/^([^/]+)\/([^#]+)#(\d+)$/) : null;
+    const forgejoM = (item2 == null ? void 0 : item2.id) && FORGEJO_CARD_RX.test(String(item2.id)) ? String(item2.id).match(/^([^/]+)\/([^#]+)#(\d+)$/) : null;
     const isForgejoCard = Boolean(forgejoM);
     const forgejoUrl = forgejoM ? `https://git.fragaai.com.br/${forgejoM[1]}/${forgejoM[2]}/issues/${forgejoM[3]}` : null;
     const [activeTab, setActiveTab] = React.useState("pr");
@@ -13840,7 +13840,7 @@ function createCodeDenInspectorDrawer(React) {
     const [fileContent, setFileContent] = React.useState(null);
     const [openLoadedSection, setOpenLoadedSection] = React.useState("mcp");
     React.useEffect(() => {
-      if (!item) return;
+      if (!item2) return;
       setActiveTab("pr");
       setSelectedCommit((repoDetail == null ? void 0 : repoDetail.commit) || "");
       setSelectedCommitDiff((repoDetail == null ? void 0 : repoDetail.commitDiff) || null);
@@ -13851,7 +13851,7 @@ function createCodeDenInspectorDrawer(React) {
       setActiveAnchor(null);
       setAnchorDraft("");
       setAnchoredComments([]);
-    }, [item == null ? void 0 : item.id]);
+    }, [item2 == null ? void 0 : item2.id]);
     React.useEffect(() => {
       if ((repoDetail == null ? void 0 : repoDetail.commit) && !selectedCommit) {
         setSelectedCommit(repoDetail.commit);
@@ -13865,7 +13865,7 @@ function createCodeDenInspectorDrawer(React) {
     const gitCacheRef = React.useRef(/* @__PURE__ */ new Map());
     const loadGitOverview = React.useCallback(async (forceRefresh = false) => {
       var _a2, _b2;
-      if (!(item == null ? void 0 : item.id)) return;
+      if (!(item2 == null ? void 0 : item2.id)) return;
       const cacheKey = `${repoOwner || ""}:${repoDtag || tenant}`;
       const cached = gitCacheRef.current.get(cacheKey);
       const now = Date.now();
@@ -13905,12 +13905,12 @@ function createCodeDenInspectorDrawer(React) {
           setGitLoading(false);
         }
       }
-    }, [ctx, item == null ? void 0 : item.id, repoOwner, repoDtag, tenant, selectedCommitDiff]);
+    }, [ctx, item2 == null ? void 0 : item2.id, repoOwner, repoDtag, tenant, selectedCommitDiff]);
     React.useEffect(() => {
-      if (!(item == null ? void 0 : item.id)) return;
+      if (!(item2 == null ? void 0 : item2.id)) return;
       if (activeTab !== "diff" && activeTab !== "files") return;
       void loadGitOverview(false);
-    }, [item == null ? void 0 : item.id, activeTab, loadGitOverview]);
+    }, [item2 == null ? void 0 : item2.id, activeTab, loadGitOverview]);
     const handleSelectCommit = async (hash) => {
       setSelectedCommit(hash);
       setOpenDiffFiles({});
@@ -13956,8 +13956,8 @@ function createCodeDenInspectorDrawer(React) {
       () => buildFileTree((gitSnap == null ? void 0 : gitSnap.files) || []),
       [gitSnap == null ? void 0 : gitSnap.files]
     );
-    if (!item) return null;
-    const noteStr = String(item.note || "");
+    if (!item2) return null;
+    const noteStr = String(item2.note || "");
     const execMatch = /Executor:\s*([^·\n]+)/i.exec(noteStr);
     const revMatch = /Revisor:\s*([^·\n]+)/i.exec(noteStr);
     const executorName = execMatch ? execMatch[1].trim() : "";
@@ -13966,7 +13966,7 @@ function createCodeDenInspectorDrawer(React) {
     const reviewerAgent = liveCrew.find((a) => reviewerName && a.name.toLowerCase().includes(reviewerName.toLowerCase())) || null;
     const executorTurn = (executorAgent == null ? void 0 : executorAgent.pubkey) ? liveTurnsByPubkey[executorAgent.pubkey.toLowerCase()] || null : null;
     const steps = ["Entrada", "Tipo", "Execução", "Revisão + CI", "Merge"];
-    const activeIdx = item.stage === "merged" ? 4 : item.stage === "verifying" || item.stage === "watching" ? 3 : item.stage === "building" ? 2 : item.stage === "candidate" ? 1 : 0;
+    const activeIdx = item2.stage === "merged" ? 4 : item2.stage === "verifying" || item2.stage === "watching" ? 3 : item2.stage === "building" ? 2 : item2.stage === "candidate" ? 1 : 0;
     const activeCommitSha = ((repoDetail == null ? void 0 : repoDetail.commit) || selectedCommit || "").trim().toLowerCase();
     const ciEntry = (() => {
       if (!ciBySha || !activeCommitSha) return null;
@@ -13977,7 +13977,7 @@ function createCodeDenInspectorDrawer(React) {
       });
       return matchedKey ? ciBySha[matchedKey] : null;
     })();
-    const ciCheckState = item.stage === "merged" || (ciEntry == null ? void 0 : ciEntry.status) === "ok" ? "passed" : (ciEntry == null ? void 0 : ciEntry.status) === "falha" ? "failed" : item.stage === "verifying" || item.stage === "watching" ? "running" : "pending";
+    const ciCheckState = item2.stage === "merged" || (ciEntry == null ? void 0 : ciEntry.status) === "ok" ? "passed" : (ciEntry == null ? void 0 : ciEntry.status) === "falha" ? "failed" : item2.stage === "verifying" || item2.stage === "watching" ? "running" : "pending";
     const ciDetailLabel = ciEntry ? ciEntry.status === "falha" ? `Falhou${typeof ciEntry.exitCode === "number" ? ` (exit ${ciEntry.exitCode})` : ""}${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : `Aprovado${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : void 0;
     const checksList = [
       {
@@ -13987,15 +13987,15 @@ function createCodeDenInspectorDrawer(React) {
       },
       {
         name: "Revisão Cross-Provider (L-01)",
-        state: item.stage === "merged" ? "passed" : reviewerName ? "running" : "pending"
+        state: item2.stage === "merged" ? "passed" : reviewerName ? "running" : "pending"
       },
       {
         name: "Aceite Congelado (L-22)",
-        state: item.stage === "merged" ? "passed" : "pending"
+        state: item2.stage === "merged" ? "passed" : "pending"
       },
       {
         name: "Conflitos de Merge (main)",
-        state: item.stage === "merged" ? "passed" : ((_a = item.reason) == null ? void 0 : _a.toLowerCase().includes("conflito")) ? "failed" : "passed"
+        state: item2.stage === "merged" ? "passed" : ((_a = item2.reason) == null ? void 0 : _a.toLowerCase().includes("conflito")) ? "failed" : "passed"
       }
     ];
     const checksPassed = checksList.filter((c) => c.state === "passed").length;
@@ -14350,7 +14350,7 @@ function createCodeDenInspectorDrawer(React) {
                     onClick: async () => {
                       setSendingReview(true);
                       try {
-                        await onSendDiffReview(anchoredComments, item, executorName || void 0);
+                        await onSendDiffReview(anchoredComments, item2, executorName || void 0);
                         setAnchoredComments([]);
                       } finally {
                         setSendingReview(false);
@@ -14479,29 +14479,29 @@ function createCodeDenInspectorDrawer(React) {
                   h(
                     "div",
                     { className: "of-mono", style: { fontSize: "11px", color: "var(--primary)", marginBottom: "3px" } },
-                    `${linkedPr ? "PR" : "Issue"} #${((linkedPr == null ? void 0 : linkedPr.id) || item.id).slice(0, 10)} · ${tenant}`
+                    `${linkedPr ? "PR" : "Issue"} #${((linkedPr == null ? void 0 : linkedPr.id) || item2.id).slice(0, 10)} · ${tenant}`
                   ),
                   h(
                     "div",
                     { style: { fontSize: "15px", fontWeight: 700, lineHeight: 1.3, color: "var(--foreground)" } },
-                    (linkedPr == null ? void 0 : linkedPr.title) || (repoDetail == null ? void 0 : repoDetail.title) || item.title
+                    (linkedPr == null ? void 0 : linkedPr.title) || (repoDetail == null ? void 0 : repoDetail.title) || item2.title
                   )
                 ),
                 h(
                   "div",
                   { style: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, flexWrap: "wrap" }, "data-issue-actions-bar": "true" },
-                  props.onManageIssue && item.stage !== "merged" && h(
+                  props.onManageIssue && item2.stage !== "merged" && h(
                     "button",
                     {
                       type: "button",
                       className: "of-btn",
                       title: "Marcar issue como concluída / resolvida",
                       style: { padding: "4px 8px", fontSize: "11px", color: "var(--status-done, #3dd68c)", borderColor: "rgba(61,214,140,0.35)" },
-                      onClick: () => void props.onManageIssue(item, { action: "resolve" })
+                      onClick: () => void props.onManageIssue(item2, { action: "resolve" })
                     },
                     "✓ Concluir"
                   ),
-                  props.onManageIssue && item.stage !== "merged" && h(
+                  props.onManageIssue && item2.stage !== "merged" && h(
                     "button",
                     {
                       type: "button",
@@ -14509,7 +14509,7 @@ function createCodeDenInspectorDrawer(React) {
                       "data-variant": "danger",
                       title: "Fechar / excluir issue da fila ativa",
                       style: { padding: "4px 8px", fontSize: "11px" },
-                      onClick: () => void props.onManageIssue(item, { action: "close" })
+                      onClick: () => void props.onManageIssue(item2, { action: "close" })
                     },
                     "× Fechar"
                   ),
@@ -14530,7 +14530,7 @@ function createCodeDenInspectorDrawer(React) {
                       className: "of-btn",
                       title: "Abrir no Buzz Repos",
                       style: { padding: "4px 8px", fontSize: "11px" },
-                      onClick: () => onOpenInBuzz(item)
+                      onClick: () => onOpenInBuzz(item2)
                     },
                     "Buzz Repos ↗"
                   )
@@ -14544,16 +14544,16 @@ function createCodeDenInspectorDrawer(React) {
                   "span",
                   {
                     className: "of-pill",
-                    "data-tone": item.stage === "merged" ? "done" : item.stage === "building" || item.stage === "verifying" ? "running" : "waiting"
+                    "data-tone": item2.stage === "merged" ? "done" : item2.stage === "building" || item2.stage === "verifying" ? "running" : "waiting"
                   },
-                  item.stage === "merged" ? "Integrado" : (repoDetail == null ? void 0 : repoDetail.status) || item.stage
+                  item2.stage === "merged" ? "Integrado" : (repoDetail == null ? void 0 : repoDetail.status) || item2.stage
                 ),
                 h(
                   "span",
                   { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksPassed === checksList.length ? "done" : "waiting" },
                   checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
                 ),
-                item.type && h("span", { className: "of-pill" }, item.type),
+                item2.type && h("span", { className: "of-pill" }, item2.type),
                 parsedDiffFiles.length > 0 && h("span", { className: "of-mono", style: { color: "var(--status-done, #3dd68c)", fontWeight: 600 } }, `+${totalAdditions}`),
                 parsedDiffFiles.length > 0 && h("span", { className: "of-mono", style: { color: "var(--status-failed, #ff9592)", fontWeight: 600 } }, `−${totalDeletions}`),
                 ((repoDetail == null ? void 0 : repoDetail.commit) || selectedCommit) && h(
@@ -14563,15 +14563,15 @@ function createCodeDenInspectorDrawer(React) {
                 )
               ),
               // Bloco de governança e ações diretas (motivo real da quarentena/falha + cadeia COO -> CEO -> Iris)
-              (item.stage === "failed" || item.stage === "reverted" || item.stage === "escalated" || item.stage === "verifying") && h(
+              (item2.stage === "failed" || item2.stage === "reverted" || item2.stage === "escalated" || item2.stage === "verifying") && h(
                 "div",
                 {
                   "data-orgfy-escalation-bar": "true",
                   style: {
                     padding: "10px 12px",
                     borderRadius: "8px",
-                    border: item.stage === "failed" || item.stage === "reverted" ? "1px solid rgba(239, 68, 68, 0.42)" : "1px solid rgba(245, 158, 11, 0.38)",
-                    background: item.stage === "failed" || item.stage === "reverted" ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.07)",
+                    border: item2.stage === "failed" || item2.stage === "reverted" ? "1px solid rgba(239, 68, 68, 0.42)" : "1px solid rgba(245, 158, 11, 0.38)",
+                    background: item2.stage === "failed" || item2.stage === "reverted" ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.07)",
                     display: "flex",
                     flexDirection: "column",
                     gap: "8px"
@@ -14582,8 +14582,8 @@ function createCodeDenInspectorDrawer(React) {
                   { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
                   h(
                     "strong",
-                    { style: { fontSize: "11.5px", color: item.stage === "failed" ? "#fca5a5" : "var(--status-waiting)" } },
-                    item.stage === "failed" ? "Problema operacional na esteira (alçada do COO)" : item.humanGateRequired ? "Área protegida · requer GATE humano do Fundador" : item.readyToMerge ? "PR pronto para aprovação final e merge" : item.stage === "verifying" ? "PR aberto aguardando revisão L-01 / GATE" : "Escalada pendente"
+                    { style: { fontSize: "11.5px", color: item2.stage === "failed" ? "#fca5a5" : "var(--status-waiting)" } },
+                    item2.stage === "failed" ? "Problema operacional na esteira (alçada do COO)" : item2.humanGateRequired ? "Área protegida · requer GATE humano do Fundador" : item2.readyToMerge ? "PR pronto para aprovação final e merge" : item2.stage === "verifying" ? "PR aberto aguardando revisão L-01 / GATE" : "Escalada pendente"
                   ),
                   h(
                     "span",
@@ -14591,14 +14591,14 @@ function createCodeDenInspectorDrawer(React) {
                     "COO Bento → CEO Empresa → OrgFy Iris → Fundador"
                   )
                 ),
-                item.reason && h(
+                item2.reason && h(
                   "div",
                   { className: "of-mono", style: { fontSize: "11px", color: "var(--foreground)", wordBreak: "break-word", lineHeight: 1.45 } },
-                  item.reason
+                  item2.reason
                 ),
                 (onEscalateItem || onApproveHumanGate) && (() => {
                   const showHumanGateBtn = Boolean(
-                    onApproveHumanGate && (item.humanGateRequired || item.readyToMerge || item.stage === "escalated" || item.stage === "verifying" && Boolean(linkedPr || item.prId))
+                    onApproveHumanGate && (item2.humanGateRequired || item2.readyToMerge || item2.stage === "escalated" || item2.stage === "verifying" && Boolean(linkedPr || item2.prId))
                   );
                   return h(
                     "div",
@@ -14615,7 +14615,7 @@ function createCodeDenInspectorDrawer(React) {
                         onClick: async () => {
                           setApprovingGate(true);
                           try {
-                            await onApproveHumanGate(item);
+                            await onApproveHumanGate(item2);
                           } finally {
                             setApprovingGate(false);
                           }
@@ -14630,17 +14630,17 @@ function createCodeDenInspectorDrawer(React) {
                         className: "of-btn",
                         ...showHumanGateBtn ? {} : { "data-variant": "primary" },
                         style: { padding: "4px 9px", fontSize: "11px" },
-                        onClick: () => void onEscalateItem(item, "coo")
+                        onClick: () => void onEscalateItem(item2, "coo")
                       },
                       "Acionar COO (OrgFy Bento) ↗"
                     ),
-                    onEscalateItem && item.stage === "verifying" && h(
+                    onEscalateItem && item2.stage === "verifying" && h(
                       "button",
                       {
                         type: "button",
                         className: "of-btn",
                         style: { padding: "4px 9px", fontSize: "11px" },
-                        onClick: () => void onEscalateItem(item, "review_l01")
+                        onClick: () => void onEscalateItem(item2, "review_l01")
                       },
                       "Solicitar Revisão L-01 ↗"
                     ),
@@ -14650,7 +14650,7 @@ function createCodeDenInspectorDrawer(React) {
                         type: "button",
                         className: "of-btn",
                         style: { padding: "4px 9px", fontSize: "11px" },
-                        onClick: () => void onEscalateItem(item, "iris")
+                        onClick: () => void onEscalateItem(item2, "iris")
                       },
                       "Escalar para OrgFy Iris ↗"
                     )
@@ -14811,7 +14811,7 @@ function createCodeDenInspectorDrawer(React) {
                     {
                       type: "button",
                       style: { background: "transparent", border: "none", color: "var(--primary)", fontSize: "11px", cursor: "pointer", padding: 0 },
-                      onClick: () => onOpenInBuzz(item)
+                      onClick: () => onOpenInBuzz(item2)
                     },
                     "Responder no Buzz ↗"
                   )
@@ -14822,7 +14822,7 @@ function createCodeDenInspectorDrawer(React) {
                 let resolvedThreadMsgId = null;
                 try {
                   const rows = (typeof ((_a2 = relaySession.channels) == null ? void 0 : _a2.window) === "function" ? (_b2 = relaySession.channels.window(threadChannelId)) == null ? void 0 : _b2.rows : null) || (typeof ((_c2 = relaySession.messages) == null ? void 0 : _c2.snapshot) === "function" ? (_d2 = relaySession.messages.snapshot(threadChannelId)) == null ? void 0 : _d2.messages : null) || (typeof ((_e2 = relaySession.messages) == null ? void 0 : _e2.list) === "function" ? (_f = relaySession.messages.list(threadChannelId)) == null ? void 0 : _f.messages : null) || [];
-                  const fullLow = String(item.id || "").toLowerCase();
+                  const fullLow = String(item2.id || "").toLowerCase();
                   const shortLow = fullLow.slice(0, 8);
                   const matched = rows.find((m) => {
                     const mid = String((m == null ? void 0 : m.id) || "").toLowerCase();
@@ -14848,7 +14848,7 @@ function createCodeDenInspectorDrawer(React) {
                   }) : h(
                     "div",
                     { className: "of-muted", style: { padding: "10px 6px", fontSize: "11.5px", lineHeight: 1.5 } },
-                    `Nenhuma mensagem de despacho ou thread aberta no canal de ${tenant} para #${item.id.slice(0, 8)} ainda.`
+                    `Nenhuma mensagem de despacho ou thread aberta no canal de ${tenant} para #${item2.id.slice(0, 8)} ainda.`
                   )
                 );
               })(),
@@ -15015,7 +15015,7 @@ function createCodeDenInspectorDrawer(React) {
                             const pickedName = String(e.target.value || "").trim();
                             if (!pickedName || pickedName === selectValue) return;
                             const ag = props.tenantAgents.find((a) => a.name === pickedName);
-                            void props.onManageIssue(item, { action: "reassign", executorName: pickedName, executorPubkey: ag == null ? void 0 : ag.pubkey });
+                            void props.onManageIssue(item2, { action: "reassign", executorName: pickedName, executorPubkey: ag == null ? void 0 : ag.pubkey });
                           }
                         },
                         h(
@@ -15109,7 +15109,7 @@ function createCodeDenInspectorDrawer(React) {
                             onClick: () => {
                               const nextDone = !p.done;
                               setLocalChecklistOverrides((prev) => ({ ...prev, [p.id]: nextDone }));
-                              onToggleChecklistStep == null ? void 0 : onToggleChecklistStep(p.id, nextDone, item);
+                              onToggleChecklistStep == null ? void 0 : onToggleChecklistStep(p.id, nextDone, item2);
                             },
                             style: {
                               display: "flex",
@@ -15232,7 +15232,7 @@ function createCodeDenInspectorDrawer(React) {
               browserAvailable && BrowserView && previewLiveUrl ? h(BrowserView, {
                 url: previewLiveUrl,
                 storage: `orgfy-preview-${tenant.replace(/[^a-z0-9._-]/gi, "-")}`,
-                label: `${tenant} · ${item.title.slice(0, 28)}`
+                label: `${tenant} · ${item2.title.slice(0, 28)}`
               }) : h(
                 "div",
                 { style: { padding: "28px 18px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" } },
@@ -15284,7 +15284,7 @@ function createCodeDenInspectorDrawer(React) {
                             note: visualEvidenceNote.trim() || "Ajuste visual solicitado no preview.",
                             verdict: "changes_requested"
                           },
-                          item,
+                          item2,
                           executorName || void 0
                         );
                         setVisualEvidenceNote("");
@@ -15312,7 +15312,7 @@ function createCodeDenInspectorDrawer(React) {
                             note: visualEvidenceNote.trim() || "Preview visual validado pelo operador.",
                             verdict: "approved"
                           },
-                          item,
+                          item2,
                           executorName || void 0
                         );
                         setVisualEvidenceNote("");
@@ -15338,12 +15338,12 @@ function createCodeDenInspectorDrawer(React) {
                 h(
                   "div",
                   null,
-                  h("span", { style: { fontWeight: 600 } }, (repoDetail == null ? void 0 : repoDetail.status) || item.stage),
+                  h("span", { style: { fontWeight: 600 } }, (repoDetail == null ? void 0 : repoDetail.status) || item2.stage),
                   executorTurn && h("div", { className: "of-muted", style: { fontSize: "11.5px", marginTop: "2px" } }, executorTurn.stepLabel)
                 )
               ),
-              renderDetailRow("Propósito", (repoDetail == null ? void 0 : repoDetail.title) || item.title),
-              renderDetailRow("Work key", h("code", { className: "of-mono", style: { fontSize: "11.5px" } }, item.workKey || item.id.slice(0, 12))),
+              renderDetailRow("Propósito", (repoDetail == null ? void 0 : repoDetail.title) || item2.title),
+              renderDetailRow("Work key", h("code", { className: "of-mono", style: { fontSize: "11.5px" } }, item2.workKey || item2.id.slice(0, 12))),
               renderDetailRow(
                 "Iniciado por",
                 (repoDetail == null ? void 0 : repoDetail.authorPubkey) ? `${resolveAuthor ? resolveAuthor(repoDetail.authorPubkey) : repoDetail.authorPubkey.slice(0, 10)}${repoDetail.createdAt ? ` · ${new Date(repoDetail.createdAt).toLocaleDateString("pt-BR")}` : ""}` : "OrgFy Esteira"
@@ -15513,7 +15513,7 @@ function createCodeDenInspectorDrawer(React) {
             h(
               "div",
               { className: "of-mono of-muted", style: { fontSize: "10.5px", opacity: 0.75, paddingTop: "4px" } },
-              `Item ${item.id} · NIP-34 sincronizado`
+              `Item ${item2.id} · NIP-34 sincronizado`
             )
           )
         )
@@ -15857,7 +15857,7 @@ function filterQuickViewItems(items, query) {
   const q = String(query || "").trim().toLowerCase();
   if (!q) return items;
   return items.filter(
-    (item) => item.title.toLowerCase().includes(q) || item.subtitle.toLowerCase().includes(q) || item.group.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
+    (item2) => item2.title.toLowerCase().includes(q) || item2.subtitle.toLowerCase().includes(q) || item2.group.toLowerCase().includes(q) || item2.keywords.toLowerCase().includes(q)
   );
 }
 function dispatchOrgFyQuickNavigate(ctx, payload) {
@@ -15920,9 +15920,9 @@ function createOrgFyQuickViewComponent(ctx) {
       }
     }, []);
     const executeItem = React.useCallback(
-      (item) => {
-        if (!item) return;
-        dispatchOrgFyQuickNavigate(ctx, item.payload);
+      (item2) => {
+        if (!item2) return;
+        dispatchOrgFyQuickNavigate(ctx, item2.payload);
         try {
           close();
         } catch {
@@ -16022,16 +16022,16 @@ function createOrgFyQuickViewComponent(ctx) {
             }
           },
           `Nenhum destino encontrado para "${query}".`
-        ) : filtered.map((item, idx) => {
+        ) : filtered.map((item2, idx) => {
           const active = idx === selectedIndex;
           return h(
             "button",
             {
-              key: item.id,
+              key: item2.id,
               type: "button",
-              "data-quick-view-item": item.id,
+              "data-quick-view-item": item2.id,
               onMouseEnter: () => setSelectedIndex(idx),
-              onClick: () => executeItem(item),
+              onClick: () => executeItem(item2),
               style: {
                 display: "flex",
                 alignItems: "center",
@@ -16051,13 +16051,13 @@ function createOrgFyQuickViewComponent(ctx) {
             h(
               "div",
               { style: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 } },
-              h("span", { style: { fontSize: "12.5px", fontWeight: 600 } }, item.title),
-              h("span", { style: { fontSize: "11px", opacity: 0.68 } }, item.subtitle)
+              h("span", { style: { fontSize: "12.5px", fontWeight: 600 } }, item2.title),
+              h("span", { style: { fontSize: "11px", opacity: 0.68 } }, item2.subtitle)
             ),
             h(
               "div",
               { style: { display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 } },
-              item.badge && h(
+              item2.badge && h(
                 "span",
                 {
                   style: {
@@ -16069,9 +16069,9 @@ function createOrgFyQuickViewComponent(ctx) {
                     fontWeight: 600
                   }
                 },
-                item.badge
+                item2.badge
               ),
-              h("span", { style: { fontSize: "10px", opacity: 0.5 } }, item.group)
+              h("span", { style: { fontSize: "10px", opacity: 0.5 } }, item2.group)
             )
           );
         })
@@ -17633,11 +17633,11 @@ async function readRealTemplates(ctx) {
     { id: "tpl-exp", name: "Laudo de Experiência & UX", path: "templates/experience-template.md" }
   ];
   const results = await Promise.all(
-    catalog.map(async (item) => {
-      const content = await readOrgfyText(ctx, item.path);
+    catalog.map(async (item2) => {
+      const content = await readOrgfyText(ctx, item2.path);
       if (!content) {
         return {
-          ...item,
+          ...item2,
           exists: false,
           linesCount: 0,
           versionTag: "ausente",
@@ -17649,7 +17649,7 @@ async function readRealTemplates(ctx) {
       const marker = content.match(/<!--\s*orgfy:card\s+([a-z0-9.]+)\s*-->/i);
       const firstHeading = lines.find((l) => l.trim().startsWith("#")) || lines[0] || "";
       return {
-        ...item,
+        ...item2,
         exists: true,
         linesCount: lines.length,
         versionTag: marker ? marker[1] : "markdown",
@@ -20080,18 +20080,474 @@ function attachFactoryShadowStyles(hostEl) {
   }
   return shadow;
 }
+async function pedirAoForgejo(ctx, pedido) {
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.runCommand) !== "function") throw new Error("Este app não permite falar com o Forgejo");
+  const r = JSON.parse(await ctx.host.runCommand("orgfy-forgejo", JSON.stringify(pedido)));
+  if (!(r == null ? void 0 : r.ok)) throw new Error((r == null ? void 0 : r.erro) || "O Forgejo não respondeu");
+  return r;
+}
+function reposDaEmpresa(tenant) {
+  if (tenant === "orgfy") return ["orgfy/orgfy", "orgfy/orgfy-buzz-plugin"];
+  if (tenant === "lumen-iptv") return ["orgfy/lumen-iptv"];
+  if (tenant === "board") return ["orgfy/orgfy", "orgfy/orgfy-buzz-plugin", "orgfy/lumen-iptv"];
+  return [];
+}
+const filtrarVivo = (v2, tenant) => v2 ? { ...v2, repos: v2.repos.filter((r) => reposDaEmpresa(tenant).includes(r.repo)) } : null;
+const falhou = (e) => e === "failure" || e === "error";
+const nomeCurto = (repo) => repo.split("/").pop() || repo;
+function tituloLimpo(bruto) {
+  const t = String(bruto || "").trim();
+  const r = t.replace(/^F[A-Z]?\d+[A-Z0-9-]*(?:\s+—\s+|:\s+)/, "").trim() || t;
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+function duracao(s) {
+  if (s == null || !Number.isFinite(s) || s < 0) return "—";
+  const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : m > 0 ? `${m}m ${String(t % 60).padStart(2, "0")}s` : `${t}s`;
+}
+function estadoPr(pr) {
+  var _a, _b, _c, _d, _e;
+  if (pr.conflito) return { rotulo: "conflito com a main", tom: "failed", corrigir: true };
+  if (falhou((_a = pr.ci) == null ? void 0 : _a.estado)) return { rotulo: "CI vermelho", tom: "failed", corrigir: true };
+  if (((_b = pr.revisao) == null ? void 0 : _b.estado) === "REQUEST_CHANGES" && pr.revisao.vale) return { rotulo: "mudança pedida", tom: "waiting", corrigir: true };
+  if (((_c = pr.ci) == null ? void 0 : _c.estado) === "pending") return { rotulo: "CI rodando", tom: "running", corrigir: false };
+  if (((_d = pr.revisao) == null ? void 0 : _d.estado) === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
+  return { rotulo: ((_e = pr.ci) == null ? void 0 : _e.estado) === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
+}
+function montarAlertas(v2, erro, cards, telemetry, snap, agoraMs) {
+  var _a, _b, _c, _d;
+  const a = [];
+  if (erro) a.push({ id: "leitura", tom: "failed", area: "Forgejo", texto: `${erro}. Os números abaixo são da última leitura.`, desde: (v2 == null ? void 0 : v2.lido_em) ?? null });
+  for (const r of (v2 == null ? void 0 : v2.repos) || []) {
+    if (falhou(r.main.ci.estado)) a.push({ id: `main-${r.repo}`, tom: "failed", area: "main", texto: `${nomeCurto(r.repo)}: a main está vermelha e nenhum PR entra`, desde: ((_a = r.main.historico[0]) == null ? void 0 : _a.em) ?? null, url: (_b = r.main.ci.checks.find((c) => falhou(c.estado))) == null ? void 0 : _b.url });
+    for (const pr of r.abertos) {
+      const e = estadoPr(pr);
+      if (e.corrigir) a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: ((_c = pr.revisao) == null ? void 0 : _c.em) ?? pr.criado, url: pr.url, pr });
+    }
+  }
+  if (v2 && !v2.despachante) a.push({ id: "despachante", tom: "failed", area: "despachante", texto: "O serviço que chama os agentes não respondeu. Card liberado não acorda ninguém", desde: null });
+  for (const c of cards) if (c.etapa === "bloqueado") a.push({ id: c.id, tom: "waiting", area: "card", texto: `${tituloLimpo(c.titulo)}: ${c.motivo_bloqueio || "bloqueado"}`, desde: null, url: c.url || void 0 });
+  for (const t of (telemetry == null ? void 0 : telemetry.activeTurns) || []) {
+    if (t.state === "error") a.push({ id: `e-${t.agentPubkey}`, tom: "failed", area: "agente", texto: `${t.agentName} parou com erro${t.error ? `: ${t.error}` : ""}`, desde: t.startedAt / 1e3 });
+    else if (t.startedAt > 0 && agoraMs - t.startedAt > 45 * 6e4) a.push({ id: `l-${t.agentPubkey}`, tom: "waiting", area: "agente", texto: `${t.agentName} está há muito tempo no mesmo turno. Pode ser repetição`, desde: t.startedAt / 1e3 });
+  }
+  const ideias = cards.filter((c) => c.etapa === "triagem").length;
+  if (v2 && ideias && !((telemetry == null ? void 0 : telemetry.activeTurns) || []).length && !cards.some((c) => c.etapa === "despacho")) a.push({ id: "fila", tom: "waiting", area: "fila", texto: `Nenhum card pronto e ${ideias} em ideia. Os agentes ficam parados até alguém liberar`, desde: null });
+  const fora = ((_d = snap == null ? void 0 : snap.router) == null ? void 0 : _d.open_circuits) || [];
+  if ((snap == null ? void 0 : snap.router) && !snap.router.ok) a.push({ id: "roteador", tom: "failed", area: "modelos", texto: "O roteador de modelos não respondeu", desde: null });
+  else if (fora.length) a.push({ id: "modelos", tom: "waiting", area: "modelos", texto: `${fora.join(", ")} fora do ar. Os outros seguem atendendo`, desde: null });
+  return a.sort((x, y) => Number(y.tom === "failed") - Number(x.tom === "failed"));
+}
+const item = (pr, stage, step, note) => {
+  var _a;
+  return { id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || ((_a = pr.revisao) == null ? void 0 : _a.em) || pr.criado || 0) * 1e3 };
+};
+function aplicarForgejo(status, v2, agoraMs) {
+  const painelVelho = status.painel && agoraMs - (Date.parse(String(status.painel.gerado_em || "")) || 0) > 36e5;
+  const inProgress = status.inProgress.filter((w) => /^[\w.-]+\/[\w.-]+#\d+$/.test(String(w.id)));
+  const base = painelVelho ? { ...status, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, inProgress };
+  if (!v2 || v2.repos.length === 0) return { ...base, pullRequests: [], mergeChecks: [] };
+  const abertos = v2.repos.flatMap((r) => r.abertos);
+  const mesclados = v2.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const hoje = mesclados.filter((p) => (p.mesclado || 0) >= inicio).length;
+  const seguidas = Math.max(0, ...v2.repos.map((r) => {
+    const i = r.main.historico.findIndex((h) => !falhou(h.ci.estado));
+    return i < 0 ? r.main.historico.length : i;
+  }));
+  return {
+    ...base,
+    pullRequests: abertos,
+    wip: { ...base.wip, openPrs: abertos.length },
+    mergeChecks: abertos.map((pr) => {
+      var _a, _b, _c;
+      return {
+        itemId: `${nomeCurto(pr.repo)}#${pr.numero}`,
+        prNumber: pr.numero,
+        title: tituloLimpo(pr.titulo),
+        reviewerProvider: ((_a = pr.revisao) == null ? void 0 : _a.por) || "ainda sem revisão",
+        reviewerNote: estadoPr(pr).rotulo,
+        checks: [
+          ...(((_b = pr.ci) == null ? void 0 : _b.checks) || []).map((c) => ({ label: `${c.nome.replace(/ \(.*\)$/, "")}${c.duracao_s != null ? ` ${duracao(c.duracao_s)}` : ""}`, state: c.estado === "success" ? "pass" : falhou(c.estado) ? "fail" : "pending" })),
+          { label: "Revisão", state: !((_c = pr.revisao) == null ? void 0 : _c.vale) ? "pending" : pr.revisao.estado === "APPROVED" ? "pass" : "fail" },
+          { label: "Sem conflito", state: pr.conflito ? "fail" : "pass" },
+          ...pr.mais != null ? [{ label: `+${pr.mais} −${pr.menos ?? 0}`, state: (pr.mais || 0) + (pr.menos || 0) > 800 ? "fail" : "pass" }] : []
+        ]
+      };
+    }),
+    recent: mesclados.slice(0, 12).map((pr) => item(pr, "merged", "done", `Entrou na main de ${nomeCurto(pr.repo)}`)),
+    mergesToday: hoje,
+    stats: { ...base.stats, mergedToday: hoje, merged7d: mesclados.length },
+    consecutiveFailures: seguidas,
+    coordenador: v2.despachante ? "ativo" : "parado",
+    launchAgent: "xyz.orgfy.despachante",
+    lastTickAt: v2.lido_em * 1e3
+  };
+}
+function placarComForgejo(snap, v2, agoraMs) {
+  var _a;
+  if (!snap || !v2) return snap;
+  const categorias = { ...snap.categorias };
+  for (const [id, tenant] of [["holding", "board"], ["orgfy", "orgfy"], ["lumen", "lumen-iptv"]]) {
+    const cat = categorias[id];
+    const repos = ((_a = filtrarVivo(v2, tenant)) == null ? void 0 : _a.repos) || [];
+    if (!cat || !repos.length) continue;
+    const abertos = repos.flatMap((r) => r.abertos), feitos = repos.flatMap((r) => r.mesclados);
+    const dias = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(agoraMs);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - 6 + i);
+      const fim = new Date(d);
+      fim.setDate(fim.getDate() + 1);
+      return { dia: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`, qtd: feitos.filter((p) => (p.mesclado || 0) * 1e3 >= d.getTime() && (p.mesclado || 0) * 1e3 < fim.getTime()).length };
+    });
+    const conta = (f) => abertos.filter(f).length;
+    const aprovado = conta((p) => estadoPr(p).rotulo.startsWith("aprovado")), vermelho = conta((p) => {
+      var _a2;
+      return falhou((_a2 = p.ci) == null ? void 0 : _a2.estado);
+    }), conflito = conta((p) => Boolean(p.conflito)), rodando = conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "pending";
+    }), semCi = conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "sem_ci";
+    });
+    const verde = Math.max(0, conta((p) => {
+      var _a2;
+      return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "success" && !p.conflito;
+    }) - aprovado);
+    const tempos = feitos.filter((p) => p.mesclado && p.criado).map((p) => p.mesclado - p.criado).sort((a, b) => a - b);
+    categorias[id] = { ...cat, forgejo: {
+      ...cat.forgejo,
+      main: { sha: repos[0].main.sha, msg: repos[0].main.titulo || "", ci: repos[0].main.ci.estado, url: repos[0].main.url || "" },
+      merges_7d: feitos.length,
+      abertos_count: abertos.length,
+      daily_merges: dias,
+      lead_p50_s: tempos.length ? tempos[Math.floor(tempos.length / 2)] : null,
+      ci_open_ok: conta((p) => {
+        var _a2;
+        return ((_a2 = p.ci) == null ? void 0 : _a2.estado) === "success";
+      }),
+      ci_open_total: abertos.length - rodando - semCi,
+      open_counts: { aprovado, ci_verde: verde, conflito, ci_vermelho: vermelho, rodando, sem_ci: semCi },
+      donut_counts: { mesclados: feitos.length, aprovados: aprovado, ci_verde: verde, ci_vermelho: vermelho, pendente: rodando + semCi }
+    } };
+  }
+  return { ...snap, categorias };
+}
+function linhaDeProducao(v2, kanban, tenant, trabalhando, agoraMs) {
+  const repos = reposDaEmpresa(tenant);
+  const ficha = (c) => {
+    const [repo, n] = c.id.split("#");
+    return { id: c.id, repo, numero: Number(n), titulo: tituloLimpo(c.titulo), url: c.url, prioridade: c.prioridade };
+  };
+  const na = (e2) => ((kanban == null ? void 0 : kanban.cards) || []).filter((c) => c.etapa === e2 && repos.includes(c.id.split("#")[0])).map(ficha).sort((a, b) => String(a.prioridade || "p9").localeCompare(String(b.prioridade || "p9")));
+  const doPr = (p) => ({ id: `${p.repo}#${p.numero}`, repo: p.repo, numero: p.numero, titulo: tituloLimpo(p.titulo), url: p.url });
+  const abertos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.abertos);
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const hoje = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => b.mesclado - a.mesclado);
+  const rodando = abertos.filter((p) => {
+    var _a;
+    return ((_a = p.ci) == null ? void 0 : _a.estado) === "pending";
+  }), resto = abertos.filter((p) => {
+    var _a;
+    return ((_a = p.ci) == null ? void 0 : _a.estado) !== "pending";
+  });
+  const e = (id, nome, cards, total = cards.length) => ({ id, nome, cards, total });
+  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), e("ci", "No CI", rodando.map(doPr)), e("revisao", "Em revisão", resto.map(doPr)), e("main", "Na main hoje", hoje.map(doPr))];
+}
+function atividade(v2) {
+  var _a;
+  const e = [];
+  for (const r of (v2 == null ? void 0 : v2.repos) || []) {
+    for (const p of r.mesclados) if (p.mesclado) e.push({ id: `m${p.repo}${p.numero}`, em: p.mesclado, tom: "done", texto: `#${p.numero} entrou na main: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+    for (const p of r.abertos) {
+      if (p.criado) e.push({ id: `a${p.repo}${p.numero}`, em: p.criado, tom: "running", texto: `#${p.numero} aberto: ${tituloLimpo(p.titulo)}`, quem: nomeCurto(r.repo), url: p.url });
+      if ((_a = p.revisao) == null ? void 0 : _a.em) e.push({ id: `r${p.repo}${p.numero}`, em: p.revisao.em, tom: p.revisao.estado === "APPROVED" ? "done" : "waiting", texto: `#${p.numero} ${p.revisao.estado === "APPROVED" ? "aprovado" : "voltou com mudança pedida"}`, quem: p.revisao.por, url: p.url });
+    }
+    for (const h of r.main.historico) for (const c of h.ci.checks) if (c.em && falhou(c.estado)) e.push({ id: `c${h.sha}${c.nome}`, em: c.em, tom: "failed", texto: `CI da main falhou em ${h.sha}: ${c.nome}`, quem: nomeCurto(r.repo), url: c.url });
+  }
+  return e.sort((a, b) => b.em - a.em);
+}
+function mapaDeRitmo(v2, agoraMs) {
+  const feitos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => r.mesclados).map((p) => new Date((p.mesclado || 0) * 1e3));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(agoraMs);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - 6 + i);
+    const horas = Array(24).fill(0);
+    for (const f of feitos) if (f.toDateString() === d.toDateString()) horas[f.getHours()]++;
+    return { dia: `${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()]} ${String(d.getDate()).padStart(2, "0")}`, horas, total: horas.reduce((a, b) => a + b, 0) };
+  });
+}
+const BLOCOS_VIVOS_CSS = `
+.ov-card { border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 14px 16px; min-width: 0; }
+.ov-tit { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.ov-tit > small { margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--muted-foreground); }
+.ov-corta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ov-num { font-variant-numeric: tabular-nums; }
+.ov-mudo { color: var(--muted-foreground); }
+.ov-lk { color: inherit; text-decoration: none; } .ov-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.ov-rosto { position: relative; width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; display: grid; place-items: center; font-weight: 700; font-size: 15px; color: var(--foreground); background: var(--accent); }
+.ov-rosto img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.ov-rosto[data-p="true"] { width: 24px; height: 24px; border-radius: 8px; font-size: 10px; }
+.ov-rosto[data-vivo="true"]::before { content: ""; position: absolute; inset: -4px; border-radius: 17px; padding: 2px; background: conic-gradient(from var(--ov-a, 0deg), transparent 20%, var(--primary) 60%, transparent 82%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: ov-gira 2.2s linear infinite; }
+.ov-rosto[data-p="true"][data-vivo="true"]::before { inset: -3px; border-radius: 11px; padding: 1.5px; }
+.ov-turno { position: relative; display: flex; gap: 14px; align-items: flex-start; cursor: pointer; transition: border-color .15s, transform .15s; overflow: hidden; }
+.ov-turno:hover { border-color: var(--primary-border); transform: translateY(-1px); }
+.ov-turno[data-tom="failed"] { border-color: color-mix(in srgb, var(--status-failed) 50%, transparent); }
+.ov-relogio { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ov-passo { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: var(--bg-inset); font-family: var(--font-mono); font-size: 11.5px; line-height: 1.45; }
+.ov-passo span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-height: 2.9em; }
+.ov-turno[data-tom="running"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 34%; background: var(--primary); animation: ov-varre 1.9s cubic-bezier(.45,.05,.55,.95) infinite alternate; }
+
+.ov-alerta { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+.ov-alerta:first-of-type { border-top: 0; }
+.ov-acoes { display: inline-flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.ov-acoes .of-btn { font-size: 11.5px; padding: 4px 10px; }
+.ov-sel { appearance: none; border: 1px solid var(--primary-border); background: var(--primary-soft); color: var(--foreground); border-radius: 7px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.ov-sel:hover { border-color: var(--primary); } .ov-sel:disabled { opacity: .5; cursor: default; }
+.ov-sel option { color: #111; background: #fff; }
+
+.ov-linha { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.ov-et { min-width: 0; position: relative; padding-right: 12px; }
+.ov-trilho { position: relative; height: 14px; margin-bottom: 10px; }
+.ov-et:not(:last-child) .ov-trilho::before { content: ""; position: absolute; top: 6px; left: 20px; right: -6px; height: 2px; border-radius: 2px; background: var(--border-strong); }
+.ov-et[data-corre="true"]:not(:last-child) .ov-trilho::after { content: ""; position: absolute; top: 4px; left: 20px; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); animation: ov-anda 1.8s linear infinite; }
+.ov-no { position: absolute; top: 0; left: 0; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--border-strong); }
+.ov-et[data-cheia="true"] .ov-no { background: var(--ov-cor, var(--foreground)); border-color: var(--ov-cor, var(--foreground)); }
+.ov-conta { height: 34px; overflow: hidden; display: flex; font-size: 30px; line-height: 34px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ov-et[data-cheia="false"] .ov-conta { color: var(--muted-foreground); opacity: .5; }
+.ov-conta span { display: inline-block; animation: ov-rola .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.ov-et details > summary { list-style: none; cursor: pointer; } .ov-et details > summary::-webkit-details-marker { display: none; }
+.ov-et summary:hover .ov-ver { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.ov-gaveta { margin: 10px 0 0; padding: 0; list-style: none; max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 8px; animation: ov-abre .18s ease-out; }
+.ov-gaveta li { font-size: 12px; line-height: 1.35; }
+
+.ov-grade2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.ov-ci { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-items: end; height: 84px; }
+.ov-ci a { position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; text-decoration: none; color: inherit; font-size: 10.5px; text-align: center; }
+.ov-ci i { display: block; border-radius: 5px 5px 2px 2px; min-height: 4px; background: var(--status-done); opacity: .85; transition: opacity .12s, height .4s; } .ov-ci a:hover i { opacity: 1; }
+.ov-ci i[data-e="failure"], .ov-ci i[data-e="error"] { background: var(--status-failed); }
+.ov-ci i[data-e="pending"] { background: repeating-linear-gradient(-45deg, var(--status-running) 0 6px, color-mix(in srgb, var(--status-running) 45%, transparent) 6px 12px); background-size: 17px 17px; animation: ov-listra .7s linear infinite; }
+.ov-ci i[data-e="sem_ci"] { background: var(--border-strong); }
+.ov-calor { display: grid; grid-template-columns: 46px repeat(24, minmax(0, 1fr)) 34px; gap: 3px; align-items: center; font-size: 10.5px; }
+.ov-calor b { display: block; height: 17px; border-radius: 4px; background: color-mix(in srgb, var(--status-done) calc(var(--f) * 1%), var(--bg-inset)); }
+.ov-calor b[data-agora="true"] { outline: 1.5px solid var(--foreground); outline-offset: 1px; }
+.ov-feed, .ov-gaveta { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.ov-feed { list-style: none; margin: 0; padding: 0 12px 0 0; max-height: 316px; overflow: auto; }
+.ov-feed li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 12.5px; animation: ov-abre .3s ease-out; }
+.ov-pr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 14px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.ov-pr:first-child { border-top: 0; }
+
+@property --ov-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes ov-gira { to { --ov-a: 360deg; } }
+@keyframes ov-varre { from { transform: translateX(-20%); } to { transform: translateX(215%); } }
+@keyframes ov-anda { from { left: 18px; opacity: 0; } 15%, 80% { opacity: 1; } to { left: 100%; opacity: 0; } }
+@keyframes ov-rola { from { transform: translateY(80%); opacity: 0; } }
+@keyframes ov-abre { from { opacity: 0; transform: translateY(-5px); } }
+@keyframes ov-listra { to { background-position: 17px 0; } }
+@media (max-width: 1080px) { .ov-grade2 { grid-template-columns: minmax(0, 1fr); } .ov-linha { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; } }
+@media (prefers-reduced-motion: reduce) { .ov-card *, .ov-card *::before, .ov-card *::after { animation: none !important; transition: none !important; } }
+`;
+const relogios = /* @__PURE__ */ new Map();
+let batida = null;
+function bater() {
+  for (const [el, desde] of relogios) if (el.isConnected === false) relogios.delete(el);
+  else el.textContent = duracao((Date.now() - desde) / 1e3);
+  if (!relogios.size && batida) {
+    clearInterval(batida);
+    batida = null;
+  }
+}
+const Relogio = (h, desdeMs, className) => h("span", { className, ref: (el) => {
+  if (!el) return;
+  relogios.set(el, desdeMs);
+  if (!batida) batida = setInterval(bater, 1e3);
+} }, duracao((Date.now() - desdeMs) / 1e3));
+const haQuanto = (s, agoraMs) => {
+  if (!s) return "";
+  const m = Math.floor((agoraMs / 1e3 - s) / 60);
+  return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.floor(m / 60)} h` : `há ${Math.floor(m / 1440)} d`;
+};
+const Face = (h, r, vivo, pequeno = false) => h("span", { className: "ov-rosto", "data-vivo": String(vivo), "data-p": String(pequeno), title: r.nome }, r.foto ? h("img", { src: r.foto, alt: "" }) : r.nome.replace(/^(OrgFy|Lumen|Conselho)\s+/i, "").slice(0, 2));
+const Link = (h, texto, url, className = "ov-lk") => url ? h("a", { className, href: url, target: "_blank", rel: "noopener noreferrer", title: texto, onClick: (e) => e.stopPropagation() }, texto) : h("span", { className, title: texto }, texto);
+function Corrigir(h, pr, a) {
+  const ocupado = a.ocupado === `corrigir-${pr.repo}-${pr.numero}`;
+  return h(
+    "select",
+    { className: "ov-sel", "aria-label": `Escolher agente para corrigir o PR ${pr.numero}`, disabled: Boolean(a.ocupado) || !a.livres.length, value: "", onChange: (e) => e.target.value && a.agir({ acao: "corrigir", repo: pr.repo, numero: pr.numero, agente: e.target.value }) },
+    h("option", { value: "" }, ocupado ? "Chamando…" : a.livres.length ? "Corrigir com…" : "Todos ocupados"),
+    a.livres.map((n) => h("option", { key: n, value: n }, n))
+  );
+}
+const RefazerCi = (h, pr, a) => h("button", { type: "button", className: "of-btn", disabled: Boolean(a.ocupado), title: "Traz a main para o ramo do PR e o CI recomeça", onClick: () => a.agir({ acao: "refazer_ci", repo: pr.repo, numero: pr.numero }) }, a.ocupado === `refazer_ci-${pr.repo}-${pr.numero}` ? "Pedindo…" : "Refazer CI");
+function renderAlertas(h, alertas, a, agoraMs) {
+  if (!alertas.length) return null;
+  const grave = alertas.some((x) => x.tom === "failed");
+  const cor = grave ? "var(--status-failed)" : "var(--status-waiting)";
+  return h(
+    "section",
+    { className: "ov-card", "data-alertas-vivos": alertas.length, role: grave ? "alert" : "status", style: { borderColor: `color-mix(in srgb, ${cor} 45%, transparent)`, background: `color-mix(in srgb, ${cor} 7%, var(--card))` } },
+    h("h2", { className: "ov-tit", style: { marginBottom: "6px", color: cor } }, alertas.length === 1 ? "1 ponto pede atenção" : `${alertas.length} pontos pedem atenção`),
+    alertas.map((x) => h(
+      "div",
+      { key: x.id, className: "ov-alerta" },
+      h("span", { className: "of-pill", "data-tone": x.tom, style: { justifySelf: "start" } }, x.area),
+      Link(h, x.texto, x.url, "ov-lk ov-corta"),
+      h("span", { className: "ov-mudo ov-num" }, haQuanto(x.desde, agoraMs)),
+      h("span", { className: "ov-acoes" }, x.pr && Corrigir(h, x.pr, a), x.pr && RefazerCi(h, x.pr, a))
+    ))
+  );
+}
+function renderTurno(h, p) {
+  const t = p.turno, erro = t.state === "error";
+  const estado = erro ? "com erro" : t.state === "waiting" ? "esperando" : t.state === "typing" ? "escrevendo" : "trabalhando";
+  const para = (f) => (e) => {
+    e.stopPropagation();
+    f == null ? void 0 : f();
+  };
+  return h(
+    "div",
+    { key: `turn-${t.agentPubkey}-${t.channelId}-${t.messageId || t.startedAt}`, className: "ov-card ov-turno", "data-tom": erro ? "failed" : "running", role: "button", tabIndex: 0, onClick: p.onAbrir, onKeyDown: (e) => {
+      if (e.key === "Enter") p.onAbrir();
+    } },
+    h("button", { type: "button", "data-agent-profile-trigger": t.agentName, title: `Abrir perfil de ${t.agentName}`, onClick: para(p.onPerfil), style: { border: 0, background: "transparent", padding: 0, cursor: "pointer", color: "inherit" } }, Face(h, { nome: t.agentName, foto: p.foto }, !erro)),
+    h(
+      "div",
+      { style: { flex: 1, minWidth: 0 } },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "flex-start", gap: "10px" } },
+        h("div", { style: { flex: 1, minWidth: 0 } }, h("div", { className: "ov-corta", style: { fontSize: "14px", fontWeight: 600 } }, t.agentName), h("div", { className: "ov-corta ov-mudo", style: { fontSize: "11.5px" } }, [p.papel, p.modelo].filter(Boolean).join(", ") || estado)),
+        h("div", { style: { textAlign: "right" } }, Relogio(h, t.startedAt, "ov-relogio"), h("div", { style: { fontSize: "11px", color: erro ? "var(--status-failed)" : "var(--primary-text)" } }, estado))
+      ),
+      h("div", { className: "ov-passo", title: t.stepLabel }, h("span", null, erro ? t.error || "O app não informou o motivo do erro" : t.stepLabel || "Pensando")),
+      h(
+        "div",
+        { className: "ov-acoes", style: { marginTop: "10px" } },
+        p.onAtividade && h("button", { type: "button", className: "of-btn", "aria-label": `Ver atividade de ${t.agentName}`, onClick: para(p.onAtividade) }, "Atividade"),
+        p.onParar && t.stoppable && h("button", { type: "button", className: "of-btn", "data-variant": "danger", onClick: para(p.onParar) }, "Parar"),
+        t.queuedCount ? h("span", { className: "ov-mudo", style: { fontSize: "11.5px" } }, `mais ${t.queuedCount} na fila dele`) : null
+      )
+    )
+  );
+}
+const COR = { agente: "var(--primary)", ci: "var(--status-running)", revisao: "var(--status-waiting)", main: "var(--status-done)" };
+function EtapaViva(h, e, rostos, corre, a) {
+  const dig = String(e.total).split("");
+  const acao = e.id === "ideia" ? "liberar" : e.id === "pronto" ? "guardar" : null;
+  return h(
+    "div",
+    { key: e.id, className: "ov-et", "data-cheia": String(e.total > 0), "data-corre": String(corre), style: { "--ov-cor": COR[e.id] } },
+    h("div", { className: "ov-trilho", "aria-hidden": true }, h("span", { className: "ov-no" })),
+    h("div", { className: "ov-conta", "aria-label": `${e.nome}: ${e.total}` }, dig.map((d, i) => h("span", { key: `${dig.length - i}-${d}`, "aria-hidden": true }, d))),
+    e.id === "agente" || !e.cards.length ? h("div", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, rostos.length > 0 && h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", marginTop: "10px", paddingLeft: "3px" } }, rostos.map((r) => h("span", { key: r.nome }, Face(h, r, true, true))))) : h(
+      "details",
+      null,
+      h("summary", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, h("span", { className: "ov-ver ov-mudo", style: { fontWeight: 400, marginLeft: "7px" } }, "ver")),
+      h("ul", { className: "ov-gaveta" }, e.cards.slice(0, 40).map((c) => h("li", { key: c.id }, Link(h, c.titulo, c.url), h(
+        "div",
+        { className: "ov-acoes", style: { marginTop: "3px" } },
+        h("span", { className: "ov-mudo ov-num" }, `${nomeCurto(c.repo)}#${c.numero}`),
+        acao && !c.titulo.startsWith("Mãe:") && h("button", { type: "button", className: "of-btn", style: { padding: "1px 8px", fontSize: "11px" }, disabled: Boolean(a.ocupado), onClick: () => a.agir({ acao, repo: c.repo, numero: c.numero }) }, a.ocupado === `${acao}-${c.repo}-${c.numero}` ? "Enviando…" : acao === "liberar" ? "Liberar para agente" : "Guardar de volta")
+      ))))
+    )
+  );
+}
+function renderLinha(h, v2, kanban, tenant, rostos, a, agoraMs) {
+  const etapas = linhaDeProducao(v2, kanban, tenant, rostos.length, agoraMs);
+  return h(
+    "section",
+    { className: "ov-card", "data-linha-producao": true },
+    h("h2", { className: "ov-tit" }, "Linha de produção", h("small", null, v2 ? `Forgejo lido ${haQuanto(v2.lido_em, agoraMs)}` : "Lendo o Forgejo…")),
+    h("div", { className: "ov-linha" }, etapas.map((e) => EtapaViva(h, e, e.id === "agente" ? rostos : [], e.id === "agente" && rostos.length > 0 || e.id === "ci" && e.total > 0, a)))
+  );
+}
+function renderPrsVivos(h, prs, a, agoraMs) {
+  return prs.map((pr) => {
+    var _a;
+    const e = estadoPr(pr);
+    return h(
+      "div",
+      { key: `${pr.repo}#${pr.numero}`, className: "ov-pr", "data-pr-vivo": pr.numero },
+      h("span", { className: "of-dot", "data-tone": e.tom }),
+      h(
+        "div",
+        { style: { minWidth: 0 } },
+        h("div", { className: "ov-corta", style: { fontWeight: 500 } }, Link(h, `#${pr.numero} ${tituloLimpo(pr.titulo)}`, pr.url)),
+        h(
+          "div",
+          { className: "ov-mudo ov-num", style: { display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: "3px", fontSize: "11.5px" } },
+          h("span", { style: { color: `var(--status-${e.tom})` } }, e.rotulo),
+          h("span", null, nomeCurto(pr.repo)),
+          pr.mais != null && h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`), ` em ${pr.arquivos} arquivos`),
+          (pr.tentativas || 0) > 0 && h("span", null, pr.tentativas === 1 ? "1 revisão" : `${pr.tentativas} rodadas de revisão`),
+          h("span", null, `aberto ${haQuanto(pr.criado, agoraMs)}`)
+        ),
+        ((_a = pr.revisao) == null ? void 0 : _a.estado) === "REQUEST_CHANGES" && h("details", { style: { marginTop: "6px", fontSize: "12px" } }, h("summary", { style: { cursor: "pointer" } }, `O que ${pr.revisao.por} pediu`), h("p", { className: "ov-mudo", style: { margin: "6px 0 0", whiteSpace: "pre-wrap", maxWidth: "80ch" } }, pr.revisao.texto))
+      ),
+      h("div", { className: "ov-acoes" }, e.corrigir && Corrigir(h, pr, a), RefazerCi(h, pr, a))
+    );
+  });
+}
+function renderPulso(h, v2, agoraMs) {
+  if (!v2 || !v2.repos.length) return null;
+  const ritmo = mapaDeRitmo(v2, agoraMs), pico = Math.max(1, ...ritmo.flatMap((d) => d.horas)), hora = new Date(agoraMs).getHours();
+  const eventos = atividade(v2).slice(0, 30);
+  const total = ritmo.reduce((s, d) => s + d.total, 0);
+  return h(
+    "div",
+    { className: "ov-grade2", "data-pulso-forgejo": true },
+    h(
+      "div",
+      { style: { display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 } },
+      h(
+        "section",
+        { className: "ov-card" },
+        h("h2", { className: "ov-tit" }, "CI da main", h("small", null, "altura é a duração; clique abre a rodada")),
+        h("div", { style: { display: "grid", gridTemplateColumns: `repeat(${v2.repos.length}, minmax(0, 1fr))`, gap: "22px" } }, v2.repos.map((r) => {
+          const h6 = [...r.main.historico].slice(0, 6).reverse();
+          const maior = Math.max(1, ...h6.map((x) => {
+            var _a;
+            return ((_a = x.ci.checks[0]) == null ? void 0 : _a.duracao_s) || 0;
+          }));
+          return h("div", { key: r.repo, style: { minWidth: 0 } }, h("div", { className: "ov-ci" }, h6.map((x) => {
+            const c = x.ci.checks[0], s = c == null ? void 0 : c.duracao_s;
+            return h("a", { key: x.sha, href: (c == null ? void 0 : c.url) || x.url, target: "_blank", rel: "noopener noreferrer", title: `${x.sha}: ${x.titulo}
+${(c == null ? void 0 : c.texto) || "sem CI"}` }, h("span", { className: "ov-mudo ov-num" }, x.ci.estado === "pending" ? "agora" : s ? s < 60 ? `${s}s` : `${Math.round(s / 60)}m` : "—"), h("i", { "data-e": x.ci.estado, style: { height: `${x.ci.estado === "pending" ? 46 : Math.max(5, (s || 0) / maior * 58)}px` } }));
+          })), h("div", { className: "ov-corta", style: { marginTop: "7px", fontSize: "12px" } }, nomeCurto(r.repo)));
+        }))
+      ),
+      h(
+        "section",
+        { className: "ov-card" },
+        h("h2", { className: "ov-tit" }, "Ritmo de entrega", h("small", { className: "ov-num" }, `${total} PRs na main em 7 dias, por hora`)),
+        h("div", { className: "ov-calor ov-num" }, ritmo.flatMap((d, i) => [h("span", { key: `${d.dia}d`, className: "ov-mudo" }, d.dia), ...d.horas.map((n, k) => h("b", { key: `${d.dia}${k}`, title: `${d.dia}, ${k}h: ${n} ${n === 1 ? "PR" : "PRs"}`, "data-agora": String(i === 6 && k === hora), style: { "--f": n ? 22 + n / pico * 78 : 0 } })), h("span", { key: `${d.dia}t`, style: { textAlign: "right" } }, d.total)]), h("span", null), ...Array.from({ length: 24 }, (_, k) => h("span", { key: `h${k}`, className: "ov-mudo", style: { textAlign: "center" } }, k % 6 === 0 ? `${k}h` : "")))
+      )
+    ),
+    h(
+      "section",
+      { className: "ov-card" },
+      h("h2", { className: "ov-tit" }, "Atividade do Forgejo"),
+      eventos.length ? h("ul", { className: "ov-feed" }, eventos.map((x) => h("li", { key: x.id }, h("span", { className: "of-dot", "data-tone": x.tom }), h("span", { style: { minWidth: 0 } }, Link(h, x.texto, x.url), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11.5px" } }, x.quem)), h("span", { className: "ov-mudo ov-num", style: { fontSize: "11.5px" } }, haQuanto(x.em, agoraMs))))) : h("p", { className: "ov-mudo" }, "Nada aconteceu nos últimos 7 dias.")
+    )
+  );
+}
 const MAX_CHIPS = 4;
-function classifyLane(item) {
-  if (item.type === "bug" || item.type === "feature" || item.type === "docs") return item.type;
-  if (item.etapa) return "feature";
-  const t = `${item.title} ${item.workKey}`.toLowerCase();
+function classifyLane(item2) {
+  if (item2.type === "bug" || item2.type === "feature" || item2.type === "docs") return item2.type;
+  if (item2.etapa) return "feature";
+  const t = `${item2.title} ${item2.workKey}`.toLowerCase();
   if (t.includes("fix") || t.includes("bug") || t.includes("hotfix")) return "bug";
   if (t.includes("doc") || t.includes("readme") || t.includes("prd")) return "docs";
   return "feature";
 }
-function bucketStep(item, lane) {
-  if (item.etapa) {
-    switch (item.etapa) {
+function bucketStep(item2, lane) {
+  if (item2.etapa) {
+    switch (item2.etapa) {
       case "ci_fila":
         return lane === "bug" ? "ci_bug" : lane === "docs" ? "checks" : "ci_feat";
       case "revisao":
@@ -20107,20 +20563,20 @@ function bucketStep(item, lane) {
         return lane === "bug" ? "fix" : lane === "docs" ? "implement_docs" : "implement";
     }
   }
-  const st = String(item.step || item.stage || "").toLowerCase();
-  if (item.stage === "merged" || st === "merge") return "merge";
-  if (st.includes("check") || st.includes("ci") || item.stage === "failed") {
+  const st = String(item2.step || item2.stage || "").toLowerCase();
+  if (item2.stage === "merged" || st === "merge") return "merge";
+  if (st.includes("check") || st.includes("ci") || item2.stage === "failed") {
     return lane === "bug" ? "ci_bug" : lane === "docs" ? "checks" : "ci_feat";
   }
-  if (item.stage === "verifying" || item.stage === "watching" || st.includes("revis") || st.includes("gate") || st.includes("review")) {
+  if (item2.stage === "verifying" || item2.stage === "watching" || st.includes("revis") || st.includes("gate") || st.includes("review")) {
     return lane === "docs" ? "review_docs" : "review";
   }
   if (lane === "bug") return "fix";
   if (lane === "docs") return "implement_docs";
   return "implement";
 }
-function toneOfItem(item) {
-  const stageStr = String(item.stage || "");
+function toneOfItem(item2) {
+  const stageStr = String(item2.stage || "");
   if (stageStr === "failed" || stageStr === "reverted") return "failed";
   if (stageStr === "escalated" || stageStr === "verifying") return "waiting";
   if (stageStr === "building" || stageStr === "in_progress" || stageStr === "watching") return "running";
@@ -20173,12 +20629,12 @@ function renderPipelineDiagram(props) {
     review_docs: [],
     bloqueado: []
   };
-  for (const item of status.inProgress) {
-    const lane = classifyLane(item);
-    const step = bucketStep(item, lane);
-    if (lane === "bug" && step === "review") laneBuckets.review_bug.push(item);
-    else if (lane === "feature" && step === "review") laneBuckets.review_feature.push(item);
-    else if (laneBuckets[step]) laneBuckets[step].push(item);
+  for (const item2 of status.inProgress) {
+    const lane = classifyLane(item2);
+    const step = bucketStep(item2, lane);
+    if (lane === "bug" && step === "review") laneBuckets.review_bug.push(item2);
+    else if (lane === "feature" && step === "review") laneBuckets.review_feature.push(item2);
+    else if (laneBuckets[step]) laneBuckets[step].push(item2);
   }
   const Arrow = (dashed = false) => h(
     "span",
@@ -20508,24 +20964,24 @@ function buildCooUpdatesFeed(status, tenant) {
       subtitle: `${status.drain.inFlight} item(ns) finalizando antes de pausar`
     });
   }
-  for (const item of [...status.inProgress, ...status.recent]) {
-    if (item.stage === "failed" || item.stage === "reverted") {
+  for (const item2 of [...status.inProgress, ...status.recent]) {
+    if (item2.stage === "failed" || item2.stage === "reverted") {
       entries.push({
-        id: `fail-${item.id}`,
+        id: `fail-${item2.id}`,
         kind: "failed",
         badge: "Falha",
-        title: `Item falhou: ${item.title}`,
-        subtitle: item.reason || item.note || void 0,
-        item
+        title: `Item falhou: ${item2.title}`,
+        subtitle: item2.reason || item2.note || void 0,
+        item: item2
       });
-    } else if (item.stage === "merged") {
+    } else if (item2.stage === "merged") {
       entries.push({
-        id: `merge-${item.id}`,
+        id: `merge-${item2.id}`,
         kind: "merged",
         badge: "Integrado",
-        title: `Integrado na main: ${item.title}`,
-        subtitle: item.note || `#${item.id.slice(0, 8)}`,
-        item
+        title: `Integrado na main: ${item2.title}`,
+        subtitle: item2.note || `#${item2.id.slice(0, 8)}`,
+        item: item2
       });
     }
   }
@@ -20743,12 +21199,12 @@ function renderFactoryOverviewPanel(props) {
   const activeTurnPubkeys = liveActiveTurns.map((t) => (t.agentPubkey || "").toLowerCase()).filter(Boolean);
   const activeTurnPkSet = new Set(activeTurnPubkeys);
   const workingNow = typeof props.workingNowCount === "number" ? props.workingNowCount : liveActiveTurns.length;
-  const isWorkItemRunningLive = (item) => {
+  const isWorkItemRunningLive = (item2) => {
     if (workingNow <= 0) return false;
-    if (Array.isArray(item.executorPubkeys) && item.executorPubkeys.length > 0 && activeTurnPkSet.size > 0) {
-      return item.executorPubkeys.some((pk) => activeTurnPkSet.has(pk.toLowerCase()));
+    if (Array.isArray(item2.executorPubkeys) && item2.executorPubkeys.length > 0 && activeTurnPkSet.size > 0) {
+      return item2.executorPubkeys.some((pk) => activeTurnPkSet.has(pk.toLowerCase()));
     }
-    return !item.stalled;
+    return !item2.stalled;
   };
   const stalledInProgress = status.inProgress.filter((w) => !isWorkItemRunningLive(w) && (w.stalled || w.stage === "building" && workingNow === 0 && Date.now() - w.updatedAt >= 20 * 6e4));
   const nowLiveCount = activeTurns.length;
@@ -20759,8 +21215,8 @@ function renderFactoryOverviewPanel(props) {
   const nextScheduleRows = [
     {
       id: `coord-cycle-${tenant}`,
-      title: `Coordenador · ${tenantCoordLabel}`,
-      when: status.coordenador === "ativo" ? status.lastTickAt ? `ciclo ${fmtAge(status.lastTickAt)}` : "ativo" : "parado",
+      title: tenantCoordLabel.includes("despachante") ? "Despachante, chama os agentes" : `Coordenador · ${tenantCoordLabel}`,
+      when: status.coordenador === "ativo" ? status.lastTickAt ? `visto ${fmtAge(status.lastTickAt)}` : "ativo" : "parado",
       action: () => onNavigateTab == null ? void 0 : onNavigateTab("automations")
     },
     ...enabledTenantAutomations.slice(0, 2).map((auto) => ({
@@ -20817,6 +21273,7 @@ function renderFactoryOverviewPanel(props) {
     "div",
     { className: "of-overview-stack", "data-overview-modular": "true" },
     // ── FAIXA ANDON (T78): exibida no topo do Control Room quando houver Andon ativo ──
+    props.alertasSlot || null,
     andonsAtivos.length > 0 ? h(
       "section",
       {
@@ -20884,122 +21341,48 @@ function renderFactoryOverviewPanel(props) {
             "data-now-two-rows": "true"
           },
           activeTurns.map((t) => {
-            const turnCrew = (props.liveCrew || []).find((c) => {
-              var _a2;
-              return ((_a2 = c.pubkey) == null ? void 0 : _a2.toLowerCase()) === t.agentPubkey.toLowerCase();
+            var _a2;
+            const membro = (props.liveCrew || []).find((c) => {
+              var _a3;
+              return ((_a3 = c.pubkey) == null ? void 0 : _a3.toLowerCase()) === t.agentPubkey.toLowerCase();
             });
-            return h(
-              "div",
-              {
-                key: `turn-${t.agentPubkey}-${t.channelId}-${t.messageId || t.startedAt}`,
-                className: "of-now-card",
-                style: {
-                  borderColor: t.state === "error" ? "rgba(239, 68, 68, 0.42)" : "rgba(96, 165, 250, 0.34)",
-                  background: t.state === "error" ? "rgba(239, 68, 68, 0.05)" : "rgba(59, 130, 246, 0.05)"
-                },
-                onClick: () => onOpenTurnInSideChat == null ? void 0 : onOpenTurnInSideChat(t)
+            return renderTurno(h, {
+              turno: t,
+              foto: membro == null ? void 0 : membro.picture,
+              papel: (_a2 = tenantAgents.find((a) => (a.name || "").toLowerCase() === t.agentName.toLowerCase())) == null ? void 0 : _a2.papel,
+              modelo: membro == null ? void 0 : membro.model,
+              onAbrir: () => onOpenTurnInSideChat == null ? void 0 : onOpenTurnInSideChat(t),
+              onPerfil: () => {
+                var _a3;
+                return (_a3 = props.onOpenAgentProfile) == null ? void 0 : _a3.call(props, { pubkey: t.agentPubkey, name: t.agentName });
               },
-              h(
-                "div",
-                { style: { display: "flex", alignItems: "center", gap: "7px", minWidth: 0 } },
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    "data-agent-profile-trigger": t.agentName,
-                    title: `Abrir perfil de ${t.agentName} na coluna lateral`,
-                    style: {
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "7px",
-                      flex: 1,
-                      minWidth: 0,
-                      border: "none",
-                      background: "transparent",
-                      color: "inherit",
-                      font: "inherit",
-                      padding: 0,
-                      cursor: props.onOpenAgentProfile ? "pointer" : "inherit",
-                      textAlign: "left"
-                    },
-                    onClick: (e) => {
-                      if (!props.onOpenAgentProfile) return;
-                      e.stopPropagation();
-                      props.onOpenAgentProfile({ pubkey: t.agentPubkey, name: t.agentName });
-                    }
-                  },
-                  (turnCrew == null ? void 0 : turnCrew.picture) ? h("img", { src: turnCrew.picture, alt: t.agentName, style: { width: "18px", height: "18px", borderRadius: "5px", objectFit: "cover", border: "1px solid var(--status-running)", flexShrink: 0 } }) : h("span", { className: "of-dot", "data-tone": t.state === "error" ? "failed" : "running" }),
-                  h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 } }, t.agentName)
-                ),
-                props.onOpenAgentActivity && h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "of-btn",
-                    "data-variant": "ghost",
-                    title: `Ver atividade / Transcript ao vivo de ${t.agentName}`,
-                    "aria-label": `Ver atividade de ${t.agentName}`,
-                    style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
-                    onClick: (e) => {
-                      var _a2;
-                      e.stopPropagation();
-                      props.onOpenAgentActivity({
-                        pubkey: t.agentPubkey,
-                        name: t.agentName,
-                        channelId: t.channelId || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.canal) || void 0
-                      });
-                    }
-                  },
-                  "Atividade"
-                ),
-                onInterruptTurn && t.stoppable && h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "of-btn",
-                    "data-variant": "danger",
-                    style: { padding: "1px 6px", fontSize: "10px", flexShrink: 0 },
-                    onClick: (e) => {
-                      e.stopPropagation();
-                      onInterruptTurn(t);
-                    }
-                  },
-                  "Parar"
-                )
-              ),
-              h(
-                "div",
-                { className: "of-muted", style: { fontSize: "11px", lineHeight: 1.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: t.stepLabel },
-                t.stepLabel
-              ),
-              h(
-                "div",
-                { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", fontSize: "10px", color: "var(--muted-foreground)" } },
-                h("span", { className: "of-mono", style: { color: "var(--status-running)" } }, "⚡ Buzz ao vivo"),
-                h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(t.startedAt))
-              )
-            );
+              onAtividade: props.onOpenAgentActivity && (() => {
+                var _a3;
+                return props.onOpenAgentActivity({ pubkey: t.agentPubkey, name: t.agentName, channelId: t.channelId || ((_a3 = status.tenantManifest) == null ? void 0 : _a3.canal) || void 0 });
+              }),
+              onParar: onInterruptTurn && (() => onInterruptTurn(t))
+            });
           }),
-          status.inProgress.slice(0, 10).map((item) => {
-            const isErr = item.stage === "failed" || item.stage === "reverted";
-            const isLive = isWorkItemRunningLive(item);
-            const isStalled = !isErr && !isLive && (Boolean(item.stalled) || item.stage === "building" && workingNow === 0 && Date.now() - item.updatedAt >= 20 * 6e4);
-            const stageBadge = isErr ? "quarentena" : isStalled ? "parado" : item.stage === "verifying" ? "revisão L-01" : item.stage === "building" ? isLive ? "execução" : "aguardando agente" : item.stage;
-            const subtitle = isStalled ? "⚠ Sem agente ativo e sem PR" : !isLive && item.stage === "building" ? "Atribuída · sem turno ativo agora" : item.note || stageBadge;
+          status.inProgress.slice(0, 10).map((item2) => {
+            const isErr = item2.stage === "failed" || item2.stage === "reverted";
+            const isLive = isWorkItemRunningLive(item2);
+            const isStalled = !isErr && !isLive && (Boolean(item2.stalled) || item2.stage === "building" && workingNow === 0 && Date.now() - item2.updatedAt >= 20 * 6e4);
+            const stageBadge = isErr ? "quarentena" : isStalled ? "parado" : item2.stage === "verifying" ? "revisão L-01" : item2.stage === "building" ? isLive ? "execução" : "aguardando agente" : item2.stage;
+            const subtitle = isStalled ? "⚠ Sem agente ativo e sem PR" : !isLive && item2.stage === "building" ? "Atribuída · sem turno ativo agora" : item2.note || stageBadge;
             return h(
               "button",
               {
-                key: `wip-${item.id}`,
+                key: `wip-${item2.id}`,
                 type: "button",
                 className: "of-now-card",
                 style: isErr ? { borderColor: "color-mix(in srgb, var(--status-failed) 42%, transparent)" } : isStalled ? { borderColor: "color-mix(in srgb, var(--status-waiting) 48%, transparent)", background: "color-mix(in srgb, var(--status-waiting) 6%, transparent)" } : !isLive ? { opacity: 0.85 } : void 0,
-                onClick: () => onSelectItem(item)
+                onClick: () => onSelectItem(item2)
               },
               h(
                 "div",
                 { style: { display: "flex", alignItems: "center", gap: "7px", minWidth: 0, width: "100%" } },
-                h("span", { className: "of-dot", "data-tone": isErr ? "failed" : isStalled || item.stage === "escalated" ? "waiting" : isLive ? "running" : "idle" }),
-                h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }, title: item.title }, item.title)
+                h("span", { className: "of-dot", "data-tone": isErr ? "failed" : isStalled || item2.stage === "escalated" ? "waiting" : isLive ? "running" : "idle" }),
+                h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }, title: item2.title }, item2.title)
               ),
               h(
                 "div",
@@ -21009,8 +21392,8 @@ function renderFactoryOverviewPanel(props) {
               h(
                 "div",
                 { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", width: "100%", fontSize: "10px", color: "var(--muted-foreground)" } },
-                h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `#${item.id.slice(0, 8)} · ${stageBadge}`),
-                h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(item.updatedAt))
+                h("span", { className: "of-mono", style: { color: isErr ? "var(--status-failed)" : isStalled ? "var(--status-waiting)" : isLive ? "var(--primary)" : "var(--muted-foreground)" } }, `#${item2.id.slice(0, 8)} · ${stageBadge}`),
+                h("span", { className: "of-mono", style: { flexShrink: 0 } }, fmtAge(item2.updatedAt))
               )
             );
           })
@@ -21036,6 +21419,8 @@ function renderFactoryOverviewPanel(props) {
         )
       )
     ),
+    props.linhaSlot || null,
+    props.pulsoSlot || null,
     // ── FEED DE UPDATES PARA O COO (Print 4) ──
     props.onToggleCooUpdates && props.onSendUpdatesToCoo && renderCooUpdatesFeedCard({
       h,
@@ -21302,7 +21687,7 @@ function renderFactoryOverviewPanel(props) {
             ),
             h("span", { className: "of-mono of-num of-muted" }, String(openPrs.length))
           ),
-          openPrs.length === 0 ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "14px 12px", fontSize: "11.5px" } }, "Nenhum pull request aberto na fábrica.") : h(
+          openPrs.length > 0 && props.prsSlot ? props.prsSlot : openPrs.length === 0 ? h("div", { className: "of-muted", style: { textAlign: "center", padding: "14px 12px", fontSize: "11.5px" } }, "Nenhum pull request aberto na fábrica.") : h(
             "div",
             { style: { display: "flex", flexDirection: "column" } },
             openPrs.slice(0, 8).map((pr, idx) => {
@@ -22977,18 +23362,18 @@ const BOARD_STAGES = [
   { id: "merge", label: "Fila de merge", hint: "PRs aprovados aguardando merge na main." },
   { id: "merged", label: "Integrado", hint: "Entregas integradas recentemente na main." }
 ];
-function stageOfItem(item) {
-  if (item.stage === "merged") return "merged";
-  if (item.step === "merge" || item.stage === "watching") return "merge";
-  if (item.stage === "verifying" || String(item.step).includes("review")) return "reviewing";
-  if (item.stage === "building") return "building";
-  if (item.stage === "candidate" || item.step === "intake") return "classify";
+function stageOfItem(item2) {
+  if (item2.stage === "merged") return "merged";
+  if (item2.step === "merge" || item2.stage === "watching") return "merge";
+  if (item2.stage === "verifying" || String(item2.step).includes("review")) return "reviewing";
+  if (item2.stage === "building") return "building";
+  if (item2.stage === "candidate" || item2.step === "intake") return "classify";
   return "intake";
 }
-function cardStateOf(item) {
-  if (item.stage === "failed" || item.stage === "reverted") return "failed";
-  if (item.stage === "escalated") return "person";
-  if (item.stage === "building" || item.stage === "verifying" || item.stage === "watching") return "running";
+function cardStateOf(item2) {
+  if (item2.stage === "failed" || item2.stage === "reverted") return "failed";
+  if (item2.stage === "escalated") return "person";
+  if (item2.stage === "building" || item2.stage === "verifying" || item2.stage === "watching") return "running";
   return "idle";
 }
 function sanitizeBoardMetaText(raw) {
@@ -23027,9 +23412,9 @@ function renderFactoryBoardAndFloor(props) {
     merge: [],
     merged: []
   };
-  for (const item of allItems) {
-    const st = stageOfItem(item);
-    if (byStage[st]) byStage[st].push(item);
+  for (const item2 of allItems) {
+    const st = stageOfItem(item2);
+    if (byStage[st]) byStage[st].push(item2);
   }
   const statTiles = [
     {
@@ -23281,27 +23666,27 @@ function renderFactoryBoardAndFloor(props) {
             h(
               "div",
               { style: { padding: "8px", display: "flex", flexDirection: "column", gap: "6px", flex: 1, minWidth: 0, overflow: "hidden" } },
-              items.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11px", padding: "6px 4px" } }, "Nada aqui") : items.slice(0, 20).map((item) => {
-                const st = cardStateOf(item);
-                const cleanMeta = sanitizeBoardMetaText(item.note || item.step || item.stage);
+              items.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11px", padding: "6px 4px" } }, "Nada aqui") : items.slice(0, 20).map((item2) => {
+                const st = cardStateOf(item2);
+                const cleanMeta = sanitizeBoardMetaText(item2.note || item2.step || item2.stage);
                 return h(
                   "button",
                   {
-                    key: item.id,
+                    key: item2.id,
                     type: "button",
                     className: "of-view-card",
                     "data-state": st,
-                    onClick: () => onSelectItem(item)
+                    onClick: () => onSelectItem(item2)
                   },
                   h(
                     "div",
                     { style: { display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", minWidth: 0 } },
                     h("span", { className: "of-dot", "data-tone": st === "person" ? "waiting" : st }),
-                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item.id.slice(0, 8)}`),
-                    item.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item.type),
-                    item.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item.attempts}`)
+                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item2.id.slice(0, 8)}`),
+                    item2.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item2.type),
+                    item2.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item2.attempts}`)
                   ),
-                  h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", wordBreak: "break-word" } }, item.title),
+                  h("div", { style: { fontSize: "12px", fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", wordBreak: "break-word" } }, item2.title),
                   h("div", { className: "of-muted", style: { fontSize: "10.5px", lineHeight: 1.35, overflowWrap: "anywhere", wordBreak: "break-word" } }, cleanMeta)
                 );
               })
@@ -56432,7 +56817,7 @@ function sceneEvents(prev, next) {
   for (const a of next.agents) {
     const to = after(a.key);
     if (!to) continue;
-    const item = itemOf(a);
+    const item2 = itemOf(a);
     const same = was.get(a.key);
     const from = same ? before(a.key) : void 0;
     if (same && from) {
@@ -56453,26 +56838,26 @@ function sceneEvents(prev, next) {
       if (!same.failed && a.failed) out.push({ kind: "fail", agent: a, at: ref(to), stays: true });
       continue;
     }
-    if (same || !item) continue;
-    const builder = prevByItem.get(item);
+    if (same || !item2) continue;
+    const builder = prevByItem.get(item2);
     const bench = builder ? before(builder.key) : void 0;
     if ((builder == null ? void 0 : builder.role) === "builder" && a.role === "reviewer" && bench) {
       out.push({ kind: "handoff", agent: builder, from: ref(bench), to: ref(to) });
       continue;
     }
-    if (a.role === "builder" && prev.tickets.ids.includes(item))
+    if (a.role === "builder" && prev.tickets.ids.includes(item2))
       out.push({ kind: "arrive", key: a.key, to: ref(to) });
   }
   const merged2 = new Set(next.merged);
   const inBay = new Set(next.bay.flatMap((c) => c.entries.map((e) => e.card.item.id)));
   for (const b of prev.agents) {
-    const item = itemOf(b);
+    const item2 = itemOf(b);
     const seat = before(b.key);
-    if (nextKeys.has(b.key) || !item || !seat || nextItems.has(item)) continue;
-    if (merged2.has(item)) {
+    if (nextKeys.has(b.key) || !item2 || !seat || nextItems.has(item2)) continue;
+    if (merged2.has(item2)) {
       out.push({ kind: "celebrate", agent: b, at: ref(seat) });
       if (seat.station === "merge") out.push({ kind: "ship", from: ref(seat) });
-    } else if (inBay.has(item)) out.push({ kind: "fail", agent: b, at: ref(seat), stays: false });
+    } else if (inBay.has(item2)) out.push({ kind: "fail", agent: b, at: ref(seat), stays: false });
   }
   return out;
 }
@@ -59035,13 +59420,13 @@ class FloorStage {
     this.canvas.remove();
   }
 }
-function toCodeDenStage(item) {
-  const st = String(item.stage || "");
+function toCodeDenStage(item2) {
+  const st = String(item2.stage || "");
   if (st === "merged") return "merged";
-  if (item.step === "merge" || st === "watching") return "merge";
-  if (st === "verifying" || String(item.step).includes("review")) return "reviewing";
+  if (item2.step === "merge" || st === "watching") return "merge";
+  if (st === "verifying" || String(item2.step).includes("review")) return "reviewing";
   if (st === "building" || st === "in_progress") return "building";
-  if (st === "candidate" || item.step === "intake") return "type";
+  if (st === "candidate" || item2.step === "intake") return "type";
   return "intake";
 }
 function podLabelForAgent(papel, name) {
@@ -59137,7 +59522,7 @@ function adaptStatusFor3D(status, liveCrew, telemetry, demoPhase) {
   };
   const needsYou = [];
   for (const raw of allOrgfy) {
-    const item = mapItem(raw);
+    const item2 = mapItem(raw);
     const place = toCodeDenStage(raw);
     const stageStr = String(raw.stage || "");
     const isFailed = stageStr === "failed" || stageStr === "reverted";
@@ -59145,14 +59530,14 @@ function adaptStatusFor3D(status, liveCrew, telemetry, demoPhase) {
     const isReviewOrMerge = place === "reviewing" || place === "merge";
     const resolvedSid = raw.activeSessionId || raw.sessionId || (place === "building" ? (primaryExec == null ? void 0 : primaryExec.key) || null : isReviewOrMerge ? (primaryRev == null ? void 0 : primaryRev.key) || null : null);
     const card = {
-      item,
+      item: item2,
       place: isFailed || isPerson ? "needs_you" : place,
       state: isFailed ? "failed" : isPerson ? "person" : stageStr === "building" || stageStr === "in_progress" || stageStr === "verifying" ? "running" : "idle",
       need: isFailed ? { kind: "retry", label: "Retry" } : isPerson ? { kind: "merge", label: "Review & merge" } : null,
       activity: raw.note || raw.reason || raw.step || raw.stage,
       since: new Date(raw.updatedAt || Date.now()).toISOString(),
       pr: isReviewOrMerge ? {
-        itemId: item.id,
+        itemId: item2.id,
         pr: { number: 1, url: "", state: "open" },
         state: raw.reason === "Aguardando CI" ? "waiting_ci" : "open",
         sessionId: resolvedSid
@@ -59650,9 +60035,9 @@ function createFloor3DComponent(ctx) {
         setCompletedTurns((prev) => {
           let expired = false;
           const next = {};
-          for (const [pk, item] of Object.entries(prev)) {
-            if (!item.dismissed && now - item.finishedAt < COMPLETED_BUBBLE_TTL_MS) {
-              next[pk] = item;
+          for (const [pk, item2] of Object.entries(prev)) {
+            if (!item2.dismissed && now - item2.finishedAt < COMPLETED_BUBBLE_TTL_MS) {
+              next[pk] = item2;
             } else {
               expired = true;
             }
@@ -61730,8 +62115,8 @@ function createBoardroom3DComponent(ctx) {
         setCompletedTurns((prev) => {
           let expired = false;
           const next = {};
-          for (const [pk, item] of Object.entries(prev)) {
-            if (!item.dismissed && now - item.finishedAt < BOARDROOM_BUBBLE_TTL_MS) next[pk] = item;
+          for (const [pk, item2] of Object.entries(prev)) {
+            if (!item2.dismissed && now - item2.finishedAt < BOARDROOM_BUBBLE_TTL_MS) next[pk] = item2;
             else expired = true;
           }
           return expired ? next : prev;
@@ -68363,9 +68748,9 @@ function buildEntries(props) {
   const cooName = ((_a = status.tenantManifest) == null ? void 0 : _a.coo) || "OrgFy Bento";
   const entries = [];
   const seen = /* @__PURE__ */ new Set();
-  for (const item of [...status.inProgress, ...status.recent]) {
-    if (item.stage !== "escalated") continue;
-    const id = `escalated:${item.id}`;
+  for (const item2 of [...status.inProgress, ...status.recent]) {
+    if (item2.stage !== "escalated") continue;
+    const id = `escalated:${item2.id}`;
     if (seen.has(id)) continue;
     seen.add(id);
     entries.push({
@@ -68374,38 +68759,38 @@ function buildEntries(props) {
       filter: "asks",
       projectSlug: tenant,
       projectLabel: tenant,
-      title: item.title,
-      body: item.reason || item.note || "Item escalado para decisão em área protegida.",
+      title: item2.title,
+      body: item2.reason || item2.note || "Item escalado para decisão em área protegida.",
       priority: "high",
-      createdAt: item.updatedAt || Date.now(),
-      attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      createdAt: item2.updatedAt || Date.now(),
+      attempts: item2.attempts || 1,
+      prShort: item2.id.slice(0, 8),
       sessionTarget: { name: cooName },
-      workItem: item,
+      workItem: item2,
       waitsOnYou: true
     });
   }
-  for (const item of status.inProgress) {
-    if (item.stage !== "verifying") continue;
-    const id = `pr:${item.id}`;
+  for (const item2 of status.inProgress) {
+    if (item2.stage !== "verifying") continue;
+    const id = `pr:${item2.id}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const branchMatch = (_b = item.note) == null ? void 0 : _b.match(/PR aberto\s*·\s*(.+)$/i);
+    const branchMatch = (_b = item2.note) == null ? void 0 : _b.match(/PR aberto\s*·\s*(.+)$/i);
     entries.push({
       id,
       kind: "pr_review",
       filter: "reviews",
       projectSlug: tenant,
       projectLabel: tenant,
-      title: `Pronto para revisão: ${item.title}`,
-      body: item.note || "PR pronto aguardando revisão L-01 e veredito GATE.",
+      title: `Pronto para revisão: ${item2.title}`,
+      body: item2.note || "PR pronto aguardando revisão L-01 e veredito GATE.",
       priority: "normal",
-      createdAt: item.updatedAt || Date.now(),
-      attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      createdAt: item2.updatedAt || Date.now(),
+      attempts: item2.attempts || 1,
+      prShort: item2.id.slice(0, 8),
       branch: branchMatch ? branchMatch[1].trim() : void 0,
       sessionTarget: { name: normalizarListaRevisores(Object.values(((_c = status.tenantManifest) == null ? void 0 : _c.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo" },
-      workItem: item,
+      workItem: item2,
       waitsOnYou: true
     });
   }
@@ -68426,9 +68811,9 @@ function buildEntries(props) {
       waitsOnYou: false
     });
   }
-  for (const item of [...status.inProgress, ...status.recent]) {
-    if (item.stage !== "failed" && item.stage !== "reverted") continue;
-    const id = `failed:${item.id}`;
+  for (const item2 of [...status.inProgress, ...status.recent]) {
+    if (item2.stage !== "failed" && item2.stage !== "reverted") continue;
+    const id = `failed:${item2.id}`;
     if (seen.has(id)) continue;
     seen.add(id);
     entries.push({
@@ -68437,14 +68822,14 @@ function buildEntries(props) {
       filter: "problems",
       projectSlug: tenant,
       projectLabel: tenant,
-      title: `Falha na execução: ${item.title}`,
-      body: item.reason || item.note || "Execução interrompida ou enviada para quarentena pelo coordenador.",
-      priority: item.stage === "reverted" ? "high" : "normal",
-      createdAt: item.updatedAt || Date.now(),
-      attempts: Math.max(1, item.attempts || 1),
-      prShort: item.id.slice(0, 8),
+      title: `Falha na execução: ${item2.title}`,
+      body: item2.reason || item2.note || "Execução interrompida ou enviada para quarentena pelo coordenador.",
+      priority: item2.stage === "reverted" ? "high" : "normal",
+      createdAt: item2.updatedAt || Date.now(),
+      attempts: Math.max(1, item2.attempts || 1),
+      prShort: item2.id.slice(0, 8),
       sessionTarget: { name: cooName },
-      workItem: item,
+      workItem: item2,
       waitsOnYou: false
     });
   }
@@ -69158,7 +69543,7 @@ function renderFactoryInboxPage(props) {
           h(
             "div",
             { style: { display: "flex", flexDirection: "column", gap: "18px" } },
-            g.items.map((item) => renderEntryCard(item, false))
+            g.items.map((item2) => renderEntryCard(item2, false))
           )
         );
       }),
@@ -69181,7 +69566,7 @@ function renderFactoryInboxPage(props) {
         h(
           "div",
           { style: { display: "flex", flexDirection: "column", gap: "12px" } },
-          resolvedEntries.map((item) => renderEntryCard(item, true))
+          resolvedEntries.map((item2) => renderEntryCard(item2, true))
         )
       )
     )
@@ -70164,7 +70549,7 @@ function renderFactorySecondaryPage(props) {
                       const grpKey = tierToGroup[rawM.toLowerCase()];
                       const ladder = grpKey ? (_b3 = (_a3 = status.modelControlPlane) == null ? void 0 : _a3.tierFallbackGroups) == null ? void 0 : _b3[grpKey] : void 0;
                       const activeModel = Array.isArray(ladder) && ladder.length > 0 ? (_c2 = ladder[0]) == null ? void 0 : _c2.model : null;
-                      const fullLadder = Array.isArray(ladder) && ladder.length > 0 ? ladder.map((item, idx) => `#${idx + 1} ${item.model}`).join(" · ") : "Roteador Local (127.0.0.1:4199)";
+                      const fullLadder = Array.isArray(ladder) && ladder.length > 0 ? ladder.map((item2, idx) => `#${idx + 1} ${item2.model}`).join(" · ") : "Roteador Local (127.0.0.1:4199)";
                       return h(
                         "span",
                         {
@@ -72549,16 +72934,16 @@ function renderFactorySidebar(props, showAllByProject, onToggleShowAll) {
         h("span", { className: "of-num" }, String(props.waitingItems.length))
       ),
       props.waitingItems.slice(0, 4).map(
-        (item) => h(
+        (item2) => h(
           "button",
           {
-            key: item.id,
+            key: item2.id,
             type: "button",
             className: "of-sb-child-btn",
-            onClick: () => props.onSelectItem(item)
+            onClick: () => props.onSelectItem(item2)
           },
-          h("span", { className: "of-dot", "data-tone": item.stage === "failed" ? "failed" : "waiting" }),
-          h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, item.title)
+          h("span", { className: "of-dot", "data-tone": item2.stage === "failed" ? "failed" : "waiting" }),
+          h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 } }, item2.title)
         )
       )
     ),
@@ -72687,21 +73072,21 @@ function renderFactorySidebar(props, showAllByProject, onToggleShowAll) {
             ),
             // Itens ativos do Board da empresa selecionada
             visibleItems.map(
-              (item) => h(
+              (item2) => h(
                 "button",
                 {
-                  key: item.id,
+                  key: item2.id,
                   type: "button",
                   className: "of-sb-child-btn",
-                  title: `${item.title} (${item.stage})`,
-                  onClick: () => props.onSelectItem(item)
+                  title: `${item2.title} (${item2.stage})`,
+                  onClick: () => props.onSelectItem(item2)
                 },
                 h("span", {
                   className: "of-dot",
-                  "data-tone": item.stage === "failed" ? "failed" : item.stage === "escalated" ? "waiting" : item.stage === "building" || item.stage === "verifying" ? "running" : "idle"
+                  "data-tone": item2.stage === "failed" ? "failed" : item2.stage === "escalated" ? "waiting" : item2.stage === "building" || item2.stage === "verifying" ? "running" : "idle"
                 }),
-                h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.title),
-                item.updatedAt && h("span", { className: "of-sb-age" }, formatShortAge(item.updatedAt))
+                h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item2.title),
+                item2.updatedAt && h("span", { className: "of-sb-age" }, formatShortAge(item2.updatedAt))
               )
             ),
             boardItemsForWorkspace.length > SESSION_LIMIT && h(
@@ -73333,6 +73718,11 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
     id: "orgfy-wake-outbox",
     pluginScriptPath: "scripts/wake_outbox_io.py",
     sha256: "51f799c9549d90c7df13c49fd124fe26d945f7c60bad8cfbad4609bf9b4dfa26"
+  },
+  {
+    id: "orgfy-forgejo",
+    pluginScriptPath: "scripts/forgejo_painel.py",
+    sha256: "e9c7ec9627b69a755dd7557ae7dda58cc5ae1292a07281eb54e9529d1c4a9b55"
   }
 ]);
 const SHA256_K = new Uint32Array([
@@ -74553,6 +74943,30 @@ function createFactoryAppComponent(ctx, opts = {}) {
       setToast(msg);
       setTimeout(() => setToast(null), 3500);
     }, []);
+    const [forgejoVivo, setForgejoVivo] = React.useState(null);
+    const [forgejoErro, setForgejoErro] = React.useState(null);
+    const [acaoEmCurso, setAcaoEmCurso] = React.useState(null);
+    const lendoForgejoRef = React.useRef(false);
+    const lerForgejo = React.useCallback(async () => {
+      if (lendoForgejoRef.current) return;
+      lendoForgejoRef.current = true;
+      try {
+        setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
+        setForgejoErro(null);
+      } catch (err) {
+        setForgejoErro(String((err == null ? void 0 : err.message) || err));
+      } finally {
+        lendoForgejoRef.current = false;
+      }
+    }, []);
+    React.useEffect(() => {
+      if (tab !== "overview") return;
+      void lerForgejo();
+      const t = setInterval(() => {
+        if (typeof document === "undefined" || !document.hidden) void lerForgejo();
+      }, 3e4);
+      return () => clearInterval(t);
+    }, [tab, lerForgejo]);
     const refreshInFlightRef = React.useRef(false);
     const lastHoldingFetchRef = React.useRef(0);
     const refresh = React.useCallback(
@@ -74668,18 +75082,18 @@ function createFactoryAppComponent(ctx, opts = {}) {
       return void 0;
     }, [tenant, refresh]);
     const handleOpenInBuzz = React.useCallback(
-      async (item) => {
+      async (item2) => {
         var _a2;
-        if (item.id && /^[0-9a-f]{64}$/i.test(item.id)) {
-          const isPr = String(item.workKey || "").startsWith("pr:");
+        if (item2.id && /^[0-9a-f]{64}$/i.test(item2.id)) {
+          const isPr = String(item2.workKey || "").startsWith("pr:");
           const owner = (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER;
           const dtag = (liveRepo == null ? void 0 : liveRepo.dtag) || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.repoId) || tenant;
-          const ok2 = await openBuzzRepoEntity(ctx, { type: isPr ? "pr" : "issue", owner, dtag, id: item.id }).catch(() => false);
+          const ok2 = await openBuzzRepoEntity(ctx, { type: isPr ? "pr" : "issue", owner, dtag, id: item2.id }).catch(() => false);
           notify2(
-            ok2 ? `${isPr ? "PR" : "Issue"} #${item.id.slice(0, 8)} aberto direto no Buzz Repos.` : `${isPr ? "PR" : "Issue"} #${item.id.slice(0, 8)} não está indexado no Buzz Repos — detalhes completos disponíveis aqui no Inspector.`
+            ok2 ? `${isPr ? "PR" : "Issue"} #${item2.id.slice(0, 8)} aberto direto no Buzz Repos.` : `${isPr ? "PR" : "Issue"} #${item2.id.slice(0, 8)} não está indexado no Buzz Repos — detalhes completos disponíveis aqui no Inspector.`
           );
         } else {
-          notify2(`Item local #${item.id.slice(0, 8)} (sem ID Nostr de 64 chars).`);
+          notify2(`Item local #${item2.id.slice(0, 8)} (sem ID Nostr de 64 chars).`);
         }
       },
       [tenant, liveRepo, status.tenantManifest, notify2]
@@ -75780,7 +76194,7 @@ Audite o workspace atual contra o Canvas/Visão de ${((_d2 = status.tenantManife
     const handleCreateAutomation = React.useCallback((initial) => {
       var _a2;
       const newId = (initial == null ? void 0 : initial.id) || `auto-${Date.now().toString(36)}`;
-      const item = {
+      const item2 = {
         id: newId,
         name: (initial == null ? void 0 : initial.name) || "Nova automação",
         description: (initial == null ? void 0 : initial.description) || "Rotina personalizada da OrgFy Factory.",
@@ -75804,7 +76218,7 @@ Audite o workspace atual contra o Canvas/Visão de ${((_d2 = status.tenantManife
         recentRuns: (initial == null ? void 0 : initial.recentRuns) || []
       };
       setAutomations((prev) => {
-        const next = [item, ...prev];
+        const next = [item2, ...prev];
         void persistAutomations(next, false);
         return next;
       });
@@ -75918,8 +76332,8 @@ ${resolvedPrompt}`
       [tenant, handleCopyText]
     );
     const handleToggleChecklistStep = React.useCallback(
-      async (stepId, nextDone, item) => {
-        const slug = String(item.workKey || item.title.split(/\s+/)[0] || item.id).replace(/^[^a-zA-Z0-9]+/, "");
+      async (stepId, nextDone, item2) => {
+        const slug = String(item2.workKey || item2.title.split(/\s+/)[0] || item2.id).replace(/^[^a-zA-Z0-9]+/, "");
         try {
           const res = await executeCardProgress(ctx, {
             slug,
@@ -75964,7 +76378,7 @@ ${lines}`
       [tenant, status.tenantManifest, tenantAgents, liveCrew, wakeAgentInBuzz, notify2]
     );
     const handleSendDiffReview = React.useCallback(
-      async (comments, item, executorName) => {
+      async (comments, item2, executorName) => {
         var _a2;
         const targetName = executorName || ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
         const targetAg = tenantAgents.find((a) => a.name.toLowerCase().includes(targetName.toLowerCase())) || liveCrew.find((a) => a.name.toLowerCase().includes(targetName.toLowerCase()));
@@ -75975,7 +76389,7 @@ ${lines}`
           agentKey,
           agentName: targetName,
           pubkey: targetAg == null ? void 0 : targetAg.pubkey,
-          text: `[ORGFY DIFF REVIEW · #${item.id.slice(0, 8)} ${item.title}]
+          text: `[ORGFY DIFF REVIEW · #${item2.id.slice(0, 8)} ${item2.title}]
 Ajustes solicitados em ${comments.length} linha(s):
 ${body}`
         });
@@ -76230,11 +76644,11 @@ ${body}`
       [refreshQuestionCards, notify2]
     );
     const handleRecordVisualEvidence = React.useCallback(
-      async (evidence, item, executorName) => {
+      async (evidence, item2, executorName) => {
         var _a2;
         await crdtStore.recordVisualEvidence({
           tenant,
-          itemId: item.id,
+          itemId: item2.id,
           url: evidence.url,
           note: evidence.note,
           verdict: evidence.verdict
@@ -76246,12 +76660,12 @@ ${body}`
           agentKey,
           agentName: targetName,
           pubkey: targetAg == null ? void 0 : targetAg.pubkey,
-          text: `[ORGFY VISUAL PREVIEW · ${evidence.verdict === "approved" ? "APROVADO ✓" : "AJUSTE SOLICITADO"} · #${item.id.slice(0, 8)} ${item.title}]
+          text: `[ORGFY VISUAL PREVIEW · ${evidence.verdict === "approved" ? "APROVADO ✓" : "AJUSTE SOLICITADO"} · #${item2.id.slice(0, 8)} ${item2.title}]
 URL: ${evidence.url}
 Nota: ${evidence.note}`
         });
         notify2(
-          evidence.verdict === "approved" ? `Evidência visual aprovada e sincronizada (CRDT) para #${item.id.slice(0, 8)}.` : `Ajuste visual enviado para ${targetName}.`
+          evidence.verdict === "approved" ? `Evidência visual aprovada e sincronizada (CRDT) para #${item2.id.slice(0, 8)}.` : `Ajuste visual enviado para ${targetName}.`
         );
       },
       [tenant, status.tenantManifest, tenantAgents, liveCrew, wakeAgentInBuzz, notify2]
@@ -76447,6 +76861,43 @@ Nota: ${evidence.note}`
       }
       return seatsList;
     }, [holding, liveCrew, liveChannelAgents, isBoardTenant, telemetry, handleOpenAgentDmInBuzz]);
+    const agirNoForgejo = async (pedido) => {
+      setAcaoEmCurso(`${pedido.acao}-${pedido.repo}-${pedido.numero}`);
+      try {
+        notify2((await pedirAoForgejo(ctx, pedido)).mensagem || "Feito");
+        await lerForgejo();
+        await refresh(tenant, false, true);
+      } catch (err) {
+        notify2(String((err == null ? void 0 : err.message) || err));
+      } finally {
+        setAcaoEmCurso(null);
+      }
+    };
+    const slotsVivos = () => {
+      var _a2;
+      const repos = reposDaEmpresa(tenant);
+      if (!repos.length) return {};
+      const agoraMs = Date.now();
+      const vivo = filtrarVivo(forgejoVivo, tenant);
+      const cards = (((_a2 = status.forgejoSnapshot) == null ? void 0 : _a2.cards) || []).filter((c) => repos.includes(String(c.id).split("#")[0]));
+      const nomesDoTime = new Set(tenantAgents.map((a) => String(a.name || "").toLowerCase()));
+      const turnos = ((telemetry == null ? void 0 : telemetry.activeTurns) || []).filter((t) => tenant === "board" || nomesDoTime.has(t.agentName.toLowerCase()));
+      const doTime = telemetry ? { ...telemetry, activeTurns: turnos } : void 0;
+      const emTurno = new Set(turnos.map((t) => t.agentName));
+      const livres = tenantAgents.filter((a) => a.categoria === "execucao" && !emTurno.has(a.name)).map((a) => String(a.name));
+      const acoes = { ocupado: acaoEmCurso, agir: (a) => void agirNoForgejo(a), livres };
+      const rostos = [...emTurno].map((nome) => {
+        var _a3;
+        return { nome, foto: (_a3 = liveCrew.find((c) => c.name === nome)) == null ? void 0 : _a3.picture };
+      });
+      const prs = ((vivo == null ? void 0 : vivo.repos) || []).flatMap((r) => r.abertos);
+      return {
+        alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
+        linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
+        pulsoSlot: renderPulso(h, vivo, agoraMs),
+        prsSlot: prs.length ? h("div", null, renderPrsVivos(h, prs, acoes, agoraMs)) : null
+      };
+    };
     const projectTabs = [
       { id: "overview", label: isBoardTenant ? "Visão Geral & Pipeline de Gestão" : PT_BR.nav.overview },
       { id: "board", label: isBoardTenant ? "Pautas do Conselho" : "Fábrica · Board", badge: String(boardCount) },
@@ -76492,6 +76943,7 @@ Nota: ${evidence.note}`
         }
       },
       h("style", { "data-orgfy-factory-inline-fallback": "true" }, FACTORY_SHADOW_CSS),
+      h("style", null, BLOCOS_VIVOS_CSS),
       h(
         "div",
         {
@@ -76702,10 +77154,11 @@ Nota: ${evidence.note}`
                 h,
                 tenant,
                 isBoardTenant,
-                status: effectiveStatus,
+                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
+                ...slotsVivos(),
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
-                  snapshot: placarSnapshot,
+                  snapshot: placarComForgejo(placarSnapshot, forgejoVivo, Date.now()),
                   loadError: placarError,
                   categoria: placarCategoria,
                   onSelectCategoria: (c) => {
@@ -76739,7 +77192,10 @@ Nota: ${evidence.note}`
                 activeHelpKey,
                 onToggleHelp: setActiveHelpKey,
                 onSelectItem: setSelectedItem,
-                onRefresh: () => refresh(tenant),
+                onRefresh: () => {
+                  void lerForgejo();
+                  void refresh(tenant);
+                },
                 onOpenBoard: () => setTab("floor"),
                 onOpenSettings: () => setTab("settings"),
                 onOpenVision: () => setTab("vision"),
@@ -76994,7 +77450,7 @@ Nota: ${evidence.note}`
                   lastBulkDismiss,
                   onOpenItemInBuzz: handleOpenInBuzz,
                   onApproveHumanGate: handleApproveHumanGate,
-                  onRetryInboxItem: (item) => {
+                  onRetryInboxItem: (item2) => {
                     var _a2;
                     const cooName = ((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "OrgFy Bento";
                     const cooAg = tenantAgents.find((a) => a.papel === "coo" || a.name.toLowerCase() === cooName.toLowerCase()) || liveCrew.find((a) => a.name.toLowerCase().includes("bento"));
@@ -77005,7 +77461,7 @@ Nota: ${evidence.note}`
                       pubkey: cooAg == null ? void 0 : cooAg.pubkey,
                       preferDm: true,
                       postInChat: true,
-                      text: `@${cooName} [RETRY INBOX · ${tenant}] Reexecutar/destravar #${item.id.slice(0, 8)} — ${item.title}${item.reason ? ` (${item.reason})` : ""}`
+                      text: `@${cooName} [RETRY INBOX · ${tenant}] Reexecutar/destravar #${item2.id.slice(0, 8)} — ${item2.title}${item2.reason ? ` (${item2.reason})` : ""}`
                     }).then((res) => {
                       notify2(res.ok ? `Reexecução solicitada para ${cooName} ✓` : `Falha ao acionar ${cooName}: ${res.error}`);
                     });
@@ -77858,6 +78314,7 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
 }
 export {
   AVAILABLE_AGENTS,
+  BLOCOS_VIVOS_CSS,
   BUZZ_DOCS_PLUGIN_ID,
   BUZZ_DOC_KIND,
   BUZZ_FOCUS_STORAGE_KEY,
@@ -77889,8 +78346,10 @@ export {
   THEME,
   VERIFIED_TOOLCALL_FAILOVER_CHAIN,
   acquireCheckoutLock,
+  aplicarForgejo,
   apply,
   applyStepUpdateToMarkdown,
+  atividade,
   attachFactoryShadowStyles,
   auditAllHostCommandsIntegrity,
   buildAutomationFromSession,
@@ -77925,6 +78384,7 @@ export {
   deveExibirRotuloEixoX,
   dispatchOrgFyQuickNavigate,
   emitOrgfyPipelineEvent,
+  estadoPr,
   evaluateHoldingSystemHealth,
   executeCardProgress,
   exportAutomationToBuzzWorkflowYaml,
@@ -77936,6 +78396,7 @@ export {
   filterBuzzDocsForTenant,
   filterQuickViewItems,
   filtrarOpenIssuesLegados,
+  filtrarVivo,
   findBroadWriteSetPaths,
   formatFullDateTime,
   formatOrgfyAttentionText,
@@ -77958,8 +78419,11 @@ export {
   insertOrgfyPickerEntry,
   isAgentTurnActive,
   isUnsupportedAgentModel,
+  linhaDeProducao,
   listActiveLocks,
   listBuzzDocs,
+  mapaDeRitmo,
+  montarAlertas,
   montarCartoesMetricasForgejo,
   normalizarListaRevisores,
   normalizeMcpHeaders,
@@ -77977,7 +78441,9 @@ export {
   parseOrgfyMessageContext,
   parseSnapshotEsteira,
   particionarFasesPlacar,
+  pedirAoForgejo,
   persistMcpDiscovery,
+  placarComForgejo,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   readPainelOrgfy,
@@ -77986,7 +78452,13 @@ export {
   reconcileAgentsViaBuzzApi,
   registerBuzzNativeIntegrations,
   releaseCheckoutLock,
+  renderAlertas,
+  renderFactoryLiquidPlacar,
   renderFactoryOverviewPanel,
+  renderLinha,
+  renderPrsVivos,
+  renderPulso,
+  renderTurno,
   requestModelFailover,
   resetGovernanceMemoryStateForTests,
   resetPresenceStateForTests,
