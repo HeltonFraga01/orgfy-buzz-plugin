@@ -2699,7 +2699,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("FINOPS & NEXUSMIND GATEWAY"), "Telão 3-slides interativo do Conselho deve estar no bundle");
     assert.ok(boardSrc.includes("buildCustomAvatar3D"), "Boardroom3DCanvas deve usar avatares 3D personalizados");
     assert.ok(boardSrc.includes("holoCore"), "Boardroom3DCanvas deve renderizar holograma central de reunião");
-    assert.ok(towerSrc.includes("conveyorPackets"), "HoldingTower3DCanvas deve animar pacotes trafegando nas esteiras");
+    assert.ok(towerSrc.includes("new LinhaDoAndar("), "cada andar da Torre deve desenhar a linha da fábrica em miniatura");
     assert.ok(towerSrc.includes("dataCapsules"), "HoldingTower3DCanvas deve animar elevador de dados entre andares");
   });
 
@@ -2712,7 +2712,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(towerSrc.includes("buildMonacoDisplayTable"), "5F Conselho deve construir a mesa expositora Missão Mônaco");
     assert.ok(towerSrc.includes("sennaHelmet"), "Mesa Mônaco deve incluir o capacete inspirado no Ayrton Senna");
     assert.ok(towerSrc.includes("monaco_table"), "Clique na Mesa Mônaco deve alternar o telão 5F para Missão Mônaco");
-    assert.ok(bundle.includes("ROTA MÔNACO"), "Telão dinâmico deve renderizar KPIs da Missão Mônaco");
+    assert.ok(bundle.includes("NA MAIN HOJE"), "Telão dinâmico deve mostrar as entregas lidas do Forgejo");
     assert.ok(bundle.includes("NIP-99 (30402)"), "Telão dinâmico deve exibir KPIs de serviços NIP-99 (Kind 30402)");
     assert.ok(bundle.includes("NIP-89 (31990)"), "Telão dinâmico deve exibir KPIs de handlers NIP-89 (Kind 31990)");
     assert.ok(bundle.includes("data-tower-screen-cycle-btn"), "Card inspetor do andar deve oferecer botão de alternância do telão");
@@ -2966,10 +2966,10 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   });
 
   // SPECSFY: US-001, US-002, US-003, FR-001, FR-002, FR-003, FR-004, FR-005, NFR-001, AC-003
-  test("SPEC-0020 T003: Torre Holding exibe saúde Specsfy e index.tsx expõe ORGFY_BASE_INSTRUCTION_SECTIONS", () => {
+  test("SPEC-0020 T003: Torre Holding sem número inventado e index.tsx expõe ORGFY_BASE_INSTRUCTION_SECTIONS", () => {
     const towerSrc = fs.readFileSync(path.join(__dirname, "src/factory/HoldingTower3DCanvas.tsx"), "utf8");
     const indexSrc = fs.readFileSync(path.join(__dirname, "src/index.tsx"), "utf8");
-    assert.ok(towerSrc.includes("specsfyHealth") || towerSrc.includes("specsfyComplete"), "HoldingTower3DCanvas deve exibir saúde Specsfy por andar");
+    assert.ok(!towerSrc.includes("specsfyHealth"), "a Torre não mostra contagem de specs, que nenhum leitor fornece");
     assert.ok(indexSrc.includes("ORGFY_BASE_INSTRUCTION_SECTIONS"), "src/index.tsx deve exportar ORGFY_BASE_INSTRUCTION_SECTIONS para sectionPlugins");
   });
 

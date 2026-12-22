@@ -46,6 +46,8 @@ export interface BoardAndFloorProps {
   loading: boolean;
   Floor3D?: any;
   HoldingTower3D?: any;
+  /** A linha de uma empresa no Forgejo, para a Torre. */
+  linhaDe?: (slug: string) => unknown;
   holding?: any;
   onEnterTowerFloor?: (slug: string) => void;
   onOpenChannelInBuzz?: (slug: string) => void;
@@ -450,6 +452,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
         ? h(props.HoldingTower3D, {
           boardroomSeats: props.boardroomSeats,
             holding: props.holding,
+            linhaDe: props.linhaDe,
             status,
             liveCrew,
             telemetry: props.telemetry,

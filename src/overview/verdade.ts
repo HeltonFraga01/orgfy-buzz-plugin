@@ -4,7 +4,7 @@ import type { ForgejoCard } from "../services/kanban-forgejo";
 import type { Caixa, CorCaixa, Esteira } from "../factory/codeden-floor/scene/esteira";
 import { VAGAS_CI } from "../factory/codeden-floor/scene/esteira";
 import { tipoDoCard } from "../factory/codeden-floor/scene/tipos";
-import { ciPendente, duracao, estadoPr, etapaDoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
+import { ciPendente, duracao, estadoPr, etapaDoPr, filtrarVivo, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
 
 export type RaiaQuadro = "intake" | "classify" | "building" | "reviewing" | "merge" | "merged";
 export interface CheckReal { name: string; state: "passed" | "failed" | "running" | "pending"; detail?: string }
@@ -82,6 +82,15 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
     caixas: [...prontos, ...noCi, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
   };
+}
+
+/** A linha de uma empresa qualquer, pela mesma regra da empresa aberta. `null`: ela não tem repositório lido no Forgejo. */
+export function linhaDaEmpresa(v: ForgejoVivo | null, cards: ForgejoCard[], empresa: string, agoraMs: number): Esteira | null {
+  const vivo = filtrarVivo(v, empresa), repos = new Set(vivo?.repos.map((r) => r.repo));
+  if (!vivo?.repos.length) return null;
+  const dela = cards.filter((c) => repos.has(String(c.id).split("#")[0]!));
+  const itens = dela.map((c) => ({ id: c.id, title: c.titulo }) as unknown as FactoryWorkItem);
+  return andarVivo(vivo, quadroVivo(vivo, dela, itens), dela, agoraMs);
 }
 
 /** Checks de verdade para a gaveta. `null` = item da esteira antiga, sem dado no Forgejo. */

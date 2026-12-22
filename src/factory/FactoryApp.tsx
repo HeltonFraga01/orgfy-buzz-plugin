@@ -103,7 +103,7 @@ import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
 import { lerBoletins } from "../overview/boletins";
 import { scorecardVivo } from "../overview/scorecard";
-import { ehDoForgejo, statusEmTodasAsAbas } from "../overview/verdade";
+import { ehDoForgejo, linhaDaEmpresa, statusEmTodasAsAbas } from "../overview/verdade";
 import { criarFichaDoCard } from "../ficha/Ficha";
 
 type FactoryTab =
@@ -1070,6 +1070,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const repos = reposDaEmpresa(tenant), vivo = filtrarVivo(forgejoVivo, tenant), agora = Date.now();
       return repos.length ? statusEmTodasAsAbas(aplicarForgejo(effectiveStatus, vivo, agora, indicadores(boletins, repos, agora)[0]?.valor ?? null), vivo, agora) : effectiveStatus;
     }, [effectiveStatus, forgejoVivo, boletins, tenant]);
+    const cardsDoForgejo = effectiveStatus?.forgejoSnapshot?.cards;
+    const linhaDe = React.useCallback((empresa: string) => linhaDaEmpresa(forgejoVivo, cardsDoForgejo || [], empresa, Date.now()), [forgejoVivo, cardsDoForgejo]);
 
     const handleLinkEnterpriseWorkspaceChannel = React.useCallback(
       async (nextWsId: string, nextChId: string) => {
@@ -3228,6 +3230,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     loading,
                     Floor3D,
                     HoldingTower3D,
+                    linhaDe,
                     holding,
                     onEnterTowerFloor: (slug: string) => {
                       setTenant(slug);
