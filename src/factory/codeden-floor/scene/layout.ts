@@ -15,7 +15,7 @@ import type { StationId, StationTable, Tile } from "./stations";
  * back in). Pure.
  */
 
-export type ZoneId = "intake" | "pronto" | "bench" | "fila" | "ci" | "review" | "merge" | "ship";
+export type ZoneId = "intake" | "pronto" | "conserto" | "bench" | "fila" | "ci" | "review" | "merge" | "ship";
 
 /** Seats sit this far apart in x. */
 export const SEAT_PITCH = 1;
@@ -25,6 +25,8 @@ export const ROW_PITCH = 1.2;
 export const ROW_SEATS = 4;
 /** The walkway along the front and between zones. */
 export const WALKWAY = 1;
+/** Faixa da frente: a esteira e os braços. As estações começam atrás dela. */
+export const FRENTE = 1.95;
 export const DESK = { w: 0.8, d: 0.5, h: 0.26 } as const;
 /** A figure stands this far behind its desk's centre, facing +z. */
 export const STAND_BEHIND = 0.45;
@@ -39,13 +41,13 @@ const AREA_SEATS = 8;
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
 /** Zonas só de caixas, sem lugar para boneco. */
-const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, fila: 1.65, ci: 1.5 };
+const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, conserto: 2.5, fila: 1.65, ci: 1.5 };
 const LEFT_MARGIN = 0.3;
 const RIGHT_MARGIN = 0.4;
 /** Room behind the last row of figures, before the back wall. */
 const BACK_CLEARANCE = 0.6;
 /** Intake's roll-up door, pallet and the repair bay need this much depth at least. */
-const MIN_DEPTH = 4.2;
+const MIN_DEPTH = 5.2;
 
 export interface Point {
   x: number;
@@ -160,6 +162,7 @@ const STATION_ORDER: StationId[] = [
 const ZONES: { id: ZoneId; label: string; station: StationId | null }[] = [
   { id: "intake", label: "IDEIAS", station: null },
   { id: "pronto", label: "PRONTOS", station: null },
+  { id: "conserto", label: "CONSERTO", station: null },
   { id: "bench", label: "COM AGENTE", station: "bench" },
   { id: "fila", label: "FILA DO CI", station: null },
   { id: "ci", label: "CI RODANDO", station: null },
@@ -201,7 +204,7 @@ const zoneWidth = (id: ZoneId, cols: number) =>
   LARGURA_CAIXAS[id] ?? (id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH);
 
 /** The z of a row's desk centre; rows go back from the front walkway. */
-export const deskZ = (row: number) => -(WALKWAY + DESK.d / 2) - row * ROW_PITCH;
+export const deskZ = (row: number) => -(FRENTE + DESK.d / 2) - row * ROW_PITCH;
 
 /** Depth the hall needs for this many rows of seats. */
 const depthFor = (rows: number) =>
@@ -302,7 +305,8 @@ export function workshopLayout(
     z0: bounds.z0 + 0.25,
     z1: bounds.z0 + 1.25,
   };
-  const bay: Box = { x0: intake.x0, x1: intake.x1, z0: -2.1, z1: -0.25 };
+  const conserto = zones.find((z) => z.id === "conserto") as LayoutZone;
+  const bay: Box = { x0: conserto.x0, x1: conserto.x1, z0: -(FRENTE + 1.95), z1: -FRENTE };
 
   const stations = {} as Record<StationId, { seats: Tile[]; queue: Tile[] }>;
   for (const s of STATION_ORDER)
@@ -338,10 +342,17 @@ function prevWidth(layout: WorkshopLayout, id: ZoneId): number {
   return z.x1 - z.x0;
 }
 
+/** A esteira principal, das ideias até a main. */
+export function faixaDaEsteira(layout: Pick<WorkshopLayout, "zones">): Box {
+  const meio = (id: ZoneId) => { const z = layout.zones.find((x) => x.id === id) as LayoutZone; return (z.x0 + z.x1) / 2; };
+  return { x0: meio("intake") - 0.35, x1: meio("ship") + 0.35, z0: -1.18, z1: -0.72 };
+}
+
 /** The furniture nobody walks through: desks and belts, the pallet, the repair bay, the booth. */
 export function furniture(layout: WorkshopLayout): Box[] {
   const out: Box[] = [layout.pallet, layout.bay, layout.booth];
-  for (const z of layout.zones) if (LARGURA_CAIXAS[z.id]) out.push({ x0: z.x0, x1: z.x1, z0: -3.8, z1: -WALKWAY });
+  for (const z of layout.zones) if (LARGURA_CAIXAS[z.id]) out.push({ x0: z.x0, x1: z.x1, z0: -(FRENTE + 2.85), z1: -FRENTE });
+  out.push(faixaDaEsteira(layout));
   for (const s of ["bench", "review", "merge"] as const) {
     for (const seat of layout.seats[s]) {
       if (!seat.desk) continue;

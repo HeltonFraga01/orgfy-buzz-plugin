@@ -1,7 +1,9 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/textures.ts
 import { providerMark } from "../provider-marks";
 import { oklchToSrgb, type Rgb, srgbToHex } from "../oklch";
-import { BOOTH, WALKWAY, type WorkshopLayout } from "../scene/layout";
+import { type Esteira, numerosDaLinha } from "../scene/esteira";
+import { type TipoCard, corDoTipo, nomeDoTipo } from "../scene/tipos";
+import { BOOTH, FRENTE, type WorkshopLayout } from "../scene/layout";
 import { canvasOf } from "./kit";
 import type { FloorPalette } from "./palette";
 
@@ -55,7 +57,7 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
   // front walkway.
   ctx.fillStyle = hex(p.lane);
   const line = Math.max(2, s * 0.05);
-  const front = z1 - WALKWAY;
+  const front = z1 - FRENTE;
   const zones = layout.zones;
   zones.forEach((zone, i) => {
     const next = zones[i + 1];
@@ -64,9 +66,9 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
     ctx.fillRect(px(right - 0.08) - line / 2, pz(z0 + 0.15), line, pz(front) - pz(z0 + 0.15));
   });
   ctx.fillRect(
-    px(layout.bay.x1 + 0.1),
+    px(x0 + 0.15),
     pz(front) - line / 2,
-    px(x1 - 0.15) - px(layout.bay.x1 + 0.1),
+    px(x1 - 0.15) - px(x0 + 0.15),
     line,
   );
 
@@ -76,7 +78,7 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
   ctx.textBaseline = "middle";
   for (const zone of zones) {
     const width = (zone.x1 - zone.x0 - 0.1) * s;
-    const z = zone.id === "intake" ? (layout.bay.z0 + layout.pallet.z1) / 2 : z1 - WALKWAY / 2;
+    const z = z1 - 0.34;
     let size = s * 0.42;
     ctx.font = `800 ${size}px ${FONT}`;
     const measured = ctx.measureText(zone.label).width;
@@ -152,6 +154,38 @@ export function signAtlas(
 }
 
 /** A display: a big number with a caption under it. */
+/** O quadro das ideias: o total e quantas há de cada tipo, com a cor da peça. Serve de legenda. */
+export function quadroDeTipos(total: number, tipos: readonly [TipoCard | null, number][], p: FloorPalette): HTMLCanvasElement {
+  const linha = 52, alto = linha * (tipos.length + 2), canvas = canvasOf(520, alto), ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.fillStyle = hex(p.sign);
+  ctx.fillRect(0, 0, 520, alto);
+  ctx.strokeStyle = hex(p.lane);
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 514, alto - 6);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = hex(p.lamp.amber);
+  ctx.font = `700 64px ${FONT}`;
+  ctx.fillText(String(total), 34, linha * 0.95);
+  ctx.fillStyle = p.signInk;
+  ctx.font = `600 32px ${FONT}`;
+  ctx.fillText(total === 1 ? "ideia na estante" : "ideias na estante", 48 + String(total).length * 40, linha * 0.98);
+  tipos.forEach(([tipo, n], i) => {
+    const y = linha * (i + 2.1);
+    ctx.fillStyle = hex(corDoTipo(tipo));
+    ctx.fillRect(34, y - 15, 30, 30);
+    ctx.fillStyle = p.signInk;
+    ctx.font = `500 32px ${FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(nomeDoTipo(tipo), 84, y);
+    ctx.textAlign = "right";
+    ctx.font = `700 34px ${FONT}`;
+    ctx.fillText(String(n), 486, y);
+    ctx.textAlign = "left";
+  });
+  return canvas;
+}
+
 export function displayCanvas(value: string, caption: string, p: FloorPalette): HTMLCanvasElement {
   const canvas = canvasOf(256, 128);
   const ctx = canvas.getContext("2d");
@@ -338,54 +372,37 @@ export function slatsCanvas(p: FloorPalette): HTMLCanvasElement {
   return canvas;
 }
 
-/** The scout's map: the codebase as a few regions on a grid, with pins where it looked. */
-export function mapCanvas(p: FloorPalette): HTMLCanvasElement {
-  const canvas = canvasOf(256, 128);
-  const ctx = canvas.getContext("2d");
+/** O telão do Mirante: a linha inteira em números, a main e o que espera uma pessoa. */
+export function telaoDaLinha(e: Esteira, comAgente: number, p: FloorPalette): HTMLCanvasElement {
+  const canvas = canvasOf(1440, 270), ctx = canvas.getContext("2d");
   if (!ctx) return canvas;
-  ctx.fillStyle = "#e9e3d3";
-  ctx.fillRect(0, 0, 256, 128);
-  ctx.strokeStyle = "rgba(60, 70, 90, 0.18)";
-  ctx.lineWidth = 1;
-  for (let x = 16; x < 256; x += 16) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 128);
-    ctx.stroke();
-  }
-  for (let y = 16; y < 128; y += 16) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
-    ctx.stroke();
-  }
-  const regions: [number, number, number, number, Rgb][] = [
-    [18, 14, 80, 46, p.accent.reviewer],
-    [110, 20, 70, 60, p.accent.pm],
-    [190, 12, 52, 50, p.accent.scout],
-    [30, 72, 96, 42, p.lane],
-    [150, 86, 86, 30, p.accent.rebaser],
-  ];
-  for (const [x, y, w, h, rgb] of regions) {
-    ctx.fillStyle = `${hex(rgb)}55`;
-    ctx.strokeStyle = hex(rgb);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 8);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.fillStyle = hex(p.lamp.red);
-  for (const [x, y] of [
-    [60, 34],
-    [146, 52],
-    [212, 30],
-    [88, 92],
-  ] as const) {
-    ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.fillStyle = hex(p.sign);
+  ctx.fillRect(0, 0, 1440, 270);
+  ctx.strokeStyle = hex(p.lane);
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 1434, 264);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  numerosDaLinha(e, comAgente).forEach(({ nome, total, alerta }, i) => {
+    const x = 160 * i + 80;
+    ctx.fillStyle = alerta ? hex(p.lamp.red) : total ? hex(p.lamp.amber) : p.signInk;
+    ctx.globalAlpha = total ? 1 : 0.45;
+    ctx.font = `700 76px ${FONT}`;
+    ctx.fillText(String(total), x, 76);
+    ctx.fillStyle = p.signInk;
+    ctx.font = `500 25px ${FONT}`;
+    ctx.fillText(nome, x, 142);
+    ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = hex(p.lane);
+  ctx.fillRect(30, 178, 1380, 2);
+  const main = { verde: "Main verde", vermelha: "Main vermelha: nada entra", rodando: "Main com CI rodando" }[e.main ?? "verde"];
+  const frases = [e.main ? main : "Main sem leitura", e.parada ? "Despachante parado: nenhum agente é chamado" : "Despachante no ar", e.esperandoVoce ? `${e.esperandoVoce} esperando você` : "Nada espera você"];
+  ctx.font = `600 30px ${FONT}`;
+  frases.forEach((f, i) => {
+    ctx.fillStyle = (i === 0 && e.main === "vermelha") || (i === 1 && e.parada) ? hex(p.lamp.red) : p.signInk;
+    ctx.fillText(f, 240 + i * 480, 224);
+  });
   return canvas;
 }
 
