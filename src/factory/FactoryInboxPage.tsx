@@ -4,6 +4,7 @@
 import { normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
 import type { OrgfyAutomation } from "./AutomationEditor";
 import type { CrdtBackendInfo, OrgfyQuestionCard, QuestionCardAnswer } from "../services/orgfy-crdt-store";
+import { idCurto } from "../overview/verdade";
 
 export type InboxFilter = "all" | "asks" | "reviews" | "problems";
 
@@ -182,16 +183,16 @@ function buildDigestBody(tenant: string, status: FactoryStatusPayload): string {
   const failed = [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted").slice(0, 5);
   const waiting = [...status.inProgress.filter((i) => i.stage === "verifying" || i.stage === "escalated")].slice(0, 5);
   const lines: string[] = [
-    `Digest da fábrica para ${tenant}, ${new Date().toISOString().slice(0, 10)}`,
+    `Digest da fábrica para ${tenant}, ${new Date().toLocaleDateString("sv-SE")}`,
     "",
-    `Integrados (${merged.length}):`,
-    ...(merged.length > 0 ? merged.map((m) => `• #${m.id.slice(0, 8)} ${m.title}`) : ["• nenhum"]),
+    `Integrados hoje (${status.mergesToday})${status.mergesToday > merged.length ? `, os ${merged.length} últimos` : ""}:`,
+    ...(merged.length > 0 ? merged.map((m) => `• ${idCurto(m.id)} ${m.title}`) : ["• nenhum"]),
     "",
     `Recusados ou com falha (${failed.length}):`,
-    ...(failed.length > 0 ? failed.map((f) => `• #${f.id.slice(0, 8)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"]),
+    ...(failed.length > 0 ? failed.map((f) => `• ${idCurto(f.id)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"]),
     "",
     `Aguardando revisão ou decisão (${waiting.length}):`,
-    ...(waiting.length > 0 ? waiting.map((w) => `• #${w.id.slice(0, 8)} ${w.title}`) : ["• nenhum"]),
+    ...(waiting.length > 0 ? waiting.map((w) => `• ${idCurto(w.id)} ${w.title}`) : ["• nenhum"]),
     "",
     `Gasto hoje: $${status.spendToday.usd.toFixed(2)} / $${status.limits.dailyBudget?.usd ?? 50} · WIP: ${status.wip.openPrs}/${status.wip.limit} PRs`,
   ];
@@ -221,7 +222,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
       priority: "high",
       createdAt: item.updatedAt || Date.now(),
       attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       sessionTarget: { name: cooName },
       workItem: item,
       waitsOnYou: true,
@@ -246,7 +247,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
       priority: "normal",
       createdAt: item.updatedAt || Date.now(),
       attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       branch: branchMatch ? branchMatch[1].trim() : undefined,
       sessionTarget: { name: normalizarListaRevisores(Object.values(status.tenantManifest?.revisoresPorSuperficie || {})[0])[0] || "OrgFy Teo" },
       workItem: item,
@@ -291,7 +292,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
       priority: item.stage === "reverted" ? "high" : "normal",
       createdAt: item.updatedAt || Date.now(),
       attempts: Math.max(1, item.attempts || 1),
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       sessionTarget: { name: cooName },
       workItem: item,
       waitsOnYou: false,
@@ -299,7 +300,7 @@ function buildEntries(props: FactoryInboxPageProps): NormalizedInboxEntry[] {
   }
 
   // 4. Resultados de automação (Factory Digest diário + execuções recentes de automações)
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv-SE");
   const mergedCount = status.stats.mergedToday;
   const failedCount = status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
   const waitingCount = entries.filter((e) => e.waitsOnYou).length;

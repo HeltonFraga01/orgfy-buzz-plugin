@@ -6,6 +6,7 @@ import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telem
 import type { LiveRepoEntityDetail } from "../services/buzz-repos-live";
 import { PT_BR } from "../i18n/pt-BR";
 import { montarCartoesMetricasForgejo, CARTAO_SEM_DADOS } from "../services/kanban-forgejo";
+import { idCurto } from "../overview/verdade";
 
 export interface LiveCrewAgent {
   key: string;
@@ -54,10 +55,10 @@ export interface BoardAndFloorProps {
 }
 
 const BOARD_STAGES: Array<{ id: string; label: string; hint: string }> = [
-  { id: "intake", label: "Entrada", hint: "Issues novas no relay NIP-34 e itens retidos." },
-  { id: "classify", label: "Identificar tipo", hint: "Classificação Bug / Feature / Docs via Decisions." },
-  { id: "building", label: "Executando", hint: "Agentes implementando em worktrees isoladas." },
-  { id: "reviewing", label: "Revisando (L-01)", hint: "Revisor independente validando diff, CI e aceite L-22." },
+  { id: "intake", label: "Ideia", hint: "Cards do Forgejo ainda não liberados para agente." },
+  { id: "classify", label: "Pronto", hint: "Liberados: o despachante chama o primeiro agente livre." },
+  { id: "building", label: "Com agente", hint: "Agente trabalhando na pasta do card." },
+  { id: "reviewing", label: "Revisando (L-01)", hint: "PRs abertos: CI, revisão ou conserto." },
   { id: "merge", label: "Fila de merge", hint: "PRs aprovados aguardando merge na main." },
   { id: "merged", label: "Integrado", hint: "Entregas integradas recentemente na main." },
 ];
@@ -131,7 +132,8 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
     merge: [],
     merged: [],
   };
-  for (const item of allItems) {
+  if (status.quadro) Object.assign(byStage, status.quadro);
+  else for (const item of allItems) {
     const st = stageOfItem(item);
     if (byStage[st]) byStage[st].push(item);
   }
@@ -153,9 +155,9 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
     },
     {
       label: "FPY real",
-      value: String(cardsForgejo.fpyReal.valor),
-      detail: `fonte: ${cardsForgejo.fpyReal.fonte}`,
-      pct: 0,
+      value: typeof cardsForgejo.fpyReal.valor === "number" ? `${Math.round(cardsForgejo.fpyReal.valor)}%` : String(cardsForgejo.fpyReal.valor),
+      detail: typeof cardsForgejo.fpyReal.valor === "number" ? "passou de primeira, 7 dias" : "ainda não medido",
+      pct: typeof cardsForgejo.fpyReal.valor === "number" ? cardsForgejo.fpyReal.valor : 0,
       color: "var(--status-idle)",
     },
     {
@@ -391,7 +393,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                   "div",
                   { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-waiting)" } },
                   h("span", null, `👤 Precisa de você (${needsYou})`),
-                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana (dados do Forgejo)")
+                  h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Cards bloqueados no Forgejo, à espera de decisão")
                 )
               ),
 
@@ -431,7 +433,7 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
                             "div",
                             { style: { display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", minWidth: 0 } },
                             h("span", { className: "of-dot", "data-tone": st === "person" ? "waiting" : st }),
-                            h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item.id.slice(0, 8)}`),
+                            h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, idCurto(item.id)),
                             item.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item.type),
                             item.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item.attempts}`)
                           ),

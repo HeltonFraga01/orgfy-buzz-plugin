@@ -2,6 +2,7 @@
 // Diagrama de Pipelines ao vivo fiel ao CodeDen: Oráculo -> Issue -> Identificar tipo -> Fan -> Bug / Feature / Docs (L-01 mantido!) -> Fan -> Merge.
 
 import { formatarAlcadaCard, type FactoryStatusPayload, type FactoryWorkItem } from "./factory-adapter";
+import { idCurto } from "../overview/verdade";
 
 export interface PipelineDiagramProps {
   h: any;
@@ -231,7 +232,7 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
                 onClick: () => onSelectItem(w),
               },
               alert ? h("span", null, "⚠") : h("span", { className: "of-dot", "data-tone": dotTone }),
-              h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, `#${w.id.slice(0, 8)}`),
+              h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, idCurto(w.id)),
               alcadaTxt && h("span", { style: { opacity: 0.85, fontSize: "9.5px" } }, alcadaTxt),
               w.attempts > 1 && h("span", { style: { opacity: 0.75 } }, `↻${w.attempts}`)
             );
@@ -248,7 +249,7 @@ export function renderPipelineDiagram(props: PipelineDiagramProps) {
                 onClick: () => onSelectItem(w),
               },
               h("span", { className: "of-dot", "data-tone": "idle" }),
-              h("span", null, `#${w.id.slice(0, 8)}`)
+              h("span", null, idCurto(w.id))
             )
           ),
           extra > 0 && h("span", { className: "of-muted", style: { fontSize: "10px" } }, `+${extra}`)

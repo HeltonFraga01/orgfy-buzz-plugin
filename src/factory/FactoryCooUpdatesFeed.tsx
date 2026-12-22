@@ -3,6 +3,7 @@
 
 import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import { getOrgfyPipelineEvents } from "../services/presence-dispatcher";
+import { idCurto } from "../overview/verdade";
 
 export interface CooUpdateEntry {
   id: string;
@@ -50,7 +51,7 @@ export function buildCooUpdatesFeed(status: FactoryStatusPayload, tenant: string
         kind: "merged",
         badge: "Integrado",
         title: `Integrado na main: ${item.title}`,
-        subtitle: item.note || `#${item.id.slice(0, 8)}`,
+        subtitle: item.note || idCurto(item.id),
         item,
       });
     }

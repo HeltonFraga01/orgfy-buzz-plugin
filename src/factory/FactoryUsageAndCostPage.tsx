@@ -232,10 +232,9 @@ export function renderFactoryUsageAndCostPage(props: FactoryUsageAndCostProps) {
       );
 
   const fluxoTenant = (status.kpis as any)?.fluxo?.vazao_por_tenant?.[tenant];
-  const mergedPrs =
-    costRange === "7d"
-      ? Number(fluxoTenant?.["7d"] ?? status.stats.merged7d ?? status.recent.length)
-      : Number(fluxoTenant?.["30d"] ?? (status.kpis as any)?.fluxo?.vazao_30d ?? status.stats.merged7d ?? status.recent.length);
+  // O Forgejo só é lido por 7 dias; o total de 30 e 90 dias vinha da esteira antiga e contava a menos.
+  const temForgejo = Boolean(status.quadro);
+  const mergedPrs = costRange === "7d" ? Number(temForgejo ? status.stats.merged7d : fluxoTenant?.["7d"] ?? 0) : 0;
 
   const activeDaysInWindow = Math.max(1, porDiaRaw.length > 0 ? porDiaRaw.length : daysCount);
   const avgPerDay = totalCostUsd / activeDaysInWindow;
@@ -673,7 +672,7 @@ export function renderFactoryUsageAndCostPage(props: FactoryUsageAndCostProps) {
         { label: "Tokens", value: fmtTokens(headlineTokens), sub: `hoje: ${fmtTokens(tokensToday)} · teto: ${fmtTokens(dailyTokenBudget)}/dia` },
         { label: "Taxa de cache", value: cacheHitPct !== null ? `${Math.round(cacheHitPct)}%` : "—", sub: "reaproveitamento de contexto" },
         { label: "Por sessão", value: fmtMoney(perSession), sub: `${sessionsCount} sessões · ${totalCalls} chamadas` },
-        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: mergedPrs > 0 ? `${mergedPrs} PRs no período` : "Nenhum PR no período" },
+        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: costRange !== "7d" ? "Só medido em 7 dias" : mergedPrs > 0 ? `${mergedPrs} PRs em 7 dias` : "Nenhum PR no período" },
       ].map((tile) =>
         h(
           "div",

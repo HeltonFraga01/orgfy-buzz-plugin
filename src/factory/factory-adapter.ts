@@ -473,6 +473,8 @@ export interface FactoryStatusPayload {
   pullRequests: unknown[];
   recent: FactoryWorkItem[];
   viewRecent: FactoryWorkItem[];
+  /** Raias do Kanban montadas do Forgejo. */
+  quadro?: Record<string, FactoryWorkItem[]>;
   ignored: FactoryWorkItem[];
   held: unknown[];
   visionExists: boolean;

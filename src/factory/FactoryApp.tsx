@@ -103,6 +103,7 @@ import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
 import { lerBoletins } from "../overview/boletins";
 import { scorecardVivo } from "../overview/scorecard";
+import { checksReais, ehDoForgejo, statusEmTodasAsAbas } from "../overview/verdade";
 
 type FactoryTab =
   | "holding"
@@ -651,7 +652,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       }
     }, []);
     React.useEffect(() => {
-      if (tab !== "overview") return;
       void lerForgejo();
       const t = setInterval(() => {
         if ((typeof document === "undefined" || !document.hidden) && Date.now() - ultimaLeituraRef.current >= esperaForgejoRef.current) void lerForgejo();
@@ -660,7 +660,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         clearInterval(t);
         clearTimeout(releituraRef.current);
       };
-    }, [tab, lerForgejo]);
+    }, [lerForgejo]);
 
     const refreshInFlightRef = React.useRef<boolean>(false);
     const lastHoldingFetchRef = React.useRef<number>(0);
@@ -1063,6 +1063,11 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
           : status,
       [status, linkedChannelId, tenantAgents]
     );
+
+    const statusVivo = React.useMemo(() => {
+      const repos = reposDaEmpresa(tenant), vivo = filtrarVivo(forgejoVivo, tenant), agora = Date.now();
+      return repos.length ? statusEmTodasAsAbas(aplicarForgejo(effectiveStatus, vivo, agora, indicadores(boletins, repos, agora)[0]?.valor ?? null), vivo, agora) : effectiveStatus;
+    }, [effectiveStatus, forgejoVivo, boletins, tenant]);
 
     const handleLinkEnterpriseWorkspaceChannel = React.useCallback(
       async (nextWsId: string, nextChId: string) => {
@@ -3123,7 +3128,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     h,
                     tenant,
                     isBoardTenant,
-                    status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now(), indicadores(boletins, reposDaEmpresa(tenant), Date.now())[0]?.valor ?? null) : effectiveStatus,
+                    status: statusVivo,
                     ...slotsVivos(),
                     placarSlot: renderFactoryLiquidPlacar({
                       h,
@@ -3191,7 +3196,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                 ? renderFactoryBoardAndFloor({
                     h,
                     tenant,
-                    status: effectiveStatus,
+                    status: statusVivo,
                     liveCrew,
                     telemetry,
                     viewMode: tab,
@@ -3243,7 +3248,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                       setTab("overview");
                     },
                     onOpenAgentDm: handleOpenAgentDmInBuzz,
-                    status: effectiveStatus,
+                    status: statusVivo,
                     buzzCatalog,
                     linkedWorkspaceId,
                     linkedChannelId,
@@ -3518,6 +3523,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
+        checksForgejo: selectedItem ? checksReais(forgejoVivo, selectedItem.id) : null,
         resolveAuthor: (pk: string) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
         EmbeddedThread: (ctx as any)?.conversation?.ui?.Thread,
         threadChannelId: status.tenantManifest?.canal || holding?.empresas.find((e) => e.slug === tenant)?.canal || null,
@@ -3539,7 +3545,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         onSendDiffReview: handleSendDiffReview,
         onRecordVisualEvidence: handleRecordVisualEvidence,
         tenantAgents: tenantAgents.map((a) => ({ name: a.name, pubkey: a.pubkey, papel: a.papel })),
-        onManageIssue: async (targetItem: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => {
+        onManageIssue: selectedItem && ehDoForgejo(selectedItem.id) ? undefined : async (targetItem: FactoryWorkItem, req: { action: "resolve" | "close" | "reassign"; executorName?: string; executorPubkey?: string }) => {
           const host = (ctx as any)?.host;
           if (typeof host?.runCommand !== "function") {
             notify("ctx.host.runCommand indisponível para gerenciar issues.");

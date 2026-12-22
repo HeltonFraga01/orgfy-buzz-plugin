@@ -117,7 +117,7 @@ function montarCartoesMetricasForgejo(snap) {
     prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
     falhas: kpiCard("Falhas", kpis.falhas),
     trabalhadoresPonte,
-    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" }
+    fpyReal: kpiCard("FPY real", kpis.fpy_real_pct)
   };
 }
 const KANBAN_FORGEJO_MAX_AGE_MS = 10 * 60 * 1e3;
@@ -13979,7 +13979,7 @@ function createCodeDenInspectorDrawer(React) {
     })();
     const ciCheckState = item.stage === "merged" || (ciEntry == null ? void 0 : ciEntry.status) === "ok" ? "passed" : (ciEntry == null ? void 0 : ciEntry.status) === "falha" ? "failed" : item.stage === "verifying" || item.stage === "watching" ? "running" : "pending";
     const ciDetailLabel = ciEntry ? ciEntry.status === "falha" ? `Falhou${typeof ciEntry.exitCode === "number" ? ` (exit ${ciEntry.exitCode})` : ""}${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : `Aprovado${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : void 0;
-    const checksList = [
+    const checksList = props.checksForgejo ?? [
       {
         name: "CI / Pytest da Esteira",
         state: ciCheckState,
@@ -14550,8 +14550,8 @@ function createCodeDenInspectorDrawer(React) {
                 ),
                 h(
                   "span",
-                  { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksPassed === checksList.length ? "done" : "waiting" },
-                  checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
+                  { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksList.length > 0 && checksPassed === checksList.length ? "done" : "waiting" },
+                  checksList.length === 0 ? "Sem PR ainda" : checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
                 ),
                 item.type && h("span", { className: "of-pill" }, item.type),
                 parsedDiffFiles.length > 0 && h("span", { className: "of-mono", style: { color: "var(--status-done, #3dd68c)", fontWeight: 600 } }, `+${totalAdditions}`),
@@ -14701,6 +14701,7 @@ function createCodeDenInspectorDrawer(React) {
               "section",
               null,
               renderSectionHeader(`Checks · ${checksList.length}`),
+              checksList.length === 0 && h("div", { className: "of-muted", style: { fontSize: "11.5px", padding: "2px 0 6px" } }, "Este card ainda não tem PR no Forgejo."),
               h(
                 "div",
                 {
@@ -20719,6 +20720,78 @@ function renderTabelaPrs(h, p) {
     vistos.length > 150 && h("p", { className: "ov-mudo", style: { padding: "8px 14px", margin: 0 } }, `Mostrando 150 de ${vistos.length}. Use a busca para achar os outros.`)
   );
 }
+const ID_FORGEJO = /^(?:[\w.-]+\/)?[\w.-]+#(\d+)$/;
+const ehDoForgejo = (id) => ID_FORGEJO.test(String(id || ""));
+const idCurto = (id) => {
+  const m = ID_FORGEJO.exec(String(id || ""));
+  return `#${m ? m[1] : String(id || "").slice(0, 8)}`;
+};
+const RAIA_DO_CARD = { triagem: "intake", entrada: "intake", despacho: "classify", executando: "building", devolvido: "building", bloqueado: "building" };
+const prDoCard = (v2, id) => {
+  const [repo, n] = String(id).split("#");
+  const prs = ((v2 == null ? void 0 : v2.repos) || []).filter((r) => r.repo === repo || nomeCurto(r.repo) === repo).flatMap((r) => [...r.abertos, ...r.mesclados]);
+  const ramo = new RegExp(`(?:^|[/-])${nomeCurto(repo)}-${n}(?:-|$)`, "i");
+  return prs.find((p) => ramo.test(p.ramo)) || null;
+};
+function quadroVivo(v2, cards, itens) {
+  const q = { intake: [], classify: [], building: [], reviewing: [], merge: [], merged: [] };
+  const porId = new Map(itens.map((i) => [String(i.id), i]));
+  const repos = new Set(v2.repos.map((r) => r.repo));
+  for (const c of cards) {
+    const raia = RAIA_DO_CARD[String(c.etapa || "")];
+    const item = porId.get(String(c.id));
+    if (!raia || !item || !repos.has(String(c.id).split("#")[0]) || v2.repos.some((r) => r.abertos.some((p) => p === prDoCard(v2, c.id)))) continue;
+    const nota = c.etapa === "bloqueado" ? `Bloqueado: ${c.motivo_bloqueio || "sem motivo registrado"}` : raia === "intake" ? "Ideia, ainda não liberada" : raia === "classify" ? "Pronto, espera agente livre" : c.executor || "Com agente";
+    q[raia].push({ ...item, note: nota, stage: raia === "building" ? c.etapa === "bloqueado" ? "escalated" : "building" : item.stage });
+  }
+  const dePr = (p, stage, step, nota) => ({ id: `${p.repo}#${p.numero}`, title: tituloLimpo(p.titulo), workKey: `pr:${p.repo}#${p.numero}`, stage, step, type: null, attempts: Math.max(1, p.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note: nota, updatedAt: (p.mesclado || p.criado || 0) * 1e3 });
+  for (const p of v2.repos.flatMap((r) => r.abertos)) {
+    const e = estadoPr(p);
+    q[e.tom === "done" ? "merge" : "reviewing"].push(dePr(p, e.tom === "failed" ? "failed" : "verifying", "review", `PR · ${e.rotulo}`));
+  }
+  q.merged = v2.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0)).slice(0, 20).map((p) => dePr(p, "merged", "done", `PR em ${nomeCurto(p.repo)}`));
+  return q;
+}
+function kpisVivos(v2, cards, agoraMs) {
+  const abertos = v2.repos.flatMap((r) => r.abertos), inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const repos = new Set(v2.repos.map((r) => r.repo));
+  const ruim = (e) => e === "failure" || e === "error";
+  return {
+    merges_hoje: v2.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).length,
+    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0])).length,
+    prs_parados_2h: abertos.filter((p) => {
+      var _a;
+      return agoraMs / 1e3 - (((_a = p.revisao) == null ? void 0 : _a.em) || p.criado || agoraMs / 1e3) > 7200;
+    }).length,
+    falhas: abertos.filter((p) => {
+      var _a;
+      return ruim((_a = p.ci) == null ? void 0 : _a.estado) || p.conflito;
+    }).length + v2.repos.filter((r) => ruim(r.main.ci.estado)).length
+  };
+}
+function checksReais(v2, id) {
+  var _a, _b;
+  if (!ehDoForgejo(id)) return null;
+  const todos = ((v2 == null ? void 0 : v2.repos) || []).flatMap((r) => [...r.abertos, ...r.mesclados]);
+  const pr = todos.find((p) => `${p.repo}#${p.numero}` === id || `${nomeCurto(p.repo)}#${p.numero}` === id) || prDoCard(v2, id);
+  if (!pr) return [];
+  if (pr.mesclado) return [{ name: `PR #${pr.numero}`, state: "passed", detail: "Na main" }];
+  return [
+    ...(((_a = pr.ci) == null ? void 0 : _a.checks) || []).map((c) => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : "Rodando"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
+    ((_b = pr.revisao) == null ? void 0 : _b.vale) ? { name: "Revisão", state: pr.revisao.estado === "APPROVED" ? "passed" : "failed", detail: pr.revisao.estado === "APPROVED" ? `Aprovado por ${pr.revisao.por}` : `${pr.revisao.por} pediu mudança` } : { name: "Revisão", state: "pending", detail: "Ainda não veio" },
+    { name: "Conflito com a main", state: pr.conflito ? "failed" : "passed", detail: pr.conflito ? "Tem conflito" : "Sem conflito" }
+  ];
+}
+function statusEmTodasAsAbas(s, v2, agoraMs) {
+  var _a, _b;
+  if (!(v2 == null ? void 0 : v2.repos.length) || !s.forgejoSnapshot) return s;
+  const cards = s.forgejoSnapshot.cards || [];
+  return {
+    ...s,
+    forgejoSnapshot: { ...s.forgejoSnapshot, kpis: { ...s.forgejoSnapshot.kpis, ...kpisVivos(v2, cards, agoraMs), fpy_real_pct: ((_b = (_a = s.kpis) == null ? void 0 : _a.qualidade) == null ? void 0 : _b.fpy_real_pct) ?? null } },
+    quadro: quadroVivo(v2, cards, [...s.backlog, ...s.inProgress])
+  };
+}
 const MAX_CHIPS = 4;
 function classifyLane(item) {
   if (item.type === "bug" || item.type === "feature" || item.type === "docs") return item.type;
@@ -20907,7 +20980,7 @@ Clique para abrir o card/sessão`,
               onClick: () => onSelectItem(w)
             },
             alert ? h("span", null, "⚠") : h("span", { className: "of-dot", "data-tone": dotTone }),
-            h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, `#${w.id.slice(0, 8)}`),
+            h("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, idCurto(w.id)),
             alcadaTxt && h("span", { style: { opacity: 0.85, fontSize: "9.5px" } }, alcadaTxt),
             w.attempts > 1 && h("span", { style: { opacity: 0.75 } }, `↻${w.attempts}`)
           );
@@ -20925,7 +20998,7 @@ Na fila aguardando agente livre`,
               onClick: () => onSelectItem(w)
             },
             h("span", { className: "of-dot", "data-tone": "idle" }),
-            h("span", null, `#${w.id.slice(0, 8)}`)
+            h("span", null, idCurto(w.id))
           )
         ),
         extra > 0 && h("span", { className: "of-muted", style: { fontSize: "10px" } }, `+${extra}`)
@@ -21163,7 +21236,7 @@ function buildCooUpdatesFeed(status, tenant) {
         kind: "merged",
         badge: "Integrado",
         title: `Integrado na main: ${item.title}`,
-        subtitle: item.note || `#${item.id.slice(0, 8)}`,
+        subtitle: item.note || idCurto(item.id),
         item
       });
     }
@@ -21419,7 +21492,7 @@ function renderFactoryOverviewPanel(props) {
   const tenantNames = new Set(tenantAgents.map((a) => (a.name || "").trim().toLowerCase()).filter(Boolean));
   const tenantChannelId = (((_g = status.tenantManifest) == null ? void 0 : _g.canal) || "").trim().toLowerCase();
   const excludedChannels = new Set((props.otherTenantChannels || []).map((c) => c.trim().toLowerCase()).filter((c) => c && c !== tenantChannelId));
-  const activeTurns = rawActiveTurns.filter((t) => {
+  const activeTurns = props.isBoardTenant ? rawActiveTurns : rawActiveTurns.filter((t) => {
     const turnCh = (t.channelId || "").trim().toLowerCase();
     if (turnCh && excludedChannels.has(turnCh)) return false;
     if (tenantChannelId && turnCh === tenantChannelId) return true;
@@ -21456,7 +21529,7 @@ function renderFactoryOverviewPanel(props) {
     ...enabledTenantAutomations.slice(0, 2).map((auto) => ({
       id: `auto-${tenant}-${auto.id}`,
       title: auto.name,
-      when: auto.triggerKind === "schedule" ? auto.timeHHMM || auto.frequency || "agendado" : "evento",
+      when: "agenda parada",
       action: () => onNavigateTab == null ? void 0 : onNavigateTab("automations")
     })),
     ...status.backlog.slice(0, 3).map((b) => ({
@@ -22202,7 +22275,7 @@ function renderFactoryOverviewPanel(props) {
                   (w) => h(
                     "div",
                     { key: w.id, style: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px", fontSize: "11.5px" } },
-                    h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                    h("span", { className: "of-mono of-muted" }, idCurto(w.id)),
                     h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.title)
                   )
                 )
@@ -23648,10 +23721,10 @@ function renderFactoryLiquidPlacar(props) {
   );
 }
 const BOARD_STAGES = [
-  { id: "intake", label: "Entrada", hint: "Issues novas no relay NIP-34 e itens retidos." },
-  { id: "classify", label: "Identificar tipo", hint: "Classificação Bug / Feature / Docs via Decisions." },
-  { id: "building", label: "Executando", hint: "Agentes implementando em worktrees isoladas." },
-  { id: "reviewing", label: "Revisando (L-01)", hint: "Revisor independente validando diff, CI e aceite L-22." },
+  { id: "intake", label: "Ideia", hint: "Cards do Forgejo ainda não liberados para agente." },
+  { id: "classify", label: "Pronto", hint: "Liberados: o despachante chama o primeiro agente livre." },
+  { id: "building", label: "Com agente", hint: "Agente trabalhando na pasta do card." },
+  { id: "reviewing", label: "Revisando (L-01)", hint: "PRs abertos: CI, revisão ou conserto." },
   { id: "merge", label: "Fila de merge", hint: "PRs aprovados aguardando merge na main." },
   { id: "merged", label: "Integrado", hint: "Entregas integradas recentemente na main." }
 ];
@@ -23705,7 +23778,8 @@ function renderFactoryBoardAndFloor(props) {
     merge: [],
     merged: []
   };
-  for (const item of allItems) {
+  if (status.quadro) Object.assign(byStage, status.quadro);
+  else for (const item of allItems) {
     const st = stageOfItem(item);
     if (byStage[st]) byStage[st].push(item);
   }
@@ -23726,9 +23800,9 @@ function renderFactoryBoardAndFloor(props) {
     },
     {
       label: "FPY real",
-      value: String(cardsForgejo.fpyReal.valor),
-      detail: `fonte: ${cardsForgejo.fpyReal.fonte}`,
-      pct: 0,
+      value: typeof cardsForgejo.fpyReal.valor === "number" ? `${Math.round(cardsForgejo.fpyReal.valor)}%` : String(cardsForgejo.fpyReal.valor),
+      detail: typeof cardsForgejo.fpyReal.valor === "number" ? "passou de primeira, 7 dias" : "ainda não medido",
+      pct: typeof cardsForgejo.fpyReal.valor === "number" ? cardsForgejo.fpyReal.valor : 0,
       color: "var(--status-idle)"
     },
     {
@@ -23938,7 +24012,7 @@ function renderFactoryBoardAndFloor(props) {
           "div",
           { style: { display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "var(--status-waiting)" } },
           h("span", null, `👤 Precisa de você (${needsYou})`),
-          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Itens parados, escalados ou aguardando decisão humana (dados do Forgejo)")
+          h("span", { className: "of-muted", style: { fontWeight: 400 } }, "Cards bloqueados no Forgejo, à espera de decisão")
         )
       ),
       // 6 Colunas (pipeline-board.tsx)
@@ -23975,7 +24049,7 @@ function renderFactoryBoardAndFloor(props) {
                     "div",
                     { style: { display: "flex", alignItems: "center", gap: "5px", flexWrap: "wrap", minWidth: 0 } },
                     h("span", { className: "of-dot", "data-tone": st === "person" ? "waiting" : st }),
-                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `#${item.id.slice(0, 8)}`),
+                    h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, idCurto(item.id)),
                     item.type && h("span", { className: "of-pill", style: { padding: "0 5px", fontSize: "9.5px" } }, item.type),
                     item.attempts > 1 && h("span", { className: "of-pill", "data-tone": "waiting", style: { marginLeft: "auto", padding: "0 5px", fontSize: "9.5px" } }, `↻${item.attempts}`)
                   ),
@@ -25188,30 +25262,27 @@ function sceneOf(inputs, prev, plan) {
   };
 }
 const STATION_WORDS = [
-  [["prep", "bench"], "building"],
-  [["review"], "in review"],
-  [["merge"], "in the merge queue"]
+  [["prep", "bench"], "com agente"],
+  [["review"], "em revisão"],
+  [["merge"], "na fila de merge"]
 ];
 function sceneSummary(scene) {
-  var _a;
   const parts = [];
   const add2 = (n, text) => {
     if (n > 0) parts.push(`${n} ${text}`);
   };
-  add2(scene.tickets.ids.length, "in intake");
+  add2(scene.tickets.ids.length, "em ideia");
   const work = scene.agents.filter((a) => a.card);
   for (const [stations, words] of STATION_WORDS)
     add2(work.filter((a) => stations.includes(stationOf(a))).length, words);
-  add2(scene.shipped, "merged today");
-  add2(scene.agents.filter((a) => a.status === "approval").length, "waiting for approval");
-  add2(bayCount(scene.bay), "in the repair bay");
-  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "The factory floor is quiet."];
-  if (((_a = scene.scout) == null ? void 0 : _a.active) && !scene.stopped)
-    lines.push(`The scout is on round ${scene.scout.round}.`);
+  add2(scene.shipped, "na main hoje");
+  add2(scene.agents.filter((a) => a.status === "approval").length, "esperando aprovação");
+  add2(bayCount(scene.bay), "no conserto");
+  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "Ninguém trabalhando agora."];
   if (scene.draining !== null) {
-    lines.push(`${drainText(scene.draining)}; the IN door is closed until the factory resumes.`);
+    lines.push(`${drainText(scene.draining)}; a entrada está fechada até a fábrica voltar.`);
   }
-  if (scene.stopped) lines.push("The loop is stopped.");
+  if (scene.stopped) lines.push("A fábrica está parada.");
   return lines.join(" ");
 }
 const clamp01$1 = (x) => Math.min(1, Math.max(0, x));
@@ -68044,7 +68115,7 @@ function downloadCsv(filename, csvContent) {
   }
 }
 function renderFactoryUsageAndCostPage(props) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+  var _a, _b, _c, _d, _e, _f, _g, _h;
   const {
     h,
     tenant,
@@ -68093,7 +68164,8 @@ function renderFactoryUsageAndCostPage(props) {
     (winData == null ? void 0 : winData.sessoes) ?? (economia == null ? void 0 : economia.sessoes_7d) ?? ((nativeUsage == null ? void 0 : nativeUsage.available) && nativeUsage.sessionsCount > 0 ? nativeUsage.sessionsCount : 0)
   );
   const fluxoTenant = (_f = (_e = (_d = status.kpis) == null ? void 0 : _d.fluxo) == null ? void 0 : _e.vazao_por_tenant) == null ? void 0 : _f[tenant];
-  const mergedPrs = costRange === "7d" ? Number((fluxoTenant == null ? void 0 : fluxoTenant["7d"]) ?? status.stats.merged7d ?? status.recent.length) : Number((fluxoTenant == null ? void 0 : fluxoTenant["30d"]) ?? ((_h = (_g = status.kpis) == null ? void 0 : _g.fluxo) == null ? void 0 : _h.vazao_30d) ?? status.stats.merged7d ?? status.recent.length);
+  const temForgejo = Boolean(status.quadro);
+  const mergedPrs = costRange === "7d" ? Number(temForgejo ? status.stats.merged7d : (fluxoTenant == null ? void 0 : fluxoTenant["7d"]) ?? 0) : 0;
   const activeDaysInWindow = Math.max(1, porDiaRaw.length > 0 ? porDiaRaw.length : daysCount);
   const avgPerDay = totalCostUsd / activeDaysInWindow;
   const perSession = sessionsCount > 0 ? totalCostUsd / sessionsCount : 0;
@@ -68299,8 +68371,8 @@ function renderFactoryUsageAndCostPage(props) {
       });
     });
   }
-  const dailyBudgetUsd = ((_i = status.limits.dailyBudget) == null ? void 0 : _i.usd) ?? 250;
-  const dailyTokenBudget = Number((economia == null ? void 0 : economia.teto_diario_tokens) ?? ((_j = status.tenantManifest) == null ? void 0 : _j.budgetTokensDiario) ?? 25e7);
+  const dailyBudgetUsd = ((_g = status.limits.dailyBudget) == null ? void 0 : _g.usd) ?? 250;
+  const dailyTokenBudget = Number((economia == null ? void 0 : economia.teto_diario_tokens) ?? ((_h = status.tenantManifest) == null ? void 0 : _h.budgetTokensDiario) ?? 25e7);
   const dailySpendPct = Math.min(100, costTodayUsd / Math.max(1, dailyBudgetUsd) * 100);
   const dailyTokensPct = Math.min(100, tokensToday / Math.max(1, dailyTokenBudget) * 100);
   const weeklyTokensPct = Math.min(100, Number((economia == null ? void 0 : economia.tokens_7d) || headlineTokens) / Math.max(1, dailyTokenBudget * 7) * 100);
@@ -68482,7 +68554,7 @@ function renderFactoryUsageAndCostPage(props) {
         { label: "Tokens", value: fmtTokens$1(headlineTokens), sub: `hoje: ${fmtTokens$1(tokensToday)} · teto: ${fmtTokens$1(dailyTokenBudget)}/dia` },
         { label: "Taxa de cache", value: cacheHitPct !== null ? `${Math.round(cacheHitPct)}%` : "—", sub: "reaproveitamento de contexto" },
         { label: "Por sessão", value: fmtMoney(perSession), sub: `${sessionsCount} sessões · ${totalCalls} chamadas` },
-        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: mergedPrs > 0 ? `${mergedPrs} PRs no período` : "Nenhum PR no período" }
+        { label: "Por PR mergeado", value: mergedPrs > 0 ? fmtMoney(perMergedPr) : "—", sub: costRange !== "7d" ? "Só medido em 7 dias" : mergedPrs > 0 ? `${mergedPrs} PRs em 7 dias` : "Nenhum PR no período" }
       ].map(
         (tile) => h(
           "div",
@@ -69020,16 +69092,16 @@ function buildDigestBody(tenant, status) {
   const failed = [...status.inProgress, ...status.recent].filter((i) => i.stage === "failed" || i.stage === "reverted").slice(0, 5);
   const waiting = [...status.inProgress.filter((i) => i.stage === "verifying" || i.stage === "escalated")].slice(0, 5);
   const lines = [
-    `Digest da fábrica para ${tenant}, ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}`,
+    `Digest da fábrica para ${tenant}, ${(/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE")}`,
     "",
-    `Integrados (${merged2.length}):`,
-    ...merged2.length > 0 ? merged2.map((m) => `• #${m.id.slice(0, 8)} ${m.title}`) : ["• nenhum"],
+    `Integrados hoje (${status.mergesToday})${status.mergesToday > merged2.length ? `, os ${merged2.length} últimos` : ""}:`,
+    ...merged2.length > 0 ? merged2.map((m) => `• ${idCurto(m.id)} ${m.title}`) : ["• nenhum"],
     "",
     `Recusados ou com falha (${failed.length}):`,
-    ...failed.length > 0 ? failed.map((f) => `• #${f.id.slice(0, 8)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"],
+    ...failed.length > 0 ? failed.map((f) => `• ${idCurto(f.id)} ${f.title}${f.reason ? ` — ${f.reason}` : ""}`) : ["• nenhum"],
     "",
     `Aguardando revisão ou decisão (${waiting.length}):`,
-    ...waiting.length > 0 ? waiting.map((w) => `• #${w.id.slice(0, 8)} ${w.title}`) : ["• nenhum"],
+    ...waiting.length > 0 ? waiting.map((w) => `• ${idCurto(w.id)} ${w.title}`) : ["• nenhum"],
     "",
     `Gasto hoje: $${status.spendToday.usd.toFixed(2)} / $${((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50} · WIP: ${status.wip.openPrs}/${status.wip.limit} PRs`
   ];
@@ -69057,7 +69129,7 @@ function buildEntries(props) {
       priority: "high",
       createdAt: item.updatedAt || Date.now(),
       attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       sessionTarget: { name: cooName },
       workItem: item,
       waitsOnYou: true
@@ -69080,7 +69152,7 @@ function buildEntries(props) {
       priority: "normal",
       createdAt: item.updatedAt || Date.now(),
       attempts: item.attempts || 1,
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       branch: branchMatch ? branchMatch[1].trim() : void 0,
       sessionTarget: { name: normalizarListaRevisores(Object.values(((_c = status.tenantManifest) == null ? void 0 : _c.revisoresPorSuperficie) || {})[0])[0] || "OrgFy Teo" },
       workItem: item,
@@ -69120,13 +69192,13 @@ function buildEntries(props) {
       priority: item.stage === "reverted" ? "high" : "normal",
       createdAt: item.updatedAt || Date.now(),
       attempts: Math.max(1, item.attempts || 1),
-      prShort: item.id.slice(0, 8),
+      prShort: idCurto(item.id).slice(1),
       sessionTarget: { name: cooName },
       workItem: item,
       waitsOnYou: false
     });
   }
-  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const today = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE");
   const mergedCount = status.stats.mergedToday;
   const failedCount = status.stats.failedToday + entries.filter((e) => e.kind === "run_failed").length;
   const waitingCount = entries.filter((e) => e.waitsOnYou).length;
@@ -70568,8 +70640,8 @@ function renderFactorySecondaryPage(props) {
         h(
           "div",
           { style: { display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "11px" } },
-          h("span", { className: "of-muted" }, `Coordenador: ${status.launchAgent || "xyz.orgfy.esteira-minima"}`),
-          h("span", { className: "of-pill", "data-tone": status.coordenador === "ativo" ? "done" : "waiting" }, status.coordenador)
+          h("span", { className: "of-muted" }, "Quem executava estas rotinas era a esteira antiga, desligada em 16/12. Só rodam pelo botão Rodar"),
+          h("span", { className: "of-pill", "data-tone": "waiting" }, "agenda parada")
         )
       ),
       props.automations && props.onSelectAutomationId && props.onUpdateAutomation && props.onCreateAutomation && props.onDeleteAutomation && props.onSaveAutomations && props.onRunAutomationNow && props.onExportAutomationYaml && renderAutomationEditor({
@@ -71993,7 +72065,7 @@ function renderFactorySecondaryPage(props) {
       "div",
       { className: "of-settings-strip" },
       [
-        { label: "Modo ativo", val: PT_BR.modes[settingsForm.mode] || settingsForm.mode, tone: "done", sub: settingsForm.autoMerge ? "Auto-merge LIGADO" : "Merge com aprovação" },
+        { label: "Modo ativo", val: PT_BR.modes[settingsForm.mode] || settingsForm.mode, tone: "done", sub: status.limits.autoMerge ? "Aprovado e verde entra sozinho" : "Merge automático parado" },
         { label: "Teto diário", val: `$${settingsForm.gastoDiaUsd}/dia`, tone: "idle", sub: `~ $${(settingsForm.gastoDiaUsd * 30).toLocaleString("pt-BR")}/mês máx.` },
         { label: "Capacidade WIP", val: `${settingsForm.agentesMax} ag · ${settingsForm.prsAbertos} PRs`, tone: "running", sub: `${settingsForm.mergesDia} merges/dia · ${settingsForm.mergePolicy}` },
         { label: "Time & Canal", val: (chInfo == null ? void 0 : chInfo.name) ? `#${chInfo.name}` : tenant, tone: props.tenantAgentsSource === "buzz_channel_live" ? "done" : "waiting", sub: `${agentMembers.length || settingsTenantAgents.length} agentes · ${humanMembers.length} humano(s)` },
@@ -72469,7 +72541,7 @@ function renderFactorySecondaryPage(props) {
           h(
             "div",
             { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingTop: "6px", borderTop: "1px solid var(--border)" } },
-            h("span", { className: "of-muted" }, `Persistido diretamente em estado/controle-${tenant}.json e lido pelo coordenador.`),
+            h("span", { className: "of-muted" }, `Gravado em controle-${tenant}.json. O despachante e o merge ainda não leem estes limites (card #466).`),
             h("button", { type: "button", className: "of-btn", "data-variant": "primary", onClick: onSaveSettings }, "Salvar configurações")
           )
         ),
@@ -74171,7 +74243,7 @@ function decodeReadFileResult(raw) {
   }
   return null;
 }
-async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_ROOT) {
+async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = joinHome(".buzz", "REPOS", "orgfy")) {
   var _a;
   const hostSpec = PINNED_HOST_COMMANDS.find((c) => c.id === commandId);
   const pluginSpec = hostSpec ? void 0 : PINNED_PLUGIN_COMMANDS.find((c) => c.id === commandId);
@@ -74195,7 +74267,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
       detail: "ctx.host.readFile indisponível neste host."
     };
   }
-  const candidates = pluginSpec ? [`${ORGFY_PLUGIN_ROOT.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy-buzz-plugin/${spec.scriptPath}`] : [`${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy/${spec.scriptPath}`];
+  const candidates = pluginSpec ? [`${joinHome(".buzz", "REPOS", "orgfy-buzz-plugin")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy-buzz-plugin/${spec.scriptPath}`] : [`${repoRoot.replace(/\/$/, "")}/${spec.scriptPath}`, `~/.buzz/REPOS/orgfy/${spec.scriptPath}`];
   let lastErr = "Leitura retornou conteúdo vazio.";
   for (const fullPath of candidates) {
     try {
@@ -74227,7 +74299,7 @@ async function verifyHostCommandIntegrity(ctx, commandId, repoRoot = ORGFY_REPO_
     detail: lastErr
   };
 }
-async function auditAllHostCommandsIntegrity(ctx, repoRoot = ORGFY_REPO_ROOT) {
+async function auditAllHostCommandsIntegrity(ctx, repoRoot = joinHome(".buzz", "REPOS", "orgfy")) {
   const results = await Promise.all(
     [...PINNED_HOST_COMMANDS, ...PINNED_PLUGIN_COMMANDS].map((spec) => verifyHostCommandIntegrity(ctx, spec.id, repoRoot))
   );
@@ -74813,7 +74885,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp(pageProps) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState("");
@@ -75281,7 +75353,6 @@ function createFactoryAppComponent(ctx, opts = {}) {
       }
     }, []);
     React.useEffect(() => {
-      if (tab !== "overview") return;
       void lerForgejo();
       const t = setInterval(() => {
         if ((typeof document === "undefined" || !document.hidden) && Date.now() - ultimaLeituraRef.current >= esperaForgejoRef.current) void lerForgejo();
@@ -75290,7 +75361,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
         clearInterval(t);
         clearTimeout(releituraRef.current);
       };
-    }, [tab, lerForgejo]);
+    }, [lerForgejo]);
     const refreshInFlightRef = React.useRef(false);
     const lastHoldingFetchRef = React.useRef(0);
     const refresh = React.useCallback(
@@ -75669,6 +75740,11 @@ function createFactoryAppComponent(ctx, opts = {}) {
       } : status,
       [status, linkedChannelId, tenantAgents]
     );
+    const statusVivo = React.useMemo(() => {
+      var _a2;
+      const repos = reposDaEmpresa(tenant), vivo = filtrarVivo(forgejoVivo, tenant), agora = Date.now();
+      return repos.length ? statusEmTodasAsAbas(aplicarForgejo(effectiveStatus, vivo, agora, ((_a2 = indicadores(boletins, repos, agora)[0]) == null ? void 0 : _a2.valor) ?? null), vivo, agora) : effectiveStatus;
+    }, [effectiveStatus, forgejoVivo, boletins, tenant]);
     const handleLinkEnterpriseWorkspaceChannel = React.useCallback(
       async (nextWsId, nextChId) => {
         var _a2, _b2, _c2;
@@ -77482,7 +77558,7 @@ Nota: ${evidence.note}`
                 h,
                 tenant,
                 isBoardTenant,
-                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now(), ((_w = indicadores(boletins, reposDaEmpresa(tenant), Date.now())[0]) == null ? void 0 : _w.valor) ?? null) : effectiveStatus,
+                status: statusVivo,
                 ...slotsVivos(),
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
@@ -77546,7 +77622,7 @@ Nota: ${evidence.note}`
               }) : tab === "board" || tab === "floor" ? renderFactoryBoardAndFloor({
                 h,
                 tenant,
-                status: effectiveStatus,
+                status: statusVivo,
                 liveCrew,
                 telemetry,
                 viewMode: tab,
@@ -77596,7 +77672,7 @@ Nota: ${evidence.note}`
                     setTab("overview");
                   },
                   onOpenAgentDm: handleOpenAgentDmInBuzz,
-                  status: effectiveStatus,
+                  status: statusVivo,
                   buzzCatalog,
                   linkedWorkspaceId,
                   linkedChannelId,
@@ -77860,18 +77936,19 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         item: selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
-        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_y2 = status.tenantManifest) == null ? void 0 : _y2.repoId) || tenant,
+        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant,
         repoDetail: selectedItemDetail,
         repoLoading: selectedItemDetailLoading,
-        linkedPr: selectedItem && ((_z2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _z2.length) ? liveRepo.prs.find(
+        linkedPr: selectedItem && ((_y2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _y2.length) ? liveRepo.prs.find(
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
+        checksForgejo: selectedItem ? checksReais(forgejoVivo, selectedItem.id) : null,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-        EmbeddedThread: (_B = (_A = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _A.ui) == null ? void 0 : _B.Thread,
-        threadChannelId: ((_C = status.tenantManifest) == null ? void 0 : _C.canal) || ((_D = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _D.canal) || null,
+        EmbeddedThread: (_A = (_z2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Thread,
+        threadChannelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
         relaySession: relaySnap == null ? void 0 : relaySnap.session,
         relayScope: typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" ? relaySnap.scope : null,
         onOpenInBuzz: handleOpenInBuzz,
@@ -77892,7 +77969,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         onSendDiffReview: handleSendDiffReview,
         onRecordVisualEvidence: handleRecordVisualEvidence,
         tenantAgents: tenantAgents.map((a) => ({ name: a.name, pubkey: a.pubkey, papel: a.papel })),
-        onManageIssue: async (targetItem, req) => {
+        onManageIssue: selectedItem && ehDoForgejo(selectedItem.id) ? void 0 : async (targetItem, req) => {
           var _a2;
           const host = ctx == null ? void 0 : ctx.host;
           if (typeof (host == null ? void 0 : host.runCommand) !== "function") {
@@ -77970,8 +78047,8 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           const ag = liveCrew.find((a) => a.key === selectedAgentKey);
           return (ag == null ? void 0 : ag.pubkey) ? telemetry.byPubkey[ag.pubkey.toLowerCase()] || null : null;
         })(),
-        TranscriptComponent: (_F = (_E = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _E.ui) == null ? void 0 : _F.Transcript,
-        channelId: ((_G = status.tenantManifest) == null ? void 0 : _G.canal) || ((_H = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _H.canal) || null,
+        TranscriptComponent: (_E = (_D = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _D.ui) == null ? void 0 : _E.Transcript,
+        channelId: ((_F = status.tenantManifest) == null ? void 0 : _F.canal) || ((_G = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _G.canal) || null,
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
@@ -78000,7 +78077,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           status,
           telemetry,
           masterAgentName,
-          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_I = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _I.pubkey) || "",
+          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_H = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _H.pubkey) || "",
           masterTurn,
           pendingApprovals,
           inboxCount,
@@ -78695,6 +78772,7 @@ export {
   buildUnifiedOrgfyTools,
   checkMentionTargetIdentity,
   checkThreadWakeAntiLoop,
+  checksReais,
   cleanupAttentionOnStageChange,
   clearDeferredFocusNotices,
   clearMcpDiscovery,
@@ -78711,6 +78789,7 @@ export {
   decodeReadFileResult,
   deveExibirRotuloEixoX,
   dispatchOrgFyQuickNavigate,
+  ehDoForgejo,
   emitOrgfyPipelineEvent,
   estadoPr,
   evaluateHoldingSystemHealth,
@@ -78745,11 +78824,13 @@ export {
   getTelemetrySnapshot,
   hexToNpub,
   hydrateIssueDetail,
+  idCurto,
   indicadores,
   inject,
   insertOrgfyPickerEntry,
   isAgentTurnActive,
   isUnsupportedAgentModel,
+  kpisVivos,
   lerBoletins,
   linhaDeProducao,
   listActiveLocks,
@@ -78778,6 +78859,7 @@ export {
   persistMcpDiscovery,
   placarComForgejo,
   porAgente,
+  quadroVivo,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   readPainelOrgfy,
@@ -78809,6 +78891,7 @@ export {
   sorteados,
   startAutoAgentModelReconciler,
   startOrgfyMcpServer,
+  statusEmTodasAsAbas,
   tenantParaCategoriaPlacar,
   triageCardWithDecisions,
   triageDiffWithDecisions,
