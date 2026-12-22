@@ -2477,3 +2477,4 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
     });
   }
 }
+export { andarVivo } from "./overview/verdade";
