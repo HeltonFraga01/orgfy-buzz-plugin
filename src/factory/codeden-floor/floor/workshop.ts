@@ -250,6 +250,7 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     for (const s of [-1, 1]) steelParts.push({ x: m.x + s * 0.42, y: 0.5, z: m.z - 0.24, w: 0.07, h: 0.78, d: 0.07 }, { x: m.x + s * 0.42, y: 0.5, z: m.z + 0.24, w: 0.07, h: 0.78, d: 0.07 });
     darkParts.push({ x: m.x, y: 0.86, z: m.z, w: 0.94, h: 0.07, d: 0.58 });
   }
+  steelParts.push({ x: layout.bay.x1, y: 0.47, z: layout.bay.z0, w: 0.06, h: 0.94, d: 0.06 });
   add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));
 
   // The repair bay's fence: short posts along its back and right edges, a gap to walk in.

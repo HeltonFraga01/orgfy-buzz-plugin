@@ -8744,8 +8744,8 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
           };
         }
         if (name === "orgfy_session_stop") {
-          const agente = String((args == null ? void 0 : args.agente) || (args == null ? void 0 : args.agent_pubkey) || "").trim();
-          if (!agente) {
+          const agente2 = String((args == null ? void 0 : args.agente) || (args == null ? void 0 : args.agent_pubkey) || "").trim();
+          if (!agente2) {
             return {
               jsonrpc: "2.0",
               id,
@@ -8756,7 +8756,7 @@ async function startOrgfyMcpServer(ctx, onStatusChange) {
             };
           }
           const res = await stopAgentSession(ctx, {
-            agente,
+            agente: agente2,
             agent_pubkey: args == null ? void 0 : args.agent_pubkey,
             channel_id: args == null ? void 0 : args.channel_id,
             thread_root: args == null ? void 0 : args.thread_root,
@@ -11536,12 +11536,12 @@ function buildUnifiedOrgfyTools(ctx) {
         required: ["agente"]
       },
       execute: async (args) => {
-        const agente = String((args == null ? void 0 : args.agente) || (args == null ? void 0 : args.agent_pubkey) || "").trim();
-        if (!agente) {
+        const agente2 = String((args == null ? void 0 : args.agente) || (args == null ? void 0 : args.agent_pubkey) || "").trim();
+        if (!agente2) {
           return { text: "Erro: 'agente' (ou 'agent_pubkey') é obrigatório.", isError: true };
         }
         const res = await stopAgentSession(ctx, {
-          agente,
+          agente: agente2,
           agent_pubkey: args == null ? void 0 : args.agent_pubkey,
           channel_id: args == null ? void 0 : args.channel_id,
           thread_root: args == null ? void 0 : args.thread_root,
@@ -20793,8 +20793,10 @@ function andarVivo(v2, quadro, cards, agoraMs) {
     const lugar = etapaDoPr(p), motivo = estadoPr(p).rotulo;
     return { id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar, cor: motivo === "mudança pedida" ? "espera" : COR_DA_ETAPA[lugar], motivo };
   });
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1e3;
+  const naMain = v2.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => a.mesclado - b.mesclado).map((p) => ({ id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar: "main", cor: "verde", motivo: `às ${new Date(p.mesclado * 1e3).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }));
   return {
-    caixas: [...prontos, ...prs],
+    caixas: [...prontos, ...prs, ...naMain],
     ideias: quadro.intake.length,
     naMainHoje: k.merges_hoje,
     esperandoVoce: k.precisam_de_voce,
@@ -25119,8 +25121,8 @@ function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster }) {
   return out;
 }
 const ESTEIRA_VAZIA = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
-const NOME_LUGAR = { pronto: "Pronto para um agente", fila: "Na fila do CI", rodando: "CI rodando", conserto: "No conserto", revisao: "Em revisão", aprovado: "Aprovado" };
-const CABEM = { pronto: 6, fila: 6, rodando: 3, conserto: 6, revisao: 4, aprovado: 2 };
+const NOME_LUGAR = { pronto: "Pronto para um agente", fila: "Na fila do CI", rodando: "CI rodando", conserto: "No conserto", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
+const CABEM = { pronto: 6, fila: 6, rodando: 3, conserto: 6, revisao: 4, aprovado: 2, main: 48 };
 const LADO_CAIXA = 0.32;
 const ALTURA_ESTEIRA = 0.24;
 const zona = (l, id) => {
@@ -25142,6 +25144,10 @@ function pontoDaCaixa(l, lugar, i) {
     case "revisao": {
       const m = l.seats.review[i].desk;
       return { x: m.x + 0.22, y: DESK.h, z: m.z };
+    }
+    case "main": {
+      const pilha = Math.floor(i / 3);
+      return { x: zona(l, "ship").x0 + 0.25 + pilha % 4 * 0.5, y: i % 3 * LADO_CAIXA * 0.82, z: l.bounds.z0 + 0.5 + Math.floor(pilha / 4) * 0.5 };
     }
     case "aprovado": {
       const m = l.seats.merge[i].desk;
@@ -56202,10 +56208,6 @@ function floorCanvas(layout, p) {
   );
   ctx.strokeStyle = p.paint;
   ctx.lineWidth = Math.max(1.5, s * 0.03);
-  for (const seat of layout.seats.ship) {
-    const half = 0.32 * s;
-    ctx.strokeRect(px2(seat.stand.x) - half, pz2(seat.stand.z) - half, half * 2, half * 2);
-  }
   ctx.strokeRect(px2(layout.booth.x0) - 3, pz2(layout.booth.z0), BOOTH.w * s + 6, BOOTH.d * s + 3);
   return canvas;
 }
@@ -56856,6 +56858,7 @@ function buildWorkshop(layout, p, kit) {
     for (const s of [-1, 1]) steelParts.push({ x: m.x + s * 0.42, y: 0.5, z: m.z - 0.24, w: 0.07, h: 0.78, d: 0.07 }, { x: m.x + s * 0.42, y: 0.5, z: m.z + 0.24, w: 0.07, h: 0.78, d: 0.07 });
     darkParts.push({ x: m.x, y: 0.86, z: m.z, w: 0.94, h: 0.07, d: 0.58 });
   }
+  steelParts.push({ x: layout.bay.x1, y: 0.47, z: layout.bay.z0, w: 0.06, h: 0.94, d: 0.06 });
   add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));
   const bay = layout.bay;
   const posts = [];
@@ -57193,7 +57196,7 @@ function sceneEvents(prev, next) {
       out.push({ kind: "handoff", agent: builder, from: ref(bench), to: ref(to) });
       continue;
     }
-    if (a.role === "builder" && prev.tickets.ids.includes(item))
+    if (a.role === "builder" && (prev.tickets.ids.includes(item) || prev.esteira.caixas.some((c) => c.id === item && c.lugar === "pronto")))
       out.push({ kind: "arrive", key: a.key, to: ref(to) });
   }
   const merged2 = new Set(next.merged);
@@ -58257,7 +58260,7 @@ class Crew {
     const at2 = (m, v2) => m.clone().multiply(new Matrix4().makeTranslation(...v2));
     const age = t - since;
     const carried = f.carry ?? (f.stamping ? "crate" : null);
-    if (carried)
+    if (carried && !f.caixaPropria)
       this.pool(carried, this.m.clay, { colours: true, cast: true }).push(
         at2(upper, carried === "crate" ? [0, 0.32, 0.27] : [0, 0.31, 0.24]),
         carried === "crate" ? p.wood : p.paper
@@ -59119,8 +59122,8 @@ function deskFront(layout, s) {
   return { x: seat.desk.x, z: seat.desk.z + DESK.d / 2 + 0.3 };
 }
 function palletFront(layout) {
-  const p = layout.pallet;
-  return { x: (p.x0 + p.x1) / 2, z: p.z1 + 0.35 };
+  const p = layout.zones.find((z) => z.id === "pronto");
+  return { x: (p.x0 + p.x1) / 2, z: -0.6 };
 }
 function bayPoint(layout, turn) {
   const b = layout.bay;
@@ -59163,89 +59166,204 @@ function along(path, k) {
   }
   return path[path.length - 1];
 }
-const VIAGEM_S = 1.6;
-const suave = (k) => k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+const PASSO = 2.7;
+const ESTEIRA = 1.4;
+const PAUSA_S = 0.3;
+const MAX_ESPERA = 9;
+const agente = (nome) => ({ key: nome, role: "integrator", sessionId: null, card: null, step: null, activity: "Leva as caixas entre as estações", status: "working", blockedOn: null, failed: false, provider: null, providerId: null, model: null, progress: null, since: null, seed: nome, area: null });
+class Carregadores {
+  constructor() {
+    __publicField(this, "cena", /* @__PURE__ */ new Map());
+    __publicField(this, "ajudantes", []);
+    __publicField(this, "layout", null);
+    __publicField(this, "ocupado", /* @__PURE__ */ new Set());
+    __publicField(this, "antes", 0);
+  }
+  atualizar(layout, caixas, parado) {
+    const primeira2 = !this.layout;
+    if (this.layout !== layout) {
+      this.layout = layout;
+      this.ocupado = new Set(Object.values(layout.seats).flat().filter((s) => !s.offFloor).flatMap((s) => footprint(layout.walk, s.stand)));
+      const depoisDe = ["bench", "ci", "merge"].map((id) => ({ x: layout.zones.find((z) => z.id === id).x1 + 0.5, z: -1.6 }));
+      this.ajudantes = depoisDe.map((casa, i) => ({ ...this.ajudantes[i] ?? { caminho: [], angulo: 0, andou: 0, fase: "livre", caixa: null, pausa: 0, rumo: null, pos: casa }, nome: `ajudante-${i + 1}`, casa }));
+    }
+    const agora = new Map(caixasNoLugar(layout, caixas).map((c) => [c.caixa.id, c]));
+    for (const [id, { caixa, x, y, z }] of agora) {
+      const destino = { x, y, z }, tinha = this.cena.get(id);
+      if (tinha) Object.assign(tinha, { caixa, destino });
+      else this.cena.set(id, primeira2 ? { caixa, destino, pos: destino, onde: caixa.lugar, mao: false } : { caixa, destino, ...this.origem(layout, caixa.lugar), mao: false });
+    }
+    for (const id of [...this.cena.keys()]) if (!agora.has(id)) this.cena.delete(id);
+    const esperando = [...this.cena.values()].filter((c) => c.onde !== c.caixa.lugar && !c.mao);
+    for (const c of parado ? this.cena.values() : esperando.slice(MAX_ESPERA)) Object.assign(c, { pos: c.destino, onde: c.caixa.lugar, mao: false });
+    if (parado) for (const a of this.ajudantes) Object.assign(a, { pos: a.casa, caminho: [], fase: "livre", caixa: null });
+  }
+  /** De onde sai uma caixa que acabou de surgir: ideia liberada sai do palete; PR novo, da bancada; entrada na main, dos aprovados. */
+  origem(l, lugar) {
+    if (lugar === "pronto") return { pos: { x: (l.pallet.x0 + l.pallet.x1) / 2, y: 0.12, z: l.pallet.z1 - 0.2 }, onde: "main" };
+    if (lugar === "main") return { pos: pontoDaCaixa(l, "aprovado", 0), onde: "aprovado" };
+    const mesa = l.seats.bench[Math.min(3, l.seats.bench.length - 1)].desk;
+    return { pos: { x: mesa.x + 0.2, y: DESK.h, z: mesa.z + 0.05 }, onde: "pronto" };
+  }
+  rota(de, ate) {
+    const g = this.layout.walk, inicio = cellAt(g, de), fim = nearestFree(g, cellAt(g, ate), this.ocupado);
+    const celulas = fim && findPath(g, inicio, fim, this.ocupado);
+    if (!celulas) return [ate];
+    const pontos = celulas.map((c) => cellCentre(g, c)), livre = (a, b) => {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1);
+      return Array.from({ length: n }, (_, i) => cellAt(g, { x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n })).every((c) => walkable(g, c) && !this.ocupado.has(cellId(g, c)));
+    };
+    const saida = [];
+    for (let i = 0; i < pontos.length - 1; ) {
+      let j = pontos.length - 1;
+      while (j > i + 1 && !livre(pontos[i], pontos[j])) j--;
+      saida.push(pontos[j]);
+      i = j;
+    }
+    return saida;
+  }
+  passo(t, parado) {
+    const dt = Math.min(0.1, Math.max(0, t - this.antes));
+    this.antes = t;
+    if (parado || !this.layout) return;
+    for (const c of this.cena.values()) if (!c.mao && c.onde === c.caixa.lugar) {
+      const d = Math.hypot(c.destino.x - c.pos.x, c.destino.y - c.pos.y, c.destino.z - c.pos.z), k = d > 1e-3 ? Math.min(1, ESTEIRA * dt / d) : 1;
+      c.pos = { x: c.pos.x + (c.destino.x - c.pos.x) * k, y: c.pos.y + (c.destino.y - c.pos.y) * k, z: c.pos.z + (c.destino.z - c.pos.z) * k };
+    }
+    const pegas = new Set(this.ajudantes.map((a) => a.caixa));
+    for (const [id, c] of this.cena) {
+      if (c.onde === c.caixa.lugar || c.mao || pegas.has(id)) continue;
+      const perto = this.ajudantes.filter((a) => !a.caixa).sort((a, b) => Math.hypot(a.pos.x - c.pos.x, a.pos.z - c.pos.z) - Math.hypot(b.pos.x - c.pos.x, b.pos.z - c.pos.z))[0];
+      if (!perto) break;
+      Object.assign(perto, { caixa: id, fase: "buscando", caminho: this.rota(perto.pos, c.pos) });
+    }
+    for (const a of this.ajudantes) this.andar(a, dt);
+  }
+  andar(a, dt) {
+    const c = a.caixa ? this.cena.get(a.caixa) : void 0;
+    if (a.caixa && !c) Object.assign(a, { caixa: null, fase: "voltando", caminho: this.rota(a.pos, a.casa) });
+    if (a.fase === "levando" && c && a.rumo !== c.destino) Object.assign(a, { rumo: c.destino, caminho: this.rota(a.pos, c.destino) });
+    if (a.pausa > 0) a.pausa -= dt;
+    else {
+      let resta = PASSO * dt;
+      while (resta > 0 && a.caminho.length) {
+        const alvo = a.caminho[0], dx = alvo.x - a.pos.x, dz = alvo.z - a.pos.z, d = Math.hypot(dx, dz), anda = Math.min(d, resta);
+        if (d > 1e-3) {
+          a.pos = { x: a.pos.x + dx / d * anda, z: a.pos.z + dz / d * anda };
+          this.virar(a, Math.atan2(dx, dz), dt);
+        }
+        a.andou += anda;
+        resta -= anda;
+        if (anda >= d - 1e-3) a.caminho.shift();
+        else break;
+      }
+      if (!a.caminho.length) this.chegar(a, c);
+    }
+    if (a.fase === "levando" && c) c.pos = { x: a.pos.x + Math.sin(a.angulo) * 0.3, y: 0.2, z: a.pos.z + Math.cos(a.angulo) * 0.3 };
+  }
+  virar(a, para, dt) {
+    const falta = Math.atan2(Math.sin(para - a.angulo), Math.cos(para - a.angulo));
+    a.angulo += falta * Math.min(1, dt * 12);
+  }
+  chegar(a, c) {
+    if (a.fase === "buscando" && c) {
+      c.mao = true;
+      Object.assign(a, { fase: "levando", pausa: PAUSA_S, rumo: c.destino, caminho: this.rota(a.pos, c.destino), angulo: Math.atan2(c.pos.x - a.pos.x, c.pos.z - a.pos.z) });
+    } else if (a.fase === "levando" && c) {
+      Object.assign(c, { mao: false, onde: c.caixa.lugar });
+      Object.assign(a, { caixa: null, fase: "voltando", pausa: PAUSA_S, caminho: this.rota(a.pos, a.casa) });
+    } else if (a.fase === "voltando") Object.assign(a, { fase: "livre", angulo: 0 });
+  }
+  ocupados() {
+    return this.ajudantes.some((a) => a.fase !== "livre") || [...this.cena.values()].some((c) => c.onde !== c.caixa.lugar || c.pos.x !== c.destino.x || c.pos.z !== c.destino.z || c.pos.y !== c.destino.y);
+  }
+  bonecos() {
+    return this.ajudantes.map((a) => ({
+      key: a.nome,
+      agent: agente(a.nome),
+      status: a.fase === "livre" ? "idle" : "working",
+      ghost: true,
+      x: a.pos.x,
+      y: 0,
+      z: a.pos.z,
+      facing: a.angulo,
+      desk: false,
+      stride: a.caminho.length && a.pausa <= 0 ? a.andou * 1.6 : null,
+      carry: a.fase === "levando" ? "crate" : null,
+      caixaPropria: true,
+      stamping: false,
+      celebrateAt: null
+    }));
+  }
+}
 const corDaCaixa = (cor, p) => ({ papel: p.paper, espera: p.lamp.amber, rodando: p.blueprint, verde: p.lamp.green, vermelho: p.lamp.red })[cor];
+const GIRO = 4.2;
+function giroflex(caixas, main) {
+  return { conserto: caixas.some((c) => c.lugar === "conserto" && c.cor === "vermelho") ? "vermelho" : null, semaforo: main === "vermelha" ? "vermelho" : caixas.some((c) => c.lugar === "aprovado") ? "verde" : null };
+}
 class Caixas {
   constructor(grupo) {
     __publicField(this, "kit", new Kit());
     __publicField(this, "corpo");
     __publicField(this, "fita");
     __publicField(this, "luz");
-    __publicField(this, "cena", /* @__PURE__ */ new Map());
+    __publicField(this, "facho");
+    __publicField(this, "gente", new Carregadores());
     __publicField(this, "layout", null);
-    __publicField(this, "aberta", false);
-    const cubo = this.kit.own(new BoxGeometry(1, 1, 1));
-    const material = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 }));
+    __publicField(this, "sinais", { conserto: null, semaforo: null });
+    const cubo = this.kit.own(new BoxGeometry(1, 1, 1)), material = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 }));
+    const cone = this.kit.own(new ConeGeometry(0.2, 0.95, 14, 1, true));
+    cone.translate(0, -0.475, 0);
+    cone.rotateZ(Math.PI / 2);
     this.corpo = new Pool(grupo, cubo, material, { colours: true, cast: true });
     this.fita = new Pool(grupo, cubo, material, { colours: true });
-    this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.075, 0.12, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
+    this.luz = new Pool(grupo, this.kit.own(new CylinderGeometry(0.075, 0.085, 0.13, 16)), this.kit.own(new MeshBasicMaterial()), { colours: true });
+    this.facho = new Pool(grupo, cone, this.kit.own(new MeshBasicMaterial({ transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide })), { colours: true, order: 3 });
   }
-  /** Recebe a cena nova. Caixa que mudou de lugar viaja; a que entrou na main sai pela doca. */
-  atualizar(layout, caixas, naMain, t, parado) {
-    var _a;
+  atualizar(layout, e, parado) {
     this.layout = layout;
-    const agora = new Map(caixasNoLugar(layout, caixas).map((c) => [c.caixa.id, c]));
-    const bancada = (_a = layout.seats.bench[0]) == null ? void 0 : _a.desk;
-    for (const [id, c] of agora) {
-      const tinha = this.cena.get(id), para = { x: c.x, y: c.y, z: c.z };
-      const de = tinha ? this.posicao(tinha, t) : this.aberta && bancada && c.caixa.lugar !== "pronto" ? { ...bancada, y: 0.3 } : para;
-      const igual = tinha && !tinha.sai && tinha.para.x === para.x && tinha.para.z === para.z;
-      this.cena.set(id, igual ? { ...tinha, caixa: c.caixa } : { caixa: c.caixa, de: parado ? para : de, para, inicio: t, sai: false });
-    }
-    for (const [id, c] of this.cena) {
-      if (agora.has(id) || c.sai) continue;
-      if (parado || !naMain.has(id)) this.cena.delete(id);
-      else this.cena.set(id, { ...c, de: this.posicao(c, t), para: { x: layout.bounds.x1 + 0.8, y: 0.24, z: layout.shipDoor.z }, inicio: t, sai: true });
-    }
-    this.aberta = true;
+    this.sinais = giroflex(e.caixas, e.main);
+    this.gente.atualizar(layout, e.caixas, parado);
   }
-  posicao(c, t) {
-    const k = suave(Math.min(1, Math.max(0, (t - c.inicio) / VIAGEM_S)));
-    const longe = Math.hypot(c.para.x - c.de.x, c.para.z - c.de.z) > 0.01;
-    const entre = (a, b) => a + (b - a) * k;
-    return { x: entre(c.de.x, c.para.x), y: entre(c.de.y, c.para.y) + (longe ? Math.sin(k * Math.PI) * 0.9 : 0), z: entre(c.de.z, c.para.z) };
+  animando() {
+    return this.gente.ocupados() || Boolean(this.sinais.conserto || this.sinais.semaforo) || this.rodando() > 0;
   }
-  viajando(t) {
-    return [...this.cena.values()].some((c) => t < c.inicio + VIAGEM_S);
+  /** Só conta a caixa que já está dentro da máquina. */
+  rodando() {
+    return [...this.gente.cena.values()].filter((c) => c.caixa.lugar === "rodando" && c.onde === "rodando").length;
   }
-  animando(t) {
-    return this.viajando(t) || [...this.cena.values()].some((c) => c.caixa.lugar === "rodando");
+  bonecos(t, parado) {
+    this.gente.passo(t, parado);
+    return this.gente.bonecos();
+  }
+  girar(x, y, z, cor, apagada, t, tamanho) {
+    this.luz.push(new Matrix4().makeScale(tamanho, tamanho, tamanho).setPosition(x, y, z), cor ?? [apagada[0] * 0.5, apagada[1] * 0.5, apagada[2] * 0.5]);
+    if (cor) for (const meia of [0, Math.PI]) this.facho.push(new Matrix4().makeRotationY(t * GIRO + meia).scale({ x: tamanho, y: tamanho, z: tamanho }).setPosition(x, y, z), cor);
   }
   desenhar(p, t, luz, parado) {
-    const tom = (rgb, f = 1) => [rgb[0] * f * luz, rgb[1] * f * luz, rgb[2] * f * luz];
-    this.corpo.begin();
-    this.fita.begin();
-    this.luz.begin();
-    for (const [id, c] of this.cena) {
-      if (c.sai && t >= c.inicio + VIAGEM_S) {
-        this.cena.delete(id);
-        continue;
-      }
-      const { x, y, z } = this.posicao(c, t), alto = LADO_CAIXA * (c.caixa.cor === "papel" ? 0.3 : 0.8), cor = corDaCaixa(c.caixa.cor, p);
-      this.corpo.push(new Matrix4().makeScale(LADO_CAIXA, alto, LADO_CAIXA).setPosition(x, y + alto / 2, z), tom(c.caixa.cor === "papel" ? p.paper : p.wood));
-      if (c.caixa.cor === "papel") continue;
+    const tom = (rgb) => [rgb[0] * luz, rgb[1] * luz, rgb[2] * luz], giro = parado ? 0.6 : t;
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.begin();
+    for (const { caixa, pos: { x, y, z } } of this.gente.cena.values()) {
+      const papel = caixa.cor === "papel", alto = LADO_CAIXA * (papel ? 0.3 : 0.8), cor = corDaCaixa(caixa.cor, p);
+      this.corpo.push(new Matrix4().makeScale(LADO_CAIXA, alto, LADO_CAIXA).setPosition(x, y + alto / 2, z), tom(papel ? p.paper : p.wood));
+      if (papel) continue;
       this.fita.push(new Matrix4().makeScale(LADO_CAIXA + 0.012, alto * 0.34, LADO_CAIXA + 0.012).setPosition(x, y + alto * 0.55, z), tom(cor));
       this.fita.push(new Matrix4().makeScale(LADO_CAIXA * 0.34, 0.012, LADO_CAIXA + 0.014).setPosition(x, y + alto + 2e-3, z), tom(cor));
     }
-    if (this.layout) {
-      const rodando = [...this.cena.values()].filter((c) => c.caixa.lugar === "rodando" && !c.sai).length;
-      maquinas(this.layout).forEach((m, i) => {
-        const pulso = parado ? 1 : 0.7 + 0.3 * Math.sin(t * 5 + i);
-        this.luz.push(new Matrix4().makeTranslation(m.x + 0.36, 0.955, m.z), tom(i < rodando ? p.lamp.amber : p.steel, i < rodando ? pulso : 0.6));
-      });
+    const l = this.layout;
+    if (l && luz === 1) {
+      const { conserto, semaforo } = this.sinais, rodando = this.rodando();
+      this.girar(l.bay.x1, 1, l.bay.z0, conserto && corDaCaixa(conserto, p), p.lamp.red, giro, 1.25);
+      this.girar(l.signalTower.x, 1.46, l.signalTower.z, semaforo && corDaCaixa(semaforo, p), p.steel, giro, 1.25);
+      maquinas(l).forEach((m, i) => this.girar(m.x + 0.36, 0.955, m.z, i < rodando ? p.lamp.amber : null, p.steel, giro + i, 0.75));
     }
-    this.corpo.end();
-    this.fita.end();
-    this.luz.end();
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.end();
   }
-  alvos(t) {
-    return [...this.cena.values()].filter((c) => !c.sai).map((c) => ({ key: `caixa:${c.caixa.id}`, ...this.posicao(c, t) }));
+  alvos() {
+    return [...this.gente.cena.values()].map((c) => ({ key: `caixa:${c.caixa.id}`, ...c.pos }));
   }
   dispose() {
-    this.corpo.dispose();
-    this.fita.dispose();
-    this.luz.dispose();
+    for (const q of [this.corpo, this.fita, this.luz, this.facho]) q.dispose();
     this.kit.dispose();
   }
 }
@@ -59412,7 +59530,7 @@ class FloorWorld {
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
       for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * 0.3);
     }
-    this.caixas.atualizar(layout, scene.esteira.caixas, new Set(scene.merged), t, reduced || scene.stopped);
+    this.caixas.atualizar(layout, scene.esteira, reduced || scene.stopped);
     this.prevScene = scene;
     this.rebuildProps(t);
   }
@@ -59437,7 +59555,7 @@ class FloorWorld {
     var _a, _b;
     const scene = (_a = this.content) == null ? void 0 : _a.scene;
     if (!scene) return false;
-    return this.motion.busy(t) || !reduced && this.caixas.animando(t) || this.storeys.moving(t) || this.capsules.some((s) => t < s + CAPSULE_S) || Boolean((_b = scene.scout) == null ? void 0 : _b.filing) && !reduced && !scene.stopped || this.crew.animating(this.frames, {
+    return this.motion.busy(t) || !reduced && this.caixas.animando() || this.storeys.moving(t) || this.capsules.some((s) => t < s + CAPSULE_S) || Boolean((_b = scene.scout) == null ? void 0 : _b.filing) && !reduced && !scene.stopped || this.crew.animating(this.frames, {
       t,
       reduced,
       still: scene.stopped,
@@ -59453,7 +59571,7 @@ class FloorWorld {
     this.place(poses);
     const still = reduced || c.scene.stopped;
     const all = still ? seatFrames(c.scene, c.layout, c.lookout) : this.motion.frames(c.scene, c.layout, t, c.lookout);
-    this.frames = all.filter((f) => poses[storeyOf(f.agent)].crew).map((f) => {
+    this.frames = [...all, ...this.caixas.bonecos(t, still)].filter((f) => poses[storeyOf(f.agent)].crew).map((f) => {
       const o = poses[storeyOf(f.agent)].offset;
       return o.x || o.y || o.z ? { ...f, x: f.x + o.x, y: f.y + o.y, z: f.z + o.z } : f;
     });
@@ -59539,7 +59657,7 @@ class FloorWorld {
   /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */
   crateTargets(t = performance.now() / 1e3) {
     const o = this.workshop.position;
-    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos(t).map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
+    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos().map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
   }
   /**
    * Takes a rebuilt part's old meshes off the scene, freeing their GPU resources only after the
@@ -59867,7 +59985,7 @@ function podLabelForAgent(papel, name) {
 }
 const DEMO_CARD_ID = "demo-cycle-card-01";
 const ROBO_REVISOR = "robo-revisor";
-const DEMO_PASSO_MS = 4600;
+const DEMO_PASSO_MS = 7500;
 const DEMO_PASSOS = [
   { texto: (n) => `${n.po} manda uma ideia para a fábrica` },
   { texto: () => "A ideia é liberada e fica pronta para um agente", caixa: { lugar: "pronto", cor: "papel", motivo: "Espera um agente livre" } },
@@ -59878,7 +59996,7 @@ const DEMO_PASSOS = [
   { texto: () => "O CI roda de novo", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
   { texto: () => "CI verde: o robô revisor lê o PR", caixa: { lugar: "revisao", cor: "verde", motivo: "espera revisão" } },
   { texto: () => "Aprovado, espera a vez de entrar", caixa: { lugar: "aprovado", cor: "verde", motivo: "aprovado, vai entrar" } },
-  { texto: () => "Entrou na main" }
+  { texto: () => "Entrou na main e vai para a pilha do dia", caixa: { lugar: "main", cor: "verde", motivo: "demonstração" } }
 ];
 const demoStepLabel = (fase, nomes) => DEMO_PASSOS[fase - 1] ? `${fase}/${DEMO_PASSOS.length} · ${DEMO_PASSOS[fase - 1].texto(nomes)}` : "";
 function adaptStatusFor3D(status, liveCrew, telemetry, demoPhase) {
@@ -59967,7 +60085,7 @@ function adaptStatusFor3D(status, liveCrew, telemetry, demoPhase) {
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
-    caixas: (passo == null ? void 0 : passo.caixa) ? [{ id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }, ...real.caixas] : real.caixas
+    caixas: (passo == null ? void 0 : passo.caixa) ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }] : real.caixas
   };
   const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
   if (paraLer > 0) {
@@ -60260,7 +60378,9 @@ function createFloor3DComponent(ctx) {
     });
     abrirCaixaRef.current = (id) => {
       const item = Object.values(status.quadro || {}).flat().find((i) => String(i.id) === id);
+      const c = scene.esteira.caixas.find((x) => x.id === id);
       if (item) onSelectItem(item);
+      else if (c == null ? void 0 : c.numero) onSelectItem({ id, title: c.titulo, workKey: `pr:${id}`, stage: "merged", step: "done", type: null, attempts: 1, sessionId: null, activeSessionId: null, reason: null, note: c.motivo, updatedAt: Date.now() });
     };
     sceneRef.current = scene;
     statusRef.current = status;
@@ -60643,7 +60763,7 @@ function createFloor3DComponent(ctx) {
         // Número de cada caixa, preso a ela na cena. Clicar abre a ficha.
         h(
           "div",
-          { "data-andar-etiquetas": scene.esteira.caixas.length, style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
+          { "data-andar-etiquetas": "true", style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
           placas(layout, scene.esteira, scene.board.working).map((p) => h("div", {
             key: `placa-${p.id}`,
             "data-andar-placa": p.id,
@@ -60653,7 +60773,7 @@ function createFloor3DComponent(ctx) {
             },
             style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" }
           }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
-          scene.esteira.caixas.map((c) => h("button", {
+          scene.esteira.caixas.filter((c) => c.lugar !== "main" || !c.numero).map((c) => h("button", {
             key: c.id,
             type: "button",
             ref: (no) => {
@@ -72042,7 +72162,7 @@ function renderFactorySecondaryPage(props) {
                 papeis.length > 0 && h(
                   "div",
                   { style: { display: "flex", flexWrap: "wrap", gap: "5px" } },
-                  papeis.map(([papel, agente]) => h("span", { key: papel, className: "of-pill", style: { fontSize: "10px" } }, `${papel}: ${agente}`))
+                  papeis.map(([papel, agente2]) => h("span", { key: papel, className: "of-pill", style: { fontSize: "10px" } }, `${papel}: ${agente2}`))
                 ),
                 h("div", { className: "of-mono", style: { fontSize: "10px", color: "var(--primary)" } }, "PROJECT.md"),
                 h("pre", { className: "of-muted", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: "10.5px", maxHeight: "150px", overflowY: "auto", fontFamily: "inherit", lineHeight: 1.45 } }, (ov == null ? void 0 : ov.projectMd) || "Não encontrado."),
@@ -79138,13 +79258,13 @@ const ETAPA_BONEQUINHO_PT_BR = {
   integrado: "Integrado",
   bloqueado: "Bloqueado"
 };
-function formatarStatusBonequinho(agente) {
-  if (!agente) return "Livre";
-  const card = agente.card_atual ? String(agente.card_atual).trim() : "";
-  const etapaRaw = agente.etapa_atual ? String(agente.etapa_atual).trim().toLowerCase() : "";
+function formatarStatusBonequinho(agente2) {
+  if (!agente2) return "Livre";
+  const card = agente2.card_atual ? String(agente2.card_atual).trim() : "";
+  const etapaRaw = agente2.etapa_atual ? String(agente2.etapa_atual).trim().toLowerCase() : "";
   const etapaLabel = etapaRaw ? ETAPA_BONEQUINHO_PT_BR[etapaRaw] || etapaRaw : "";
   const base = card ? `${etapaLabel || "Em curso"} · #${card}` : "Livre";
-  return agente.sessao_contida ? `${base} · Sessão contida` : base;
+  return agente2.sessao_contida ? `${base} · Sessão contida` : base;
 }
 const ORGFY_BASE_INSTRUCTION_SECTIONS = {
   publishing: "Post only verified outputs. Cite exact file paths, command results, and test counts observed after the last edit. Never claim unverified checks or hidden state.",
@@ -79374,6 +79494,7 @@ export {
   CABEM,
   CARTAO_SEM_DADOS,
   CATEGORIAS_PLACAR,
+  Carregadores,
   FACTORY_SHADOW_CSS,
   FICHA_CSS,
   INITIAL_PIPELINE_CARDS,
@@ -79477,6 +79598,7 @@ export {
   getOrgfyCrdtStore,
   getOrgfyPipelineEvents,
   getTelemetrySnapshot,
+  giroflex,
   hexToNpub,
   hydrateIssueDetail,
   idCurto,

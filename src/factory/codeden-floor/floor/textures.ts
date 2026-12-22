@@ -114,13 +114,8 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
     (bay.z1 - bay.z0) * s - edge * 2,
   );
 
-  // Where the shipping crew stands: painted squares.
   ctx.strokeStyle = p.paint;
   ctx.lineWidth = Math.max(1.5, s * 0.03);
-  for (const seat of layout.seats.ship) {
-    const half = 0.32 * s;
-    ctx.strokeRect(px(seat.stand.x) - half, pz(seat.stand.z) - half, half * 2, half * 2);
-  }
   // A marked bay under the PM's booth.
   ctx.strokeRect(px(layout.booth.x0) - 3, pz(layout.booth.z0), BOOTH.w * s + 6, BOOTH.d * s + 3);
   return canvas;

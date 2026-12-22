@@ -23,6 +23,8 @@ export interface FigureFrame {
   /** Walking: how far through its stride (0..1 per tile), else null. */
   stride: number | null;
   carry: "crate" | "ticket" | null;
+  /** A caixa no colo é da esteira e já é desenhada por ela, com a cor do estado. */
+  caixaPropria?: boolean;
   /** Stamping the crate it hands to the merge queue. */
   stamping: boolean;
   /** When it began to celebrate a merge (a hop and confetti), else null. */

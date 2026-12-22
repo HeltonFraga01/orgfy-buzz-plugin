@@ -34,7 +34,7 @@ function podLabelForAgent(papel: string, name: string): string {
 
 const DEMO_CARD_ID = "demo-cycle-card-01";
 const ROBO_REVISOR = "robo-revisor";
-const DEMO_PASSO_MS = 4600;
+const DEMO_PASSO_MS = 7500;
 type Nomes = { po: string; dev: string; qa: string };
 /** O ciclo de hoje, com a volta pelo conserto. `caixa` diz onde o PR está; sem ela, o trabalho está com alguém. */
 const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lugar" | "cor" | "motivo">; agente?: boolean }> = [
@@ -47,7 +47,7 @@ const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lug
   { texto: () => "O CI roda de novo", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
   { texto: () => "CI verde: o robô revisor lê o PR", caixa: { lugar: "revisao", cor: "verde", motivo: "espera revisão" } },
   { texto: () => "Aprovado, espera a vez de entrar", caixa: { lugar: "aprovado", cor: "verde", motivo: "aprovado, vai entrar" } },
-  { texto: () => "Entrou na main" },
+  { texto: () => "Entrou na main e vai para a pilha do dia", caixa: { lugar: "main", cor: "verde", motivo: "demonstração" } },
 ];
 const demoStepLabel = (fase: number, nomes: Nomes): string => (DEMO_PASSOS[fase - 1] ? `${fase}/${DEMO_PASSOS.length} · ${DEMO_PASSOS[fase - 1]!.texto(nomes)}` : "");
 
@@ -168,7 +168,7 @@ export function adaptStatusFor3D(
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
-    caixas: passo?.caixa ? [{ id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }, ...real.caixas] : real.caixas,
+    caixas: passo?.caixa ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", ...passo.caixa }] : real.caixas,
   };
   // O robô revisor só aparece quando há PR para ler.
   const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
@@ -527,7 +527,9 @@ export function createFloor3DComponent(ctx: Context) {
     const abrirCaixaRef = React.useRef<(id: string) => void>(() => {});
     abrirCaixaRef.current = (id) => {
       const item = Object.values(status.quadro || {}).flat().find((i) => String(i.id) === id);
+      const c = scene.esteira.caixas.find((x) => x.id === id);
       if (item) onSelectItem(item);
+      else if (c?.numero) onSelectItem({ id, title: c.titulo, workKey: `pr:${id}`, stage: "merged", step: "done", type: null, attempts: 1, sessionId: null, activeSessionId: null, reason: null, note: c.motivo, updatedAt: Date.now() } as unknown as OrgfyWorkItem);
     };
     sceneRef.current = scene;
     statusRef.current = status;
@@ -957,13 +959,13 @@ export function createFloor3DComponent(ctx: Context) {
         // Número de cada caixa, preso a ela na cena. Clicar abre a ficha.
         h(
           "div",
-          { "data-andar-etiquetas": scene.esteira.caixas.length, style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
+          { "data-andar-etiquetas": "true", style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
           placas(layout, scene.esteira, scene.board.working).map((p) =>
             h("div", {
               key: `placa-${p.id}`, "data-andar-placa": p.id, ref: (no: HTMLElement | null) => { if (no) etiquetasRef.current.set(`placa:${p.id}`, no); else etiquetasRef.current.delete(`placa:${p.id}`); },
               style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" },
             }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
-          scene.esteira.caixas.map((c) =>
+          scene.esteira.caixas.filter((c) => c.lugar !== "main" || !c.numero).map((c) =>
             h("button", {
               key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
               "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),

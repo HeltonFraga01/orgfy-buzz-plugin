@@ -174,7 +174,7 @@ export class FloorWorld {
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
       for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * 0.3);
     }
-    this.caixas.atualizar(layout, scene.esteira.caixas, new Set(scene.merged), t, reduced || scene.stopped);
+    this.caixas.atualizar(layout, scene.esteira, reduced || scene.stopped);
     this.prevScene = scene;
     this.rebuildProps(t);
   }
@@ -202,7 +202,7 @@ export class FloorWorld {
     if (!scene) return false;
     return (
       this.motion.busy(t) ||
-      (!reduced && this.caixas.animando(t)) ||
+      (!reduced && this.caixas.animando()) ||
       this.storeys.moving(t) ||
       this.capsules.some((s) => t < s + CAPSULE_S) ||
       (Boolean(scene.scout?.filing) && !reduced && !scene.stopped) ||
@@ -227,7 +227,7 @@ export class FloorWorld {
       ? seatFrames(c.scene, c.layout, c.lookout)
       : this.motion.frames(c.scene, c.layout, t, c.lookout);
     // A storey aside shows its crew as lit windows instead of figures.
-    this.frames = all
+    this.frames = [...all, ...this.caixas.bonecos(t, still)]
       .filter((f) => poses[storeyOf(f.agent)].crew)
       .map((f) => {
         const o = poses[storeyOf(f.agent)].offset;
@@ -326,7 +326,7 @@ export class FloorWorld {
   /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */
   crateTargets(t = performance.now() / 1000): { key: string; x: number; y: number; z: number }[] {
     const o = this.workshop.position;
-    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos(t).map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
+    return this.storeys.pose(t).workshop.crew ? this.caixas.alvos().map((a) => ({ ...a, x: a.x + o.x, y: a.y + o.y, z: a.z + o.z })) : [];
   }
 
   /**

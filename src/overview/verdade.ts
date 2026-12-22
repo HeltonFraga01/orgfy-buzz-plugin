@@ -63,8 +63,11 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
     const lugar = etapaDoPr(p), motivo = estadoPr(p).rotulo;
     return { id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar, cor: motivo === "mudança pedida" ? "espera" : COR_DA_ETAPA[lugar], motivo };
   });
+  const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
+  const naMain = v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => a.mesclado! - b.mesclado!)
+    .map((p): Caixa => ({ id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar: "main", cor: "verde", motivo: `às ${new Date(p.mesclado! * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }));
   return {
-    caixas: [...prontos, ...prs], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
+    caixas: [...prontos, ...prs, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
   };
 }
