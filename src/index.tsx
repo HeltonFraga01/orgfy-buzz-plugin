@@ -2484,3 +2484,5 @@ export { workshopLayout } from "./factory/codeden-floor/scene/layout";
 export { sceneOf, sceneSummary } from "./factory/codeden-floor/scene/scene-model";
 export { Carregadores } from "./factory/codeden-floor/floor/carregadores";
 export { giroflex } from "./factory/codeden-floor/floor/caixas";
+export { pubkeyDoAgente, montarPmInfo, rotuloPm, tituloPm } from "./factory/pm-barra";
+export type { PmAgenteNoApp, PmInfo, LiveCrewAgent as PmLiveCrewAgent } from "./factory/pm-barra";

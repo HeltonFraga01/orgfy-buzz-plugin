@@ -441,6 +441,15 @@ export const FACTORY_SHADOW_CSS = `
   background: rgba(255, 255, 255, 0.05);
   color: var(--foreground);
 }
+.of-sb-child-btn.of-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  color: var(--muted-foreground);
+}
+.of-sb-child-btn.of-disabled:hover {
+  background: transparent;
+  color: var(--muted-foreground);
+}
 
 .of-sb-pm-pill {
   font-family: var(--font-mono);

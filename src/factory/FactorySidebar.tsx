@@ -4,6 +4,7 @@
 import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import { PT_BR } from "../i18n/pt-BR";
+import { rotuloPm, tituloPm } from "./pm-barra";
 
 export type FactorySidebarTab =
   | "holding"
@@ -27,6 +28,10 @@ export interface SidebarWorkspaceItem {
   cooPubkey?: string;
   pmNome?: string;
   pmPubkey?: string;
+  // "done" quando nome e pubkey conhecidos (agente no app); "idle" quando nome existe mas agente não está no app.
+  pmAgenteNoApp?: "done" | "idle";
+  // true quando o manifesto da empresa já foi lido (saberemos se há po ou não); false quando o dado não chegou.
+  poDisponivel?: boolean;
 }
 
 export interface FactorySidebarProps {
@@ -531,6 +536,10 @@ export function renderFactorySidebar(
         const cooPubkey = (cooAgent && "pubkey" in cooAgent ? cooAgent.pubkey : "") || w.cooPubkey || "";
         const cooTurn = cooPubkey ? props.telemetry.byPubkey[cooPubkey.toLowerCase()] || null : null;
 
+        // PM por produto (lido do manifesto da empresa)
+        const pmLabel = rotuloPm(w.pmNome || "", Boolean(w.poDisponivel));
+        const pmCliqueavel = w.pmAgenteNoApp === "done" && Boolean(w.pmPubkey);
+
         return h(
           "div",
           { key: w.slug, className: "of-sb-project" },
@@ -612,14 +621,15 @@ export function renderFactorySidebar(
                 "button",
                 {
                   type: "button",
-                  className: "of-sb-child-btn",
-                  title: w.pmNome ? `Abrir DM lateral com ${w.pmNome} (PM de ${w.nome}) no Buzz` : "sem PM",
-                  onClick: w.pmNome && w.pmPubkey ? () => props.onOpenAgentDm({ key: undefined, pubkey: w.pmPubkey, name: w.pmNome }) : undefined,
+                  className: `of-sb-child-btn${pmCliqueavel ? "" : " of-disabled"}`,
+                  disabled: !pmCliqueavel,
+                  title: tituloPm(w.pmNome || "", Boolean(w.poDisponivel), w.nome, w.pmAgenteNoApp ?? "idle"),
+                  onClick: pmCliqueavel ? () => props.onOpenAgentDm({ key: undefined, pubkey: w.pmPubkey, name: w.pmNome || "" }) : undefined,
                 },
                 h("span", { style: { color: "var(--primary)", display: "inline-flex" } }, ICONS.bot(h, 13)),
-                h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.pmNome || "sem PM"),
+                h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, pmLabel),
                 h("span", { className: "of-sb-pm-pill" }, "PM"),
-                h("span", { className: "of-dot", "data-tone": w.pmPubkey ? "done" : "idle" })
+                h("span", { className: "of-dot", "data-tone": pmCliqueavel ? "done" : "idle" })
               ),
 
               // Turnos ao vivo no Buzz para esta empresa
