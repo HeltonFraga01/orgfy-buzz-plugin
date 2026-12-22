@@ -16,6 +16,8 @@ import {
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
 import { aplicarForgejo, filtrarVivo, montarAlertas, pedirAoForgejo, placarComForgejo, reposDaEmpresa, type AcaoForgejo, type ForgejoVivo, type PrVivo } from "../overview/forgejo-vivo";
 import { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPulso } from "../overview/BlocosVivos";
+import { indicadores, lerBoletins, porAgente, type Boletins } from "../overview/qualidade";
+import { renderQualidade } from "../overview/BlocoQualidade";
 import { renderTabelaPrs, type FiltroPr } from "../overview/TabelaPrs";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
 import {
@@ -615,6 +617,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [forgejoVivo, setForgejoVivo] = React.useState<ForgejoVivo | null>(null);
     const [forgejoErro, setForgejoErro] = React.useState<string | null>(null);
     const [acaoEmCurso, setAcaoEmCurso] = React.useState<string | null>(null);
+    const [boletins, setBoletins] = React.useState<Boletins | null>(null);
     const [filtroPr, setFiltroPr] = React.useState<FiltroPr>("abertos");
     const [buscaPr, setBuscaPr] = React.useState<string>("");
     const lendoForgejoRef = React.useRef<boolean>(false);
@@ -625,6 +628,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
       ultimaLeituraRef.current = Date.now();
+      void lerBoletins(ctx).then(setBoletins);
       try {
         setForgejoVivo((await pedirAoForgejo(ctx, { acao: "ler" })) as ForgejoVivo);
         setForgejoErro(null);
@@ -2808,7 +2812,9 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
         linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
         pulsoSlot: renderPulso(h, vivo, agoraMs),
-        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes }) : null,
+        qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
+        desempenho: porAgente(boletins, repos),
+        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null,
       };
     };
 
@@ -3106,7 +3112,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     h,
                     tenant,
                     isBoardTenant,
-                    status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
+                    status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now(), indicadores(boletins, reposDaEmpresa(tenant), Date.now())[0]?.valor ?? null) : effectiveStatus,
                     ...slotsVivos(),
                     placarSlot: renderFactoryLiquidPlacar({
                       h,

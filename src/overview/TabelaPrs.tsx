@@ -1,5 +1,7 @@
 // FM8-VISAO-GERAL-VIVA: tabela de PRs do Forgejo com busca, filtros e ações. Substitui a do placar em HTML.
 import { duracao, estadoPr, nomeCurto, tituloLimpo, type PrVivo } from "./forgejo-vivo";
+import type { Boletins } from "./qualidade";
+import { renderSelo } from "./BlocoQualidade";
 import { Corrigir, RefazerCi, type AcoesVivas } from "./BlocosVivos";
 
 export type FiltroPr = "abertos" | "aprovados" | "verde" | "vermelho" | "conflito" | "mesclados" | "todos";
@@ -39,7 +41,7 @@ export const TABELA_PRS_CSS = `
 
 const dataCurta = (s: number | null) => (s ? new Date(s * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "—");
 
-export function renderTabelaPrs(h: any, p: { prs: PrVivo[]; filtro: FiltroPr; busca: string; onFiltro: (f: FiltroPr) => void; onBusca: (b: string) => void; acoes: AcoesVivas }) {
+export function renderTabelaPrs(h: any, p: { prs: PrVivo[]; filtro: FiltroPr; busca: string; onFiltro: (f: FiltroPr) => void; onBusca: (b: string) => void; acoes: AcoesVivas; boletins?: Boletins | null }) {
   const vistos = filtrarPrs(p.prs, p.filtro, p.busca);
   return h("div", { "data-tabela-prs": vistos.length },
     h("style", null, TABELA_PRS_CSS),
@@ -49,7 +51,7 @@ export function renderTabelaPrs(h: any, p: { prs: PrVivo[]; filtro: FiltroPr; bu
     vistos.length === 0
       ? h("p", { className: "ov-mudo", style: { padding: "14px", margin: 0 } }, p.busca ? "Nenhum PR com essa busca neste filtro." : "Nenhum PR neste filtro.")
       : h("div", { className: "ov-tb-rola" }, h("table", { className: "ov-tb ov-num" },
-          h("thead", null, h("tr", null, ["PR", "Título", "Situação", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
+          h("thead", null, h("tr", null, ["PR", "Título", "Situação", "Qualidade", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
           h("tbody", null, vistos.slice(0, 150).map((pr) => {
             const e = pr.mesclado ? { rotulo: "na main", tom: "done", corrigir: false } : estadoPr(pr);
             const c = pr.ci?.checks[0];
@@ -57,6 +59,7 @@ export function renderTabelaPrs(h: any, p: { prs: PrVivo[]; filtro: FiltroPr; bu
               h("td", { style: { whiteSpace: "nowrap" } }, h("a", { className: "ov-lk", href: pr.url, target: "_blank", rel: "noopener noreferrer", style: { fontWeight: 600, color: "var(--primary-text)" } }, `#${pr.numero}`), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, nomeCurto(pr.repo))),
               h("td", { style: { minWidth: "220px" }, title: pr.titulo }, tituloLimpo(pr.titulo), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, pr.autor)),
               h("td", { style: { whiteSpace: "nowrap" } }, h("span", { className: "of-pill", "data-tone": e.tom }, e.rotulo)),
+              h("td", null, renderSelo(h, p.boletins?.prs[`${pr.repo}#${pr.numero}`])),
               h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? "rodando" : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
               h("td", { style: { whiteSpace: "nowrap" } }, pr.mais == null ? "—" : h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`))),
               h("td", { style: { whiteSpace: "nowrap" }, title: pr.mesclado ? "Da abertura até a main" : "Aberto há" }, pr.criado ? duracao((pr.mesclado || Date.now() / 1000) - pr.criado) : "—"),

@@ -49,6 +49,8 @@ export interface FactoryOverviewProps {
   alertasSlot?: any;
   linhaSlot?: any;
   pulsoSlot?: any;
+  qualidadeSlot?: any;
+  desempenho?: Map<string, { prs: number; primeira: number | null }>;
   prsSlot?: any;
 }
 
@@ -326,6 +328,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   foto: membro?.picture,
                   papel: tenantAgents.find((a) => (a.name || "").toLowerCase() === t.agentName.toLowerCase())?.papel,
                   modelo: membro?.model,
+                  desempenho: props.desempenho?.get(t.agentName),
                   onAbrir: () => onOpenTurnInSideChat?.(t),
                   onPerfil: () => props.onOpenAgentProfile?.({ pubkey: t.agentPubkey, name: t.agentName }),
                   onAtividade: props.onOpenAgentActivity && (() => props.onOpenAgentActivity!({ pubkey: t.agentPubkey, name: t.agentName, channelId: t.channelId || status.tenantManifest?.canal || undefined })),
@@ -396,6 +399,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
     ),
 
     props.linhaSlot || null,
+    props.qualidadeSlot || null,
     props.pulsoSlot || null,
 
     // ── FEED DE UPDATES PARA O COO (Print 4) ──
@@ -652,7 +656,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 label: "FPY real",
                 value: typeof qualidade?.fpy_real_pct === "number" ? qualidade.fpy_real_pct : 0,
                 max: 100,
-                display: typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : `${readyCount} PRs`,
+                display: typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado",
                 warn: false,
               }),
           Meter(h, {

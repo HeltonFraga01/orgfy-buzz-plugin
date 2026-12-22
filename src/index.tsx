@@ -339,6 +339,8 @@ export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos, filtrarOpenIssuesLegados } from "./factory/factory-adapter";
 export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
+export { indicadores, lerBoletins, partesDoBoletim, porAgente } from "./overview/qualidade";
+export { renderQualidade, renderSelo } from "./overview/BlocoQualidade";
 export { filtrarPrs, renderTabelaPrs } from "./overview/TabelaPrs";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
 export { buildLiveCrewPonte, fetchLiveKanbanForgejo, getKanbanForgejoPath, KANBAN_FORGEJO_MAX_AGE_MS, montarCartoesMetricasForgejo, CARTAO_SEM_DADOS } from "./services/kanban-forgejo";

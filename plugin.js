@@ -5076,14 +5076,14 @@ function summarizeSteps(steps) {
   const done = steps.filter((s) => s.status === "done").length;
   const inProgress = steps.filter((s) => s.status === "in_progress").length;
   const blocked = steps.filter((s) => s.status === "blocked").length;
-  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  const pct2 = total > 0 ? Math.round(done / total * 100) : 0;
   const nextPending = steps.find((s) => s.status === "in_progress") || steps.find((s) => s.status === "todo") || steps.find((s) => s.status === "blocked") || null;
   return {
     total,
     done,
     inProgress,
     blocked,
-    pct,
+    pct: pct2,
     steps,
     nextPendingStepId: nextPending ? nextPending.id : null
   };
@@ -12214,15 +12214,15 @@ function createOrgfyPipelineAttentionSource(ctx) {
             const kpisRes = await fetchKpisEsteira(ctx).catch(() => null);
             const kpis = kpisRes == null ? void 0 : kpisRes.kpis;
             if (kpis) {
-              const pct = Number(((_c2 = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _c2.uso_teto_diario_pct) ?? 0);
-              if (pct >= 80 && (!allowedEvents || allowedEvents.has("budget.80pct"))) {
-                const bucket = Math.floor(pct / 10) * 10;
+              const pct2 = Number(((_c2 = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _c2.uso_teto_diario_pct) ?? 0);
+              if (pct2 >= 80 && (!allowedEvents || allowedEvents.has("budget.80pct"))) {
+                const bucket = Math.floor(pct2 / 10) * 10;
                 safeEmit(`budget:${empresaFilter}:${bucket}`, {
                   id: `poll-budget-${bucket}`,
                   type: "budget.80pct",
                   timestamp: nowIso,
                   empresa: empresaFilter,
-                  summary: `Uso do teto diário de orçamento atingiu ${pct.toFixed(1)}% (status: ${((_d2 = kpis.economia) == null ? void 0 : _d2.status_orcamento) || "ALERTA"}).`
+                  summary: `Uso do teto diário de orçamento atingiu ${pct2.toFixed(1)}% (status: ${((_d2 = kpis.economia) == null ? void 0 : _d2.status_orcamento) || "ALERTA"}).`
                 });
               }
               const alertas = Array.isArray(kpis.alertas_ativos) ? kpis.alertas_ativos : [];
@@ -20143,10 +20143,11 @@ const cardDoPr = (pr, stage, step, note) => {
   var _a;
   return { id: `${nomeCurto(pr.repo)}#${pr.numero}`, title: tituloLimpo(pr.titulo), workKey: `pr:${pr.repo}#${pr.numero}`, stage, step, type: "feature", attempts: Math.max(1, pr.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note, updatedAt: (pr.mesclado || ((_a = pr.revisao) == null ? void 0 : _a.em) || pr.criado || 0) * 1e3 };
 };
-function aplicarForgejo(status, v2, agoraMs) {
+function aplicarForgejo(status, v2, agoraMs, dePrimeiraPct = null) {
   const painelVelho = status.painel && agoraMs - (Date.parse(String(status.painel.gerado_em || "")) || 0) > 36e5;
   const inProgress = status.inProgress.filter((w) => /^[\w.-]+\/[\w.-]+#\d+$/.test(String(w.id)));
-  const base = painelVelho ? { ...status, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, inProgress };
+  const kpis = status.kpis ? { ...status.kpis, qualidade: { ...status.kpis.qualidade, fpy_real_pct: dePrimeiraPct } } : status.kpis;
+  const base = painelVelho ? { ...status, kpis, inProgress, painel: null, painelAusenteMotivo: "a esteira antiga parou de medir em 16/12; o Forgejo ainda não tem esse dado" } : { ...status, kpis, inProgress };
   if (!v2 || v2.repos.length === 0) return { ...base, pullRequests: [], mergeChecks: [] };
   const abertos = v2.repos.flatMap((r) => r.abertos);
   const mesclados = v2.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
@@ -20403,6 +20404,7 @@ function renderAlertas(h, alertas, a, agoraMs) {
   );
 }
 function renderTurno(h, p) {
+  var _a;
   const t = p.turno, erro = t.state === "error";
   const estado = erro ? "com erro" : t.state === "waiting" ? "esperando" : t.state === "typing" ? "escrevendo" : "trabalhando";
   const para = (f) => (e) => {
@@ -20430,6 +20432,7 @@ function renderTurno(h, p) {
         { className: "ov-acoes", style: { marginTop: "10px" } },
         p.onAtividade && h("button", { type: "button", className: "of-btn", "aria-label": `Ver atividade de ${t.agentName}`, onClick: para(p.onAtividade) }, "Atividade"),
         p.onParar && t.stoppable && h("button", { type: "button", className: "of-btn", "data-variant": "danger", onClick: para(p.onParar) }, "Parar"),
+        ((_a = p.desempenho) == null ? void 0 : _a.primeira) != null && h("span", { className: "ov-mudo ov-num", style: { fontSize: "11.5px" }, title: `${p.desempenho.prs} PRs em 7 dias` }, `${Math.round(p.desempenho.primeira)}% de primeira`),
         t.queuedCount ? h("span", { className: "ov-mudo", style: { fontSize: "11.5px" } }, `mais ${t.queuedCount} na fila dele`) : null
       )
     )
@@ -20536,6 +20539,801 @@ ${(c == null ? void 0 : c.texto) || "sem CI"}` }, h("span", { className: "ov-mud
     )
   );
 }
+const PLACAR_SCHEMA_VERSION = "1.0";
+const CATEGORIAS_PLACAR = ["holding", "orgfy", "nexusmind", "lumen"];
+function getPlacarJsonPath() {
+  return joinHome(".local", "state", "orgfy", "estado", "orgfy", "placar-holding-v1.json");
+}
+function getPlacarJsonFallbackPath() {
+  return joinHome(".local", "state", "orgfy", "placar-holding-v1.json");
+}
+function decodePlacarBytes(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) {
+      const view = raw;
+      return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+    }
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
+    if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+    if (typeof (raw == null ? void 0 : raw.byteLength) === "number" && (raw == null ? void 0 : raw.buffer)) {
+      return new TextDecoder().decode(new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength));
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+function tenantParaCategoriaPlacar(tenant) {
+  const s = String(tenant || "").trim().toLowerCase();
+  if (s === "lumen-iptv" || s === "lumen") return "lumen";
+  if (s === "orgfy" || s === "orgfy-core") return "orgfy";
+  if (s === "nexusmind") return "nexusmind";
+  return "holding";
+}
+function selecionarCategoriaPlacar(snapshot, categoria) {
+  if (!(snapshot == null ? void 0 : snapshot.categorias)) return null;
+  return snapshot.categorias[categoria] || snapshot.categorias.holding || snapshot.categorias.orgfy || null;
+}
+function isAgentTurnActive(ag, turn, activePubkeys) {
+  if (turn) return true;
+  const pk = String((ag == null ? void 0 : ag.pubkey) || "").toLowerCase();
+  if (pk && activePubkeys.has(pk)) return true;
+  return (ag == null ? void 0 : ag.estado) === "ocupada";
+}
+function particionarFasesPlacar(fases) {
+  const lista = Array.isArray(fases) ? fases : [];
+  return {
+    abertas: lista.filter((f) => f.pct < 100 || f.total === 0),
+    concluidas: lista.filter((f) => f.total > 0 && f.pct >= 100)
+  };
+}
+function formatarDuracaoPlacar(sec) {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return "n/d";
+  const s = Math.round(sec);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rs = s % 60;
+  if (m < 60) return `${m}m ${String(rs).padStart(2, "0")}s`;
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  if (h < 24) return `${h}h ${String(rm).padStart(2, "0")}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+async function readPlacarSnapshotV1(ctx) {
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) !== "function") {
+    return { snapshot: null, error: "ctx.host.readFile indisponível" };
+  }
+  let lastErr = "placar-holding-v1.json não encontrado";
+  for (const path of [getPlacarJsonPath(), getPlacarJsonFallbackPath()]) {
+    try {
+      const raw = await ctx.host.readFile(path);
+      const text = decodePlacarBytes(raw);
+      if (!text) {
+        lastErr = `resposta vazia ou formato inesperado em ${path}`;
+        continue;
+      }
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || !parsed.categorias) {
+        lastErr = `schema inválido em ${path}`;
+        continue;
+      }
+      return { snapshot: parsed, error: null };
+    } catch (err) {
+      lastErr = `${path}: ${String((err == null ? void 0 : err.message) || err)}`;
+    }
+  }
+  return { snapshot: null, error: lastErr };
+}
+const PLACAR_LIQUID_CSS = `
+.of-placar-wrap { display: flex; flex-direction: column; gap: 10px; color: var(--foreground); }
+.of-placar-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px;
+}
+.of-placar-tabs {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  padding: 2px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-inset);
+}
+.of-placar-tab {
+  border: 0; background: transparent; color: var(--muted-foreground);
+  font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 5px; cursor: pointer;
+}
+.of-placar-tab:hover { color: var(--foreground); }
+.of-placar-tab[data-active="true"] { background: var(--accent); color: var(--foreground); font-weight: 600; }
+.of-placar-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.of-placar-kpi { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.of-placar-eye {
+  font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--muted-foreground); font-weight: 600;
+}
+.of-placar-num {
+  font-size: 18px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1;
+  color: var(--foreground); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.of-placar-unit { font-size: 11px; color: var(--muted-foreground); font-weight: 400; margin-left: 4px; }
+.of-placar-sub {
+  font-size: 10.5px; color: var(--muted-foreground);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.of-placar-grid { display: grid; grid-template-columns: 1.25fr 1fr 1.1fr; gap: 10px; }
+.of-placar-panel { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.of-placar-fase {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
+  border-radius: 6px; border: 1px solid var(--border); background: var(--bg-inset); cursor: pointer;
+}
+.of-placar-fase:hover { border-color: var(--border-strong); background: var(--accent); }
+.of-placar-fase[data-active="true"] { border-color: var(--primary-border); background: var(--primary-soft); }
+.of-placar-track { height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; position: relative; }
+.of-placar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--df-acc, var(--status-done)); }
+.of-placar-fill-p { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--status-running); opacity: 0.35; }
+.of-placar-summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-inset); font-size: 11px; color: var(--muted-foreground);
+}
+.of-placar-summary::-webkit-details-marker { display: none; }
+.of-placar-summary:hover { color: var(--foreground); border-color: var(--border-strong); }
+.of-placar-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; }
+.of-placar-ag {
+  padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--bg-inset); display: flex; flex-direction: column; gap: 3px; cursor: pointer;
+}
+.of-placar-ag:hover { border-color: var(--border-strong); background: var(--accent); }
+.of-placar-ag[data-live="true"] { border-color: var(--primary-border); }
+.of-placar-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.of-placar-table th {
+  text-align: left; padding: 6px 8px; color: var(--muted-foreground);
+  font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+  border-bottom: 1px solid var(--border); font-weight: 600;
+}
+.of-placar-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.of-placar-table tr:last-child td { border-bottom: 0; }
+@media (max-width: 1180px) {
+  .of-placar-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .of-placar-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 820px) {
+  .of-placar-kpis { grid-template-columns: 1fr 1fr; }
+  .of-placar-grid { grid-template-columns: 1fr; }
+}
+`;
+function faseToneColor(fase) {
+  if (fase.pct >= 100) return "var(--status-done)";
+  if (fase.bloqueados > 0) return "var(--status-failed)";
+  if (fase.id === "F5") return "var(--status-waiting)";
+  return "var(--status-running)";
+}
+function renderFactoryLiquidPlacar(props) {
+  var _a;
+  const { h, snapshot, loadError, categoria, modo, donutModo, filtroFase } = props;
+  const cat = selecionarCategoriaPlacar(snapshot, categoria);
+  if (!snapshot || !cat) {
+    return h(
+      "section",
+      { className: "of-placar-wrap", "data-placar-darkfactory": "empty" },
+      h("style", null, PLACAR_LIQUID_CSS),
+      h(
+        "div",
+        { className: "of-surface of-placar-bar" },
+        h(
+          "div",
+          {
+            className: loadError ? "of-mono" : "of-muted",
+            style: { fontSize: "11.5px", color: loadError ? "var(--status-failed)" : void 0 }
+          },
+          loadError ? `Placar v1.0 indisponível: ${loadError}` : "Carregando placar versionado (placar-holding-v1.json)…"
+        ),
+        props.onRefresh && h("button", { type: "button", className: "of-btn", onClick: props.onRefresh }, "Atualizar")
+      )
+    );
+  }
+  const activeTurns = ((_a = props.telemetry) == null ? void 0 : _a.activeTurns) ?? [];
+  const activePubkeys = new Set(activeTurns.map((t) => String(t.agentPubkey || "").toLowerCase()).filter(Boolean));
+  const liveByName = /* @__PURE__ */ new Map();
+  for (const ag of props.liveCrew || []) {
+    if (ag.name) liveByName.set(ag.name.toLowerCase(), ag);
+  }
+  const agentesEnriquecidos = cat.agentes.lista.map((ag) => {
+    const live = liveByName.get(ag.id.toLowerCase());
+    const pk = String(ag.pubkey || (live == null ? void 0 : live.pubkey) || "").toLowerCase();
+    const turn = pk ? activeTurns.find((t) => String(t.agentPubkey || "").toLowerCase() === pk) : void 0;
+    const isLiveTurn = isAgentTurnActive({ pubkey: pk, estado: ag.estado }, turn, activePubkeys);
+    return {
+      ...ag,
+      pubkey: pk || void 0,
+      key: live == null ? void 0 : live.key,
+      isLiveTurn,
+      liveLabel: (turn == null ? void 0 : turn.stepLabel) || null,
+      liveModel: (live == null ? void 0 : live.model) || ag.tier || ag.modelo
+    };
+  });
+  const liveCount = agentesEnriquecidos.filter((a) => a.isLiveTurn || a.estado === "ocupada").length;
+  const { abertas, concluidas } = particionarFasesPlacar(cat.plano.fases);
+  const doneItens = concluidas.reduce((acc, f2) => acc + f2.total, 0);
+  const doneIds = concluidas.map((f2) => f2.id).join(", ");
+  const f = cat.forgejo;
+  const oc = f.open_counts || {};
+  const dc = f.donut_counts || {};
+  const segs = (donutModo === "abertos" ? [
+    { label: "Aprovados", val: Number(oc.aprovado || 0), color: "var(--status-done)" },
+    { label: "CI verde", val: Number(oc.ci_verde || 0), color: "var(--status-running)" },
+    { label: "Conflito", val: Number(oc.conflito || 0), color: "var(--status-waiting)" },
+    { label: "CI vermelho", val: Number(oc.ci_vermelho || 0), color: "var(--status-failed)" },
+    { label: "Rodando / sem CI", val: Number(oc.rodando || 0) + Number(oc.sem_ci || 0), color: "var(--muted-foreground)" }
+  ] : [
+    { label: "Mesclados (7d)", val: Number(dc.mesclados || 0), color: "var(--status-done)" },
+    { label: "Aprovados", val: Number(dc.aprovados || 0), color: "var(--status-running)" },
+    { label: "CI verde", val: Number(dc.ci_verde || 0), color: "var(--chart-4)" },
+    { label: "CI vermelho", val: Number(dc.ci_vermelho || 0), color: "var(--status-failed)" },
+    { label: "Pendente", val: Number(dc.pendente || 0), color: "var(--status-waiting)" }
+  ]).filter((s) => s.val > 0);
+  const somaSegs = segs.reduce((a, b) => a + b.val, 0);
+  const totalSeg = somaSegs || 1;
+  const dR = 40;
+  const dCirc = 2 * Math.PI * dR;
+  let dOff = 0;
+  const dias = f.daily_merges || [];
+  const maxBar = Math.max(1, ...dias.map((d) => d.qtd));
+  const avgBar = dias.length ? dias.reduce((a, b) => a + b.qtd, 0) / dias.length : 0;
+  const router = snapshot.router;
+  const routerPct = router && router.total_requests > 0 ? Math.round(router.ok_requests / router.total_requests * 1e3) / 10 : 100;
+  const openCircuits = (router == null ? void 0 : router.open_circuits) || [];
+  const isNm = cat.id === "nexusmind";
+  const nmInfra = cat.infra || snapshot.nexusmind_live;
+  const tasksFiltradas = cat.plano.proximas.filter((t) => filtroFase === "todas" || t.origem === filtroFase);
+  const fallback = snapshot.vagas_fallback;
+  return h(
+    "section",
+    { className: "of-placar-wrap", "data-placar-darkfactory": modo, "data-placar-cat": cat.id },
+    h("style", null, PLACAR_LIQUID_CSS),
+    // Cabeçalho plano nativo Dark Factory
+    h(
+      "div",
+      { className: "of-surface of-placar-bar" },
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 } },
+        h("strong", { style: { fontSize: "12px" } }, `Roadmap & Telemetria`),
+        h("span", { className: "of-muted", style: { fontSize: "11.5px" } }, `· ${cat.label}`),
+        h("span", { className: "of-pill" }, `v${snapshot.schema_version}`),
+        h("span", { className: "of-pill", "data-tone": f.main.ci === "success" ? "ok" : "warn" }, `${f.main.sha} · ${f.main.ci === "success" ? "verde" : f.main.ci}`),
+        h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${snapshot.gerado_em} SP`)
+      ),
+      h(
+        "div",
+        { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
+        h(
+          "div",
+          { className: "of-placar-tabs", role: "tablist", "aria-label": "Categorias do placar" },
+          CATEGORIAS_PLACAR.map(
+            (cid) => {
+              var _a2;
+              return h(
+                "button",
+                {
+                  key: cid,
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": cid === cat.id ? "true" : "false",
+                  className: "of-placar-tab",
+                  "data-active": cid === cat.id ? "true" : "false",
+                  onClick: () => props.onSelectCategoria(cid)
+                },
+                ((_a2 = snapshot.categorias[cid]) == null ? void 0 : _a2.label) || cid
+              );
+            }
+          )
+        ),
+        router && h(
+          "span",
+          {
+            className: "of-pill",
+            "data-tone": openCircuits.length > 0 ? "warn" : router.ok ? "ok" : "danger",
+            title: openCircuits.length ? `Circuit breaker aberto: ${openCircuits.join(", ")}` : `Roteador v${router.version || ""}`
+          },
+          `Router ${router.version ? `v${router.version}` : ""} · ${routerPct}%${openCircuits.length ? ` · ${openCircuits.length} circuito` : ""}`
+        ),
+        props.onRefresh && h("button", { type: "button", className: "of-btn", "data-variant": "ghost", style: { padding: "3px 7px", fontSize: "11px" }, onClick: props.onRefresh }, "Atualizar")
+      )
+    ),
+    // Faixa de KPIs (5 células planas, alinhadas com o painel de métricas acima)
+    h(
+      "div",
+      { className: "of-placar-kpis" },
+      h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "Progresso"),
+        h("div", { className: "of-placar-num" }, String(cat.plano.tot_feitos), h("span", { className: "of-placar-unit" }, `/ ${cat.plano.tot_itens} (${cat.plano.pct_geral}%)`)),
+        h("div", { className: "of-placar-track" }, h("div", { className: "of-placar-fill", style: { width: `${cat.plano.pct_geral}%`, "--df-acc": "var(--status-done)" } })),
+        h("div", { className: "of-placar-sub" }, `Fase atual: ${cat.plano.fase_atual || "—"}`)
+      ),
+      isNm && nmInfra ? h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "Gateway Prod"),
+        h("div", { className: "of-placar-num", style: { color: nmInfra.online ? "var(--status-done)" : "var(--status-failed)" } }, nmInfra.online ? "HTTP 200" : `HTTP ${nmInfra.health_code}`),
+        h("div", { className: "of-placar-sub of-mono" }, `be ${nmInfra.backend_head.sha} · app ${nmInfra.desktop_head.sha}`)
+      ) : h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "Lead Time p50 (7d)"),
+        h("div", { className: "of-placar-num" }, formatarDuracaoPlacar(f.lead_p50_s)),
+        h("div", { className: "of-placar-sub" }, "Mediana abertura → merge")
+      ),
+      isNm && nmInfra ? h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "Rotas Soberanas"),
+        h("div", { className: "of-placar-num" }, `${[nmInfra.speech_route_code, nmInfra.backup_route_code].filter((c) => c === 401 || c === 200).length}/2`),
+        h("div", { className: "of-placar-sub of-mono" }, `speech=${nmInfra.speech_route_code} · backup=${nmInfra.backup_route_code}`)
+      ) : h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "PRs Mesclados (7d)"),
+        h("div", { className: "of-placar-num" }, String(f.merges_7d), h("span", { className: "of-placar-unit" }, "PRs")),
+        h("div", { className: "of-placar-sub" }, `${f.abertos_count} abertos · ${Number(oc.aprovado || 0)} aprovados`)
+      ),
+      h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "CI Verde"),
+        h("div", { className: "of-placar-num", style: { color: f.ci_green_open_pct >= 80 ? "var(--status-done)" : "var(--status-failed)" } }, `${f.ci_green_open_pct.toFixed(0)}%`),
+        h("div", { className: "of-placar-sub" }, `${f.ci_open_ok}/${f.ci_open_total} status final`)
+      ),
+      h(
+        "div",
+        { className: "of-surface of-placar-kpi" },
+        h("div", { className: "of-placar-eye" }, "Agentes Buzz"),
+        h("div", { className: "of-placar-num" }, String(liveCount), h("span", { className: "of-placar-unit" }, `/ ${agentesEnriquecidos.length}`)),
+        h("div", { className: "of-placar-sub" }, `${cat.agentes.total_buzz} no app · fila ${cat.agentes.fila}`)
+      )
+    ),
+    // 3 colunas planas: Roadmap | Saúde & PRs | Cadência 7d (ou Tiers do Roteador)
+    h(
+      "div",
+      { className: "of-placar-grid" },
+      // Roadmap fases (recolhíveis)
+      h(
+        "div",
+        { className: "of-surface of-placar-panel" },
+        h("div", { className: "of-placar-eye" }, `Roadmap · ${cat.label}`),
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "5px" } },
+          abertas.map(
+            (fase) => h(
+              "div",
+              {
+                key: fase.id,
+                className: "of-placar-fase",
+                "data-active": filtroFase === fase.id ? "true" : "false",
+                style: { "--df-acc": faseToneColor(fase) },
+                onClick: () => props.onSetFiltroFase(filtroFase === fase.id ? "todas" : fase.id)
+              },
+              h(
+                "div",
+                { style: { display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "11px" } },
+                h("span", { style: { fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, `${fase.id} · ${fase.nome}`),
+                h("span", { className: "of-mono of-muted", style: { flexShrink: 0 } }, `${fase.feitos}/${fase.total} (${fase.pct}%)`)
+              ),
+              h(
+                "div",
+                { className: "of-placar-track" },
+                h("div", { className: "of-placar-fill-p", style: { width: `${fase.pct_parcial}%` } }),
+                h("div", { className: "of-placar-fill", style: { width: `${fase.pct}%` } })
+              )
+            )
+          ),
+          abertas.length === 0 && h("div", { className: "of-muted", style: { fontSize: "11.5px", color: "var(--status-done)" } }, "Todas as fases desta categoria estão em 100%."),
+          concluidas.length > 0 && h(
+            "details",
+            { open: concluidas.some((x) => x.id === filtroFase) || void 0 },
+            h(
+              "summary",
+              { className: "of-placar-summary" },
+              h("span", null, `${concluidas.length} fase(s) concluída(s) · ${doneIds}`),
+              h("span", { className: "of-mono" }, `${doneItens}/${doneItens} ▾`)
+            ),
+            h(
+              "div",
+              { style: { display: "flex", flexDirection: "column", gap: "4px", marginTop: "5px" } },
+              concluidas.map(
+                (fase) => h(
+                  "div",
+                  {
+                    key: fase.id,
+                    className: "of-placar-fase",
+                    style: { "--df-acc": "var(--status-done)" },
+                    onClick: () => props.onSetFiltroFase(filtroFase === fase.id ? "todas" : fase.id)
+                  },
+                  h(
+                    "div",
+                    { style: { display: "flex", justifyContent: "space-between", fontSize: "11px" } },
+                    h("span", { className: "of-muted" }, `${fase.id} · ${fase.nome}`),
+                    h("span", { className: "of-mono", style: { color: "var(--status-done)" } }, `${fase.feitos}/${fase.total}`)
+                  ),
+                  h("div", { className: "of-placar-track" }, h("div", { className: "of-placar-fill", style: { width: "100%" } }))
+                )
+              )
+            )
+          )
+        )
+      ),
+      // Saúde & PRs (donut plano)
+      h(
+        "div",
+        { className: "of-surface of-placar-panel" },
+        h(
+          "div",
+          { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
+          h("div", { className: "of-placar-eye" }, "Saúde & PRs"),
+          h(
+            "div",
+            { className: "of-placar-tabs" },
+            ["abertos", "7d"].map(
+              (m) => h(
+                "button",
+                {
+                  key: m,
+                  type: "button",
+                  className: "of-placar-tab",
+                  style: { padding: "2px 6px", fontSize: "10px" },
+                  "data-active": donutModo === m ? "true" : "false",
+                  onClick: () => props.onSetDonutModo(m)
+                },
+                m === "abertos" ? "Abertos" : "7d"
+              )
+            )
+          )
+        ),
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", gap: "14px", flex: 1 } },
+          h(
+            "div",
+            { style: { position: "relative", width: "100px", height: "100px", flexShrink: 0 } },
+            h(
+              "svg",
+              { width: 100, height: 100, viewBox: "0 0 100 100" },
+              segs.length ? segs.map((s) => {
+                const len = s.val / totalSeg * dCirc;
+                const dash = Math.max(0, len - (segs.length > 1 ? 2 : 0));
+                const node = h("circle", {
+                  key: s.label,
+                  cx: 50,
+                  cy: 50,
+                  r: dR,
+                  fill: "none",
+                  stroke: s.color,
+                  strokeWidth: 10,
+                  strokeDasharray: `${dash.toFixed(2)} ${(dCirc - dash).toFixed(2)}`,
+                  strokeDashoffset: (-dOff).toFixed(2),
+                  transform: "rotate(-90 50 50)"
+                });
+                dOff += len;
+                return node;
+              }) : h("circle", { cx: 50, cy: 50, r: dR, fill: "none", stroke: "var(--border-strong)", strokeWidth: 10 })
+            ),
+            h(
+              "div",
+              { style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" } },
+              h("span", { className: "of-mono", style: { fontSize: "16px", fontWeight: 600 } }, String(somaSegs)),
+              h("span", { className: "of-muted", style: { fontSize: "9px", textTransform: "uppercase" } }, donutModo === "abertos" ? "abertos" : "7d")
+            )
+          ),
+          h(
+            "div",
+            { style: { display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 } },
+            segs.length ? segs.map(
+              (s) => h(
+                "div",
+                { key: s.label, style: { display: "flex", justifyContent: "space-between", fontSize: "11px" } },
+                h("span", { className: "of-muted", style: { display: "inline-flex", alignItems: "center", gap: "6px" } }, h("span", { style: { width: "6px", height: "6px", borderRadius: "999px", background: s.color } }), s.label),
+                h("span", { className: "of-mono" }, String(s.val))
+              )
+            ) : h("div", { className: "of-muted", style: { fontSize: "11px", color: "var(--status-done)" } }, "Fila zerada (0 abertos)")
+          )
+        )
+      ),
+      // Cadência 7d OU Roteador Local · Tiers Reais
+      isNm ? h(
+        "div",
+        { className: "of-surface of-placar-panel" },
+        h("div", { className: "of-placar-eye" }, "Roteador Local · Tiers Reais"),
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px" } },
+          Object.entries((router == null ? void 0 : router.tiers) || {}).map(
+            ([tier, resolved]) => h(
+              "div",
+              { key: tier, style: { display: "flex", justifyContent: "space-between", gap: "8px", padding: "4px 7px", borderRadius: "5px", border: "1px solid var(--border)", background: "var(--bg-inset)" } },
+              h("span", { className: "of-mono", style: { fontWeight: 600 } }, tier),
+              h("span", { className: "of-mono of-muted", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, String(resolved))
+            )
+          ),
+          openCircuits.length > 0 && h("div", { style: { fontSize: "10.5px", color: "var(--status-waiting)", marginTop: "3px" } }, `Circuito aberto: ${openCircuits.join(", ")}`)
+        )
+      ) : h(
+        "div",
+        { className: "of-surface of-placar-panel" },
+        h(
+          "div",
+          { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+          h("div", { className: "of-placar-eye" }, "Cadência 7d"),
+          h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `média ${avgBar.toFixed(1)}/dia`)
+        ),
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "6px", height: "98px", paddingTop: "10px" } },
+          dias.length ? dias.map((d, i) => {
+            const pctH = Math.max(4, Math.round(d.qtd / maxBar * 68));
+            const isLast = i === dias.length - 1;
+            return h(
+              "div",
+              { key: d.dia, style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }, title: `${d.dia}: ${d.qtd} merges` },
+              h("span", { className: "of-mono", style: { fontSize: "9.5px", color: isLast ? "var(--status-done)" : "var(--muted-foreground)" } }, String(d.qtd)),
+              h("div", {
+                style: {
+                  width: "100%",
+                  maxWidth: "22px",
+                  height: `${pctH}px`,
+                  borderRadius: "3px 3px 0 0",
+                  background: isLast ? "var(--status-done)" : "var(--status-running)",
+                  opacity: isLast ? 1 : 0.72
+                }
+              }),
+              h("span", { className: "of-mono of-muted", style: { fontSize: "9px" } }, d.dia)
+            );
+          }) : h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Sem merges registrados nos últimos 7d.")
+        )
+      )
+    ),
+    // Agentes nativos do Buzz / NexusMind
+    h(
+      "div",
+      { className: "of-surface of-placar-panel" },
+      h(
+        "div",
+        { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+        h("div", { className: "of-placar-eye" }, `Agentes do Buzz · ${cat.label} (${agentesEnriquecidos.length})`),
+        h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `ativos ${liveCount} · sessões <2m ${Math.max(cat.agentes.sessoes_ativas_2m, activeTurns.length)} · fila ${cat.agentes.fila}`)
+      ),
+      h(
+        "div",
+        { className: "of-placar-agents" },
+        agentesEnriquecidos.map(
+          (ag) => h(
+            "div",
+            {
+              key: ag.id,
+              className: "of-placar-ag",
+              "data-live": ag.isLiveTurn || ag.estado === "ocupada" ? "true" : "false",
+              onClick: () => {
+                var _a2;
+                return (_a2 = props.onOpenAgentDm) == null ? void 0 : _a2.call(props, { key: ag.key, pubkey: ag.pubkey, name: ag.id });
+              },
+              title: `Abrir DM com ${ag.id}${ag.provider ? ` (${ag.provider})` : ""}`
+            },
+            h(
+              "div",
+              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
+              h("span", { style: { fontSize: "11.5px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, ag.id),
+              h("span", { className: "of-dot", "data-tone": ag.isLiveTurn || ag.estado === "ocupada" ? "running" : ag.estado === "sumida" ? "waiting" : "done" })
+            ),
+            h("div", { className: "of-mono of-muted", style: { fontSize: "10px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, ag.modelo),
+            h("div", { className: "of-muted", style: { fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, ag.liveLabel || ag.tarefa_titulo),
+            h(
+              "div",
+              { className: "of-mono of-muted", style: { display: "flex", justifyContent: "space-between", fontSize: "9.5px", marginTop: "2px" } },
+              h("span", null, ag.idade_visto_s != null ? `visto ${formatarDuracaoPlacar(ag.idade_visto_s)}` : "—"),
+              h("span", null, `${ag.hoje} sess hoje`)
+            )
+          )
+        )
+      ),
+      fallback && fallback.lista.length > 0 && h(
+        "details",
+        null,
+        h(
+          "summary",
+          { className: "of-placar-summary" },
+          h("span", null, `Fallback · PONTE_GEMINI (${fallback.lista.length} trabalhadores externos de reserva)`),
+          h("span", { className: "of-mono" }, `ocupadas ${fallback.ocupadas} · fila ${fallback.fila} ▾`)
+        ),
+        h(
+          "div",
+          { className: "of-placar-agents", style: { marginTop: "6px" } },
+          fallback.lista.map(
+            (vg) => h(
+              "div",
+              { key: vg.id, className: "of-placar-ag", style: { cursor: "default" } },
+              h(
+                "div",
+                { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
+                h("span", { style: { fontSize: "11px", fontWeight: 600 } }, vg.id),
+                h("span", { className: "of-dot", "data-tone": vg.estado === "ocupada" ? "running" : vg.estado === "sumida" ? "waiting" : "idle" })
+              ),
+              h("div", { className: "of-mono of-muted", style: { fontSize: "9.5px" } }, vg.modelo),
+              h("div", { className: "of-muted", style: { fontSize: "10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, vg.tarefa_titulo)
+            )
+          )
+        )
+      )
+    ),
+    // Acordeão Próximas Tarefas (1:1 com Spot-checks / Lições)
+    (modo === "completo" || modo === "complemento") && h(
+      "details",
+      { className: "of-surface", open: modo === "completo" || filtroFase !== "todas" || void 0 },
+      h(
+        "summary",
+        { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px", listStyle: "none" } },
+        h("strong", null, "Próximas Tarefas"),
+        h("span", { className: "of-muted", style: { fontWeight: 400 } }, `· ${cat.label}${filtroFase !== "todas" ? ` (filtro ${filtroFase})` : ""}`),
+        filtroFase !== "todas" ? h("button", { type: "button", className: "of-btn", style: { marginLeft: "auto", padding: "2px 7px", fontSize: "10.5px" }, onClick: (ev) => {
+          ev.preventDefault();
+          props.onSetFiltroFase("todas");
+        } }, "Limpar filtro") : h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, String(tasksFiltradas.length))
+      ),
+      h(
+        "div",
+        { style: { borderTop: "1px solid var(--border)", padding: "4px 8px 8px" } },
+        h(
+          "table",
+          { className: "of-placar-table" },
+          h("thead", null, h("tr", null, h("th", null, "Item"), h("th", null, "Fase"), h("th", null, "Estado"), h("th", null, "Dono"), h("th", null, "Nota"))),
+          h(
+            "tbody",
+            null,
+            tasksFiltradas.length ? tasksFiltradas.map(
+              (t, idx) => h(
+                "tr",
+                { key: `${t.origem}-${idx}` },
+                h("td", { style: { fontWeight: 500, minWidth: "180px" } }, t.item),
+                h("td", null, h("span", { className: "of-pill" }, t.origem)),
+                h("td", null, h("span", { className: "of-pill", "data-tone": t.estado === "andamento" ? "running" : t.estado === "bloqueado" ? "danger" : "waiting" }, t.estado)),
+                h("td", { className: "of-muted" }, t.dono),
+                h("td", { className: "of-muted", style: { fontSize: "10.5px", maxWidth: "460px" } }, t.nota)
+              )
+            ) : h("tr", null, h("td", { colSpan: 5, className: "of-muted", style: { padding: "10px 8px" } }, "Nenhum item pendente neste filtro."))
+          )
+        )
+      )
+    ),
+    modo === "completo" && f.prs.length > 0 && h(
+      "div",
+      { className: "of-surface of-placar-panel" },
+      h("div", { className: "of-placar-eye" }, `Pull Requests recentes (${f.prs.length})`),
+      h(
+        "table",
+        { className: "of-placar-table" },
+        h("thead", null, h("tr", null, h("th", null, "PR"), h("th", null, "Título"), h("th", null, "Etapa"), h("th", null, "CI"), h("th", null, "Lead"), h("th", null, "Criado"))),
+        h(
+          "tbody",
+          null,
+          f.prs.slice(0, 25).map(
+            (pr) => h(
+              "tr",
+              { key: `${pr.repo}#${pr.numero}` },
+              h("td", null, h("a", { href: pr.url, target: "_blank", rel: "noopener noreferrer", className: "of-mono", style: { color: "var(--status-running)", textDecoration: "none" } }, `#${pr.numero}`), " ", h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, pr.repo_curto)),
+              h("td", null, pr.titulo),
+              h("td", null, h("span", { className: "of-pill", "data-tone": pr.etapa === "mesclado" || pr.etapa === "aprovado" ? "ok" : pr.etapa === "ci-vermelho" ? "danger" : void 0 }, pr.etapa)),
+              h("td", null, h("span", { className: "of-pill", "data-tone": pr.ci === "success" ? "ok" : pr.ci === "failure" ? "danger" : "warn" }, pr.ci)),
+              h("td", { className: "of-mono of-muted", style: { whiteSpace: "nowrap" } }, pr.lead_fmt),
+              h("td", { className: "of-mono of-muted", style: { whiteSpace: "nowrap" } }, pr.criado_fmt)
+            )
+          )
+        )
+      )
+    )
+  );
+}
+async function lerBoletins(ctx) {
+  var _a;
+  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) !== "function") return null;
+  try {
+    const d = JSON.parse(decodePlacarBytes(await ctx.host.readFile(joinHome(".local", "state", "orgfy", "estado", "orgfy", "boletins.json"))) || "null");
+    return (d == null ? void 0 : d.schema) === 1 && d.prs && typeof d.prs === "object" ? d : null;
+  } catch {
+    return null;
+  }
+}
+const sinal = (n) => n > 0 ? `+${n}` : String(n);
+function partesDoBoletim(b) {
+  const p = b == null ? void 0 : b.prova, c = b == null ? void 0 : b.codigo, k = b == null ? void 0 : b.caminho, d = b == null ? void 0 : b.depois;
+  const prova = !p ? ["nada", "não medido"] : p.negativa === "falhou" ? ["failed", "o teste passa mesmo sem a mudança"] : p.mexe_em_codigo === false ? ["done", "não mexe em código"] : p.tem_teste === false ? ["failed", "mexe em código sem teste"] : p.negativa === "passou" ? ["done", "o teste cai sem a mudança"] : p.tem_teste ? ["waiting", `tem teste${p.testes_novos ? `, ${p.testes_novos} ${p.testes_novos === 1 ? "novo" : "novos"}` : ""}; falta provar que ele cai sem a mudança`] : ["nada", "não medido"];
+  const codigo = (c == null ? void 0 : c.complexidade) == null ? ["nada", "complexidade não medida"] : [c.complexidade <= 0 ? "done" : c.complexidade <= 10 ? "waiting" : "failed", `complexidade ${sinal(c.complexidade)}${c.linhas == null ? "" : `, linhas ${sinal(c.linhas)}`}`];
+  const caminho = (k == null ? void 0 : k.de_primeira) == null ? ["nada", "não medido"] : k.de_primeira ? ["done", "passou de primeira"] : [(k.devolucoes || 0) >= 3 ? "failed" : "waiting", [`${k.devolucoes || 0} ${k.devolucoes === 1 ? "devolução" : "devoluções"}`, k.ci_vermelhos ? `CI vermelho em ${k.ci_vermelhos}` : ""].filter(Boolean).join(", ")];
+  const depois = (d == null ? void 0 : d.revertido) == null || !(b == null ? void 0 : b.mesclado_em) ? ["nada", "ainda não dá para saber"] : d.revertido ? ["failed", "foi desfeito"] : ["done", "segue na main"];
+  return [["prova", "Prova", prova], ["codigo", "Código", codigo], ["caminho", "Caminho", caminho], ["depois", "Depois", depois]].map(([id, nome, [tom, texto]]) => ({ id, nome, tom, texto }));
+}
+const media = (v2) => v2.length ? v2.reduce((a, b) => a + b, 0) / v2.length : null;
+const pct = (v2) => {
+  const s = v2.filter((x) => x != null);
+  return s.length ? 100 * s.filter(Boolean).length / s.length : null;
+};
+function indicadores(d, repos, agoraMs) {
+  if (!d) return [];
+  const prs = Object.entries(d.prs).filter(([id, b]) => repos.includes(id.split("#")[0]) && b.mesclado_em).map(([, b]) => b);
+  const dias = Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(agoraMs);
+    x.setHours(12, 0, 0, 0);
+    x.setDate(x.getDate() - 6 + i);
+    return x;
+  });
+  const porDia = dias.map((x) => prs.filter((b) => new Date(b.mesclado_em * 1e3).toDateString() === x.toDateString()));
+  const semana = porDia.flat();
+  const monta = (id, nome, unidade, melhorSe, ajuda, calc, conta) => {
+    const antes = porDia.slice(0, 4).flat().filter(conta), agora = porDia.slice(4).flat().filter(conta);
+    const a = calc(antes), b = calc(agora);
+    return { id, nome, unidade, melhorSe, ajuda, valor: calc(semana), amostra: semana.filter(conta).length, mudou: antes.length >= 5 && agora.length >= 5 && a != null && b != null ? b - a : null, serie: porDia.map((l, i) => ({ dia: `${String(dias[i].getDate()).padStart(2, "0")}/${String(dias[i].getMonth() + 1).padStart(2, "0")}`, valor: calc(l), n: l.filter(conta).length })) };
+  };
+  const codigo = (b) => b.prova.mexe_em_codigo === true;
+  return [
+    monta("primeira", "Passou de primeira", "%", "sobe", "Sem devolução e sem CI vermelho", (l) => pct(l.map((b) => b.caminho.de_primeira)), (b) => b.caminho.de_primeira != null),
+    monta("devolucoes", "Devoluções por PR", "", "desce", "Quantas vezes a revisão pediu mudança", (l) => media(l.map((b) => b.caminho.devolucoes).filter((x) => x != null)), (b) => b.caminho.devolucoes != null),
+    monta("negativa", "Teste que prova", "%", "sobe", "O teste novo cai quando a mudança é desfeita", (l) => pct(l.filter(codigo).map((b) => b.prova.negativa == null ? null : b.prova.negativa === "passou")), (b) => codigo(b) && b.prova.negativa != null),
+    monta("teste", "Código com teste", "%", "sobe", "PRs que mexem em código e trazem teste", (l) => pct(l.filter(codigo).map((b) => b.prova.tem_teste)), (b) => codigo(b) && b.prova.tem_teste != null),
+    monta("complexidade", "Complexidade por PR", "", "desce", "Quanto cada PR soma ou tira de complexidade", (l) => media(l.map((b) => b.codigo.complexidade).filter((x) => x != null)), (b) => b.codigo.complexidade != null),
+    monta("desfeitos", "Desfeitos", "%", "desce", "PRs revertidos depois de entrar", (l) => pct(l.map((b) => b.depois.revertido)), (b) => b.depois.revertido != null)
+  ];
+}
+function porAgente(d, repos) {
+  const m = /* @__PURE__ */ new Map();
+  for (const [id, b] of Object.entries((d == null ? void 0 : d.prs) || {})) if (b.agente && b.mesclado_em && repos.includes(id.split("#")[0])) m.set(b.agente, [...m.get(b.agente) || [], b]);
+  return new Map([...m].map(([a, l]) => [a, { prs: l.length, primeira: pct(l.map((b) => b.caminho.de_primeira)) }]));
+}
+const QUALIDADE_CSS = `
+.oq-grade { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+.oq-ind { min-width: 0; padding: 2px 16px; border-left: 1px solid var(--border); } .oq-ind:first-child { border-left: 0; padding-left: 0; }
+.oq-nome { font-size: 12px; color: var(--muted-foreground); }
+.oq-valor { display: flex; align-items: baseline; gap: 8px; margin: 3px 0 8px; font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.oq-valor small { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.oq-valor[data-vazio="true"] { font-size: 14px; font-weight: 500; line-height: 28px; color: var(--muted-foreground); }
+.oq-barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; height: 38px; align-items: end; }
+.oq-barras i { display: block; border-radius: 3px 3px 1px 1px; min-height: 2px; background: var(--border-strong); transition: height .4s cubic-bezier(.2,.8,.2,1); }
+.oq-barras i[data-hoje="true"] { background: var(--oq-cor); } .oq-barras i[data-n="0"] { background: var(--border); }
+.oq-selo { display: inline-grid; grid-template-columns: repeat(4, 13px); gap: 3px; vertical-align: middle; cursor: help; }
+.oq-selo i { height: 15px; border-radius: 3px; background: var(--border); }
+.oq-selo i[data-t="done"] { background: var(--status-done); } .oq-selo i[data-t="waiting"] { background: var(--status-waiting); } .oq-selo i[data-t="failed"] { background: var(--status-failed); }
+@media (max-width: 1080px) { .oq-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; } .oq-ind:nth-child(4) { border-left: 0; padding-left: 0; } }
+`;
+const n1 = (v2, u) => `${u === "%" ? Math.round(v2) : (Math.round(v2 * 10) / 10).toString().replace(".", ",")}${u}`;
+function renderSelo(h, b) {
+  const p = partesDoBoletim(b);
+  const texto = p.map((x) => `${x.nome}: ${x.texto}`).join("\n");
+  return h("span", { className: "oq-selo", role: "img", title: texto, "aria-label": texto }, p.map((x) => h("i", { key: x.id, "data-t": x.tom })));
+}
+function renderQualidade(h, itens, medidoHa) {
+  return h(
+    "section",
+    { className: "ov-card", "data-qualidade": itens.length },
+    h("style", null, QUALIDADE_CSS),
+    h("h2", { className: "ov-tit" }, "Qualidade", h("small", null, itens.length ? `PRs que entraram em 7 dias, medido ${medidoHa}` : "")),
+    itens.length === 0 ? h("p", { className: "ov-mudo", style: { margin: 0 } }, "O boletim dos PRs ainda não foi medido neste Mac.") : h("div", { className: "oq-grade" }, itens.map((i) => {
+      const teto = i.unidade === "%" ? 100 : Math.max(1, ...i.serie.map((s) => Math.abs(s.valor || 0)));
+      const parado = i.mudou == null || Math.abs(i.mudou) < (i.unidade === "%" ? 1 : 0.05);
+      const bom = !parado && i.mudou > 0 === (i.melhorSe === "sobe");
+      return h(
+        "div",
+        { key: i.id, className: "oq-ind", title: i.ajuda, style: { "--oq-cor": parado ? "var(--foreground)" : bom ? "var(--status-done)" : "var(--status-failed)" } },
+        h("div", { className: "oq-nome" }, i.nome),
+        h(
+          "div",
+          { className: "oq-valor", "data-vazio": String(i.valor == null) },
+          i.valor == null ? "não medido" : n1(i.valor, i.unidade),
+          i.valor != null && i.mudou != null && h("small", { style: { color: parado ? "var(--muted-foreground)" : bom ? "var(--status-done)" : "var(--status-failed)" }, title: "3 últimos dias contra os 4 anteriores" }, parado ? "estável" : `${bom ? "melhorou" : "piorou"} ${n1(Math.abs(i.mudou), i.unidade === "%" ? " pontos" : "").replace(/^(\d+) pontos$/, "$1 pontos")}`)
+        ),
+        h("div", { className: "oq-barras", "aria-hidden": true }, i.serie.map((s, k) => h("i", { key: s.dia, "data-hoje": String(k === 6), "data-n": s.valor == null ? "0" : "1", title: `${s.dia}: ${s.valor == null ? "sem medição" : `${n1(s.valor, i.unidade)} em ${s.n} PRs`}`, style: { height: s.valor == null ? "2px" : `${Math.max(3, Math.abs(s.valor) / teto * 38)}px` } })))
+      );
+    }))
+  );
+}
 const prComCiVermelho = (p) => {
   var _a, _b;
   return ((_a = p.ci) == null ? void 0 : _a.estado) === "failure" || ((_b = p.ci) == null ? void 0 : _b.estado) === "error";
@@ -20590,9 +21388,9 @@ function renderTabelaPrs(h, p) {
     vistos.length === 0 ? h("p", { className: "ov-mudo", style: { padding: "14px", margin: 0 } }, p.busca ? "Nenhum PR com essa busca neste filtro." : "Nenhum PR neste filtro.") : h("div", { className: "ov-tb-rola" }, h(
       "table",
       { className: "ov-tb ov-num" },
-      h("thead", null, h("tr", null, ["PR", "Título", "Situação", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
+      h("thead", null, h("tr", null, ["PR", "Título", "Situação", "Qualidade", "CI", "Mudança", "Tempo", "Criado", ""].map((t, i) => h("th", { key: i, scope: "col" }, t)))),
       h("tbody", null, vistos.slice(0, 150).map((pr) => {
-        var _a;
+        var _a, _b;
         const e = pr.mesclado ? { rotulo: "na main", tom: "done", corrigir: false } : estadoPr(pr);
         const c = (_a = pr.ci) == null ? void 0 : _a.checks[0];
         return h(
@@ -20601,6 +21399,7 @@ function renderTabelaPrs(h, p) {
           h("td", { style: { whiteSpace: "nowrap" } }, h("a", { className: "ov-lk", href: pr.url, target: "_blank", rel: "noopener noreferrer", style: { fontWeight: 600, color: "var(--primary-text)" } }, `#${pr.numero}`), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, nomeCurto(pr.repo))),
           h("td", { style: { minWidth: "220px" }, title: pr.titulo }, tituloLimpo(pr.titulo), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, pr.autor)),
           h("td", { style: { whiteSpace: "nowrap" } }, h("span", { className: "of-pill", "data-tone": e.tom }, e.rotulo)),
+          h("td", null, renderSelo(h, (_b = p.boletins) == null ? void 0 : _b.prs[`${pr.repo}#${pr.numero}`])),
           h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? "rodando" : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
           h("td", { style: { whiteSpace: "nowrap" } }, pr.mais == null ? "—" : h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`))),
           h("td", { style: { whiteSpace: "nowrap" }, title: pr.mesclado ? "Da abertura até a main" : "Aberto há" }, pr.criado ? duracao((pr.mesclado || Date.now() / 1e3) - pr.criado) : "—"),
@@ -21200,8 +21999,8 @@ function fmtAge(tsMs) {
   return `${Math.floor(diffH / 24)}d`;
 }
 function Meter(h, props) {
-  const pct = props.max > 0 ? Math.min(100, props.value / props.max * 100) : 0;
-  const color = !props.warn ? "var(--status-running)" : pct > 85 ? "var(--status-failed)" : pct > 60 ? "var(--status-waiting)" : "var(--primary)";
+  const pct2 = props.max > 0 ? Math.min(100, props.value / props.max * 100) : 0;
+  const color = !props.warn ? "var(--status-running)" : pct2 > 85 ? "var(--status-failed)" : pct2 > 60 ? "var(--status-waiting)" : "var(--primary)";
   return h(
     "div",
     { className: "of-meter" },
@@ -21214,7 +22013,7 @@ function Meter(h, props) {
     h(
       "div",
       { className: "of-bar-track" },
-      h("div", { className: "of-bar-fill", style: { width: `${pct}%`, background: color } })
+      h("div", { className: "of-bar-fill", style: { width: `${pct2}%`, background: color } })
     )
   );
 }
@@ -21250,7 +22049,7 @@ function renderFactoryOverviewPanel(props) {
   stopped ? "failed" : status.loopState === "paused" || status.loopState === "draining" ? "waiting" : status.loopState === "building" || status.loopState === "discovering" ? "running" : "idle";
   PT_BR.loopState[stopped ? "stopped" : status.loopState] || status.loopState;
   const budgetUsd = ((_a = status.limits.dailyBudget) == null ? void 0 : _a.usd) ?? 50;
-  const readyCount = status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
+  status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
   const qualidade = ((_b = status.kpis) == null ? void 0 : _b.qualidade) || null;
   const economia = ((_c = status.kpis) == null ? void 0 : _c.economia) || null;
   const modelos = status.modelos || [];
@@ -21417,7 +22216,7 @@ function renderFactoryOverviewPanel(props) {
             "data-now-two-rows": "true"
           },
           activeTurns.map((t) => {
-            var _a2;
+            var _a2, _b2;
             const membro = (props.liveCrew || []).find((c) => {
               var _a3;
               return ((_a3 = c.pubkey) == null ? void 0 : _a3.toLowerCase()) === t.agentPubkey.toLowerCase();
@@ -21427,6 +22226,7 @@ function renderFactoryOverviewPanel(props) {
               foto: membro == null ? void 0 : membro.picture,
               papel: (_a2 = tenantAgents.find((a) => (a.name || "").toLowerCase() === t.agentName.toLowerCase())) == null ? void 0 : _a2.papel,
               modelo: membro == null ? void 0 : membro.model,
+              desempenho: (_b2 = props.desempenho) == null ? void 0 : _b2.get(t.agentName),
               onAbrir: () => onOpenTurnInSideChat == null ? void 0 : onOpenTurnInSideChat(t),
               onPerfil: () => {
                 var _a3;
@@ -21496,6 +22296,7 @@ function renderFactoryOverviewPanel(props) {
       )
     ),
     props.linhaSlot || null,
+    props.qualidadeSlot || null,
     props.pulsoSlot || null,
     // ── FEED DE UPDATES PARA O COO (Print 4) ──
     props.onToggleCooUpdates && props.onSendUpdatesToCoo && renderCooUpdatesFeedCard({
@@ -21728,7 +22529,7 @@ function renderFactoryOverviewPanel(props) {
             label: "FPY real",
             value: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? qualidade.fpy_real_pct : 0,
             max: 100,
-            display: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : `${readyCount} PRs`,
+            display: typeof (qualidade == null ? void 0 : qualidade.fpy_real_pct) === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado",
             warn: false
           }),
           Meter(h, {
@@ -22730,700 +23531,6 @@ function renderFactoryOverviewPanel(props) {
               h("div", { className: "of-muted", style: { fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, auto.desc)
             ),
             h("span", { className: "of-pill", "data-tone": auto.tone }, auto.badge)
-          )
-        )
-      )
-    )
-  );
-}
-const PLACAR_SCHEMA_VERSION = "1.0";
-const CATEGORIAS_PLACAR = ["holding", "orgfy", "nexusmind", "lumen"];
-function getPlacarJsonPath() {
-  return joinHome(".local", "state", "orgfy", "estado", "orgfy", "placar-holding-v1.json");
-}
-function getPlacarJsonFallbackPath() {
-  return joinHome(".local", "state", "orgfy", "placar-holding-v1.json");
-}
-function decodePlacarBytes(raw) {
-  if (raw == null) return null;
-  if (typeof raw === "string") return raw;
-  try {
-    if (ArrayBuffer.isView(raw)) {
-      const view = raw;
-      return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
-    }
-    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
-    if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
-    if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
-    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
-    if (typeof (raw == null ? void 0 : raw.byteLength) === "number" && (raw == null ? void 0 : raw.buffer)) {
-      return new TextDecoder().decode(new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength));
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-function tenantParaCategoriaPlacar(tenant) {
-  const s = String(tenant || "").trim().toLowerCase();
-  if (s === "lumen-iptv" || s === "lumen") return "lumen";
-  if (s === "orgfy" || s === "orgfy-core") return "orgfy";
-  if (s === "nexusmind") return "nexusmind";
-  return "holding";
-}
-function selecionarCategoriaPlacar(snapshot, categoria) {
-  if (!(snapshot == null ? void 0 : snapshot.categorias)) return null;
-  return snapshot.categorias[categoria] || snapshot.categorias.holding || snapshot.categorias.orgfy || null;
-}
-function isAgentTurnActive(ag, turn, activePubkeys) {
-  if (turn) return true;
-  const pk = String((ag == null ? void 0 : ag.pubkey) || "").toLowerCase();
-  if (pk && activePubkeys.has(pk)) return true;
-  return (ag == null ? void 0 : ag.estado) === "ocupada";
-}
-function particionarFasesPlacar(fases) {
-  const lista = Array.isArray(fases) ? fases : [];
-  return {
-    abertas: lista.filter((f) => f.pct < 100 || f.total === 0),
-    concluidas: lista.filter((f) => f.total > 0 && f.pct >= 100)
-  };
-}
-function formatarDuracaoPlacar(sec) {
-  if (sec == null || !Number.isFinite(sec) || sec < 0) return "n/d";
-  const s = Math.round(sec);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rs = s % 60;
-  if (m < 60) return `${m}m ${String(rs).padStart(2, "0")}s`;
-  const h = Math.floor(m / 60);
-  const rm = m % 60;
-  if (h < 24) return `${h}h ${String(rm).padStart(2, "0")}m`;
-  return `${Math.floor(h / 24)}d ${h % 24}h`;
-}
-async function readPlacarSnapshotV1(ctx) {
-  var _a;
-  if (typeof ((_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile) !== "function") {
-    return { snapshot: null, error: "ctx.host.readFile indisponível" };
-  }
-  let lastErr = "placar-holding-v1.json não encontrado";
-  for (const path of [getPlacarJsonPath(), getPlacarJsonFallbackPath()]) {
-    try {
-      const raw = await ctx.host.readFile(path);
-      const text = decodePlacarBytes(raw);
-      if (!text) {
-        lastErr = `resposta vazia ou formato inesperado em ${path}`;
-        continue;
-      }
-      const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== "object" || !parsed.categorias) {
-        lastErr = `schema inválido em ${path}`;
-        continue;
-      }
-      return { snapshot: parsed, error: null };
-    } catch (err) {
-      lastErr = `${path}: ${String((err == null ? void 0 : err.message) || err)}`;
-    }
-  }
-  return { snapshot: null, error: lastErr };
-}
-const PLACAR_LIQUID_CSS = `
-.of-placar-wrap { display: flex; flex-direction: column; gap: 10px; color: var(--foreground); }
-.of-placar-bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 9px 12px;
-}
-.of-placar-tabs {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px;
-  padding: 2px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-inset);
-}
-.of-placar-tab {
-  border: 0; background: transparent; color: var(--muted-foreground);
-  font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 5px; cursor: pointer;
-}
-.of-placar-tab:hover { color: var(--foreground); }
-.of-placar-tab[data-active="true"] { background: var(--accent); color: var(--foreground); font-weight: 600; }
-.of-placar-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.of-placar-kpi { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.of-placar-eye {
-  font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
-  color: var(--muted-foreground); font-weight: 600;
-}
-.of-placar-num {
-  font-size: 18px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1;
-  color: var(--foreground); font-family: var(--font-mono); font-variant-numeric: tabular-nums;
-}
-.of-placar-unit { font-size: 11px; color: var(--muted-foreground); font-weight: 400; margin-left: 4px; }
-.of-placar-sub {
-  font-size: 10.5px; color: var(--muted-foreground);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.of-placar-grid { display: grid; grid-template-columns: 1.25fr 1fr 1.1fr; gap: 10px; }
-.of-placar-panel { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.of-placar-fase {
-  display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
-  border-radius: 6px; border: 1px solid var(--border); background: var(--bg-inset); cursor: pointer;
-}
-.of-placar-fase:hover { border-color: var(--border-strong); background: var(--accent); }
-.of-placar-fase[data-active="true"] { border-color: var(--primary-border); background: var(--primary-soft); }
-.of-placar-track { height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; position: relative; }
-.of-placar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--df-acc, var(--status-done)); }
-.of-placar-fill-p { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--status-running); opacity: 0.35; }
-.of-placar-summary {
-  cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
-  background: var(--bg-inset); font-size: 11px; color: var(--muted-foreground);
-}
-.of-placar-summary::-webkit-details-marker { display: none; }
-.of-placar-summary:hover { color: var(--foreground); border-color: var(--border-strong); }
-.of-placar-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; }
-.of-placar-ag {
-  padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border);
-  background: var(--bg-inset); display: flex; flex-direction: column; gap: 3px; cursor: pointer;
-}
-.of-placar-ag:hover { border-color: var(--border-strong); background: var(--accent); }
-.of-placar-ag[data-live="true"] { border-color: var(--primary-border); }
-.of-placar-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.of-placar-table th {
-  text-align: left; padding: 6px 8px; color: var(--muted-foreground);
-  font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
-  border-bottom: 1px solid var(--border); font-weight: 600;
-}
-.of-placar-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.of-placar-table tr:last-child td { border-bottom: 0; }
-@media (max-width: 1180px) {
-  .of-placar-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .of-placar-grid { grid-template-columns: 1fr 1fr; }
-}
-@media (max-width: 820px) {
-  .of-placar-kpis { grid-template-columns: 1fr 1fr; }
-  .of-placar-grid { grid-template-columns: 1fr; }
-}
-`;
-function faseToneColor(fase) {
-  if (fase.pct >= 100) return "var(--status-done)";
-  if (fase.bloqueados > 0) return "var(--status-failed)";
-  if (fase.id === "F5") return "var(--status-waiting)";
-  return "var(--status-running)";
-}
-function renderFactoryLiquidPlacar(props) {
-  var _a;
-  const { h, snapshot, loadError, categoria, modo, donutModo, filtroFase } = props;
-  const cat = selecionarCategoriaPlacar(snapshot, categoria);
-  if (!snapshot || !cat) {
-    return h(
-      "section",
-      { className: "of-placar-wrap", "data-placar-darkfactory": "empty" },
-      h("style", null, PLACAR_LIQUID_CSS),
-      h(
-        "div",
-        { className: "of-surface of-placar-bar" },
-        h(
-          "div",
-          {
-            className: loadError ? "of-mono" : "of-muted",
-            style: { fontSize: "11.5px", color: loadError ? "var(--status-failed)" : void 0 }
-          },
-          loadError ? `Placar v1.0 indisponível: ${loadError}` : "Carregando placar versionado (placar-holding-v1.json)…"
-        ),
-        props.onRefresh && h("button", { type: "button", className: "of-btn", onClick: props.onRefresh }, "Atualizar")
-      )
-    );
-  }
-  const activeTurns = ((_a = props.telemetry) == null ? void 0 : _a.activeTurns) ?? [];
-  const activePubkeys = new Set(activeTurns.map((t) => String(t.agentPubkey || "").toLowerCase()).filter(Boolean));
-  const liveByName = /* @__PURE__ */ new Map();
-  for (const ag of props.liveCrew || []) {
-    if (ag.name) liveByName.set(ag.name.toLowerCase(), ag);
-  }
-  const agentesEnriquecidos = cat.agentes.lista.map((ag) => {
-    const live = liveByName.get(ag.id.toLowerCase());
-    const pk = String(ag.pubkey || (live == null ? void 0 : live.pubkey) || "").toLowerCase();
-    const turn = pk ? activeTurns.find((t) => String(t.agentPubkey || "").toLowerCase() === pk) : void 0;
-    const isLiveTurn = isAgentTurnActive({ pubkey: pk, estado: ag.estado }, turn, activePubkeys);
-    return {
-      ...ag,
-      pubkey: pk || void 0,
-      key: live == null ? void 0 : live.key,
-      isLiveTurn,
-      liveLabel: (turn == null ? void 0 : turn.stepLabel) || null,
-      liveModel: (live == null ? void 0 : live.model) || ag.tier || ag.modelo
-    };
-  });
-  const liveCount = agentesEnriquecidos.filter((a) => a.isLiveTurn || a.estado === "ocupada").length;
-  const { abertas, concluidas } = particionarFasesPlacar(cat.plano.fases);
-  const doneItens = concluidas.reduce((acc, f2) => acc + f2.total, 0);
-  const doneIds = concluidas.map((f2) => f2.id).join(", ");
-  const f = cat.forgejo;
-  const oc = f.open_counts || {};
-  const dc = f.donut_counts || {};
-  const segs = (donutModo === "abertos" ? [
-    { label: "Aprovados", val: Number(oc.aprovado || 0), color: "var(--status-done)" },
-    { label: "CI verde", val: Number(oc.ci_verde || 0), color: "var(--status-running)" },
-    { label: "Conflito", val: Number(oc.conflito || 0), color: "var(--status-waiting)" },
-    { label: "CI vermelho", val: Number(oc.ci_vermelho || 0), color: "var(--status-failed)" },
-    { label: "Rodando / sem CI", val: Number(oc.rodando || 0) + Number(oc.sem_ci || 0), color: "var(--muted-foreground)" }
-  ] : [
-    { label: "Mesclados (7d)", val: Number(dc.mesclados || 0), color: "var(--status-done)" },
-    { label: "Aprovados", val: Number(dc.aprovados || 0), color: "var(--status-running)" },
-    { label: "CI verde", val: Number(dc.ci_verde || 0), color: "var(--chart-4)" },
-    { label: "CI vermelho", val: Number(dc.ci_vermelho || 0), color: "var(--status-failed)" },
-    { label: "Pendente", val: Number(dc.pendente || 0), color: "var(--status-waiting)" }
-  ]).filter((s) => s.val > 0);
-  const somaSegs = segs.reduce((a, b) => a + b.val, 0);
-  const totalSeg = somaSegs || 1;
-  const dR = 40;
-  const dCirc = 2 * Math.PI * dR;
-  let dOff = 0;
-  const dias = f.daily_merges || [];
-  const maxBar = Math.max(1, ...dias.map((d) => d.qtd));
-  const avgBar = dias.length ? dias.reduce((a, b) => a + b.qtd, 0) / dias.length : 0;
-  const router = snapshot.router;
-  const routerPct = router && router.total_requests > 0 ? Math.round(router.ok_requests / router.total_requests * 1e3) / 10 : 100;
-  const openCircuits = (router == null ? void 0 : router.open_circuits) || [];
-  const isNm = cat.id === "nexusmind";
-  const nmInfra = cat.infra || snapshot.nexusmind_live;
-  const tasksFiltradas = cat.plano.proximas.filter((t) => filtroFase === "todas" || t.origem === filtroFase);
-  const fallback = snapshot.vagas_fallback;
-  return h(
-    "section",
-    { className: "of-placar-wrap", "data-placar-darkfactory": modo, "data-placar-cat": cat.id },
-    h("style", null, PLACAR_LIQUID_CSS),
-    // Cabeçalho plano nativo Dark Factory
-    h(
-      "div",
-      { className: "of-surface of-placar-bar" },
-      h(
-        "div",
-        { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 } },
-        h("strong", { style: { fontSize: "12px" } }, `Roadmap & Telemetria`),
-        h("span", { className: "of-muted", style: { fontSize: "11.5px" } }, `· ${cat.label}`),
-        h("span", { className: "of-pill" }, `v${snapshot.schema_version}`),
-        h("span", { className: "of-pill", "data-tone": f.main.ci === "success" ? "ok" : "warn" }, `${f.main.sha} · ${f.main.ci === "success" ? "verde" : f.main.ci}`),
-        h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `${snapshot.gerado_em} SP`)
-      ),
-      h(
-        "div",
-        { style: { display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" } },
-        h(
-          "div",
-          { className: "of-placar-tabs", role: "tablist", "aria-label": "Categorias do placar" },
-          CATEGORIAS_PLACAR.map(
-            (cid) => {
-              var _a2;
-              return h(
-                "button",
-                {
-                  key: cid,
-                  type: "button",
-                  role: "tab",
-                  "aria-selected": cid === cat.id ? "true" : "false",
-                  className: "of-placar-tab",
-                  "data-active": cid === cat.id ? "true" : "false",
-                  onClick: () => props.onSelectCategoria(cid)
-                },
-                ((_a2 = snapshot.categorias[cid]) == null ? void 0 : _a2.label) || cid
-              );
-            }
-          )
-        ),
-        router && h(
-          "span",
-          {
-            className: "of-pill",
-            "data-tone": openCircuits.length > 0 ? "warn" : router.ok ? "ok" : "danger",
-            title: openCircuits.length ? `Circuit breaker aberto: ${openCircuits.join(", ")}` : `Roteador v${router.version || ""}`
-          },
-          `Router ${router.version ? `v${router.version}` : ""} · ${routerPct}%${openCircuits.length ? ` · ${openCircuits.length} circuito` : ""}`
-        ),
-        props.onRefresh && h("button", { type: "button", className: "of-btn", "data-variant": "ghost", style: { padding: "3px 7px", fontSize: "11px" }, onClick: props.onRefresh }, "Atualizar")
-      )
-    ),
-    // Faixa de KPIs (5 células planas, alinhadas com o painel de métricas acima)
-    h(
-      "div",
-      { className: "of-placar-kpis" },
-      h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "Progresso"),
-        h("div", { className: "of-placar-num" }, String(cat.plano.tot_feitos), h("span", { className: "of-placar-unit" }, `/ ${cat.plano.tot_itens} (${cat.plano.pct_geral}%)`)),
-        h("div", { className: "of-placar-track" }, h("div", { className: "of-placar-fill", style: { width: `${cat.plano.pct_geral}%`, "--df-acc": "var(--status-done)" } })),
-        h("div", { className: "of-placar-sub" }, `Fase atual: ${cat.plano.fase_atual || "—"}`)
-      ),
-      isNm && nmInfra ? h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "Gateway Prod"),
-        h("div", { className: "of-placar-num", style: { color: nmInfra.online ? "var(--status-done)" : "var(--status-failed)" } }, nmInfra.online ? "HTTP 200" : `HTTP ${nmInfra.health_code}`),
-        h("div", { className: "of-placar-sub of-mono" }, `be ${nmInfra.backend_head.sha} · app ${nmInfra.desktop_head.sha}`)
-      ) : h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "Lead Time p50 (7d)"),
-        h("div", { className: "of-placar-num" }, formatarDuracaoPlacar(f.lead_p50_s)),
-        h("div", { className: "of-placar-sub" }, "Mediana abertura → merge")
-      ),
-      isNm && nmInfra ? h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "Rotas Soberanas"),
-        h("div", { className: "of-placar-num" }, `${[nmInfra.speech_route_code, nmInfra.backup_route_code].filter((c) => c === 401 || c === 200).length}/2`),
-        h("div", { className: "of-placar-sub of-mono" }, `speech=${nmInfra.speech_route_code} · backup=${nmInfra.backup_route_code}`)
-      ) : h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "PRs Mesclados (7d)"),
-        h("div", { className: "of-placar-num" }, String(f.merges_7d), h("span", { className: "of-placar-unit" }, "PRs")),
-        h("div", { className: "of-placar-sub" }, `${f.abertos_count} abertos · ${Number(oc.aprovado || 0)} aprovados`)
-      ),
-      h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "CI Verde"),
-        h("div", { className: "of-placar-num", style: { color: f.ci_green_open_pct >= 80 ? "var(--status-done)" : "var(--status-failed)" } }, `${f.ci_green_open_pct.toFixed(0)}%`),
-        h("div", { className: "of-placar-sub" }, `${f.ci_open_ok}/${f.ci_open_total} status final`)
-      ),
-      h(
-        "div",
-        { className: "of-surface of-placar-kpi" },
-        h("div", { className: "of-placar-eye" }, "Agentes Buzz"),
-        h("div", { className: "of-placar-num" }, String(liveCount), h("span", { className: "of-placar-unit" }, `/ ${agentesEnriquecidos.length}`)),
-        h("div", { className: "of-placar-sub" }, `${cat.agentes.total_buzz} no app · fila ${cat.agentes.fila}`)
-      )
-    ),
-    // 3 colunas planas: Roadmap | Saúde & PRs | Cadência 7d (ou Tiers do Roteador)
-    h(
-      "div",
-      { className: "of-placar-grid" },
-      // Roadmap fases (recolhíveis)
-      h(
-        "div",
-        { className: "of-surface of-placar-panel" },
-        h("div", { className: "of-placar-eye" }, `Roadmap · ${cat.label}`),
-        h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: "5px" } },
-          abertas.map(
-            (fase) => h(
-              "div",
-              {
-                key: fase.id,
-                className: "of-placar-fase",
-                "data-active": filtroFase === fase.id ? "true" : "false",
-                style: { "--df-acc": faseToneColor(fase) },
-                onClick: () => props.onSetFiltroFase(filtroFase === fase.id ? "todas" : fase.id)
-              },
-              h(
-                "div",
-                { style: { display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "11px" } },
-                h("span", { style: { fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, `${fase.id} · ${fase.nome}`),
-                h("span", { className: "of-mono of-muted", style: { flexShrink: 0 } }, `${fase.feitos}/${fase.total} (${fase.pct}%)`)
-              ),
-              h(
-                "div",
-                { className: "of-placar-track" },
-                h("div", { className: "of-placar-fill-p", style: { width: `${fase.pct_parcial}%` } }),
-                h("div", { className: "of-placar-fill", style: { width: `${fase.pct}%` } })
-              )
-            )
-          ),
-          abertas.length === 0 && h("div", { className: "of-muted", style: { fontSize: "11.5px", color: "var(--status-done)" } }, "Todas as fases desta categoria estão em 100%."),
-          concluidas.length > 0 && h(
-            "details",
-            { open: concluidas.some((x) => x.id === filtroFase) || void 0 },
-            h(
-              "summary",
-              { className: "of-placar-summary" },
-              h("span", null, `${concluidas.length} fase(s) concluída(s) · ${doneIds}`),
-              h("span", { className: "of-mono" }, `${doneItens}/${doneItens} ▾`)
-            ),
-            h(
-              "div",
-              { style: { display: "flex", flexDirection: "column", gap: "4px", marginTop: "5px" } },
-              concluidas.map(
-                (fase) => h(
-                  "div",
-                  {
-                    key: fase.id,
-                    className: "of-placar-fase",
-                    style: { "--df-acc": "var(--status-done)" },
-                    onClick: () => props.onSetFiltroFase(filtroFase === fase.id ? "todas" : fase.id)
-                  },
-                  h(
-                    "div",
-                    { style: { display: "flex", justifyContent: "space-between", fontSize: "11px" } },
-                    h("span", { className: "of-muted" }, `${fase.id} · ${fase.nome}`),
-                    h("span", { className: "of-mono", style: { color: "var(--status-done)" } }, `${fase.feitos}/${fase.total}`)
-                  ),
-                  h("div", { className: "of-placar-track" }, h("div", { className: "of-placar-fill", style: { width: "100%" } }))
-                )
-              )
-            )
-          )
-        )
-      ),
-      // Saúde & PRs (donut plano)
-      h(
-        "div",
-        { className: "of-surface of-placar-panel" },
-        h(
-          "div",
-          { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
-          h("div", { className: "of-placar-eye" }, "Saúde & PRs"),
-          h(
-            "div",
-            { className: "of-placar-tabs" },
-            ["abertos", "7d"].map(
-              (m) => h(
-                "button",
-                {
-                  key: m,
-                  type: "button",
-                  className: "of-placar-tab",
-                  style: { padding: "2px 6px", fontSize: "10px" },
-                  "data-active": donutModo === m ? "true" : "false",
-                  onClick: () => props.onSetDonutModo(m)
-                },
-                m === "abertos" ? "Abertos" : "7d"
-              )
-            )
-          )
-        ),
-        h(
-          "div",
-          { style: { display: "flex", alignItems: "center", gap: "14px", flex: 1 } },
-          h(
-            "div",
-            { style: { position: "relative", width: "100px", height: "100px", flexShrink: 0 } },
-            h(
-              "svg",
-              { width: 100, height: 100, viewBox: "0 0 100 100" },
-              segs.length ? segs.map((s) => {
-                const len = s.val / totalSeg * dCirc;
-                const dash = Math.max(0, len - (segs.length > 1 ? 2 : 0));
-                const node = h("circle", {
-                  key: s.label,
-                  cx: 50,
-                  cy: 50,
-                  r: dR,
-                  fill: "none",
-                  stroke: s.color,
-                  strokeWidth: 10,
-                  strokeDasharray: `${dash.toFixed(2)} ${(dCirc - dash).toFixed(2)}`,
-                  strokeDashoffset: (-dOff).toFixed(2),
-                  transform: "rotate(-90 50 50)"
-                });
-                dOff += len;
-                return node;
-              }) : h("circle", { cx: 50, cy: 50, r: dR, fill: "none", stroke: "var(--border-strong)", strokeWidth: 10 })
-            ),
-            h(
-              "div",
-              { style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" } },
-              h("span", { className: "of-mono", style: { fontSize: "16px", fontWeight: 600 } }, String(somaSegs)),
-              h("span", { className: "of-muted", style: { fontSize: "9px", textTransform: "uppercase" } }, donutModo === "abertos" ? "abertos" : "7d")
-            )
-          ),
-          h(
-            "div",
-            { style: { display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 } },
-            segs.length ? segs.map(
-              (s) => h(
-                "div",
-                { key: s.label, style: { display: "flex", justifyContent: "space-between", fontSize: "11px" } },
-                h("span", { className: "of-muted", style: { display: "inline-flex", alignItems: "center", gap: "6px" } }, h("span", { style: { width: "6px", height: "6px", borderRadius: "999px", background: s.color } }), s.label),
-                h("span", { className: "of-mono" }, String(s.val))
-              )
-            ) : h("div", { className: "of-muted", style: { fontSize: "11px", color: "var(--status-done)" } }, "Fila zerada (0 abertos)")
-          )
-        )
-      ),
-      // Cadência 7d OU Roteador Local · Tiers Reais
-      isNm ? h(
-        "div",
-        { className: "of-surface of-placar-panel" },
-        h("div", { className: "of-placar-eye" }, "Roteador Local · Tiers Reais"),
-        h(
-          "div",
-          { style: { display: "flex", flexDirection: "column", gap: "4px", fontSize: "11px" } },
-          Object.entries((router == null ? void 0 : router.tiers) || {}).map(
-            ([tier, resolved]) => h(
-              "div",
-              { key: tier, style: { display: "flex", justifyContent: "space-between", gap: "8px", padding: "4px 7px", borderRadius: "5px", border: "1px solid var(--border)", background: "var(--bg-inset)" } },
-              h("span", { className: "of-mono", style: { fontWeight: 600 } }, tier),
-              h("span", { className: "of-mono of-muted", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, String(resolved))
-            )
-          ),
-          openCircuits.length > 0 && h("div", { style: { fontSize: "10.5px", color: "var(--status-waiting)", marginTop: "3px" } }, `Circuito aberto: ${openCircuits.join(", ")}`)
-        )
-      ) : h(
-        "div",
-        { className: "of-surface of-placar-panel" },
-        h(
-          "div",
-          { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
-          h("div", { className: "of-placar-eye" }, "Cadência 7d"),
-          h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `média ${avgBar.toFixed(1)}/dia`)
-        ),
-        h(
-          "div",
-          { style: { display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "6px", height: "98px", paddingTop: "10px" } },
-          dias.length ? dias.map((d, i) => {
-            const pctH = Math.max(4, Math.round(d.qtd / maxBar * 68));
-            const isLast = i === dias.length - 1;
-            return h(
-              "div",
-              { key: d.dia, style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }, title: `${d.dia}: ${d.qtd} merges` },
-              h("span", { className: "of-mono", style: { fontSize: "9.5px", color: isLast ? "var(--status-done)" : "var(--muted-foreground)" } }, String(d.qtd)),
-              h("div", {
-                style: {
-                  width: "100%",
-                  maxWidth: "22px",
-                  height: `${pctH}px`,
-                  borderRadius: "3px 3px 0 0",
-                  background: isLast ? "var(--status-done)" : "var(--status-running)",
-                  opacity: isLast ? 1 : 0.72
-                }
-              }),
-              h("span", { className: "of-mono of-muted", style: { fontSize: "9px" } }, d.dia)
-            );
-          }) : h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Sem merges registrados nos últimos 7d.")
-        )
-      )
-    ),
-    // Agentes nativos do Buzz / NexusMind
-    h(
-      "div",
-      { className: "of-surface of-placar-panel" },
-      h(
-        "div",
-        { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
-        h("div", { className: "of-placar-eye" }, `Agentes do Buzz · ${cat.label} (${agentesEnriquecidos.length})`),
-        h("span", { className: "of-mono of-muted", style: { fontSize: "10.5px" } }, `ativos ${liveCount} · sessões <2m ${Math.max(cat.agentes.sessoes_ativas_2m, activeTurns.length)} · fila ${cat.agentes.fila}`)
-      ),
-      h(
-        "div",
-        { className: "of-placar-agents" },
-        agentesEnriquecidos.map(
-          (ag) => h(
-            "div",
-            {
-              key: ag.id,
-              className: "of-placar-ag",
-              "data-live": ag.isLiveTurn || ag.estado === "ocupada" ? "true" : "false",
-              onClick: () => {
-                var _a2;
-                return (_a2 = props.onOpenAgentDm) == null ? void 0 : _a2.call(props, { key: ag.key, pubkey: ag.pubkey, name: ag.id });
-              },
-              title: `Abrir DM com ${ag.id}${ag.provider ? ` (${ag.provider})` : ""}`
-            },
-            h(
-              "div",
-              { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "6px" } },
-              h("span", { style: { fontSize: "11.5px", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, ag.id),
-              h("span", { className: "of-dot", "data-tone": ag.isLiveTurn || ag.estado === "ocupada" ? "running" : ag.estado === "sumida" ? "waiting" : "done" })
-            ),
-            h("div", { className: "of-mono of-muted", style: { fontSize: "10px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, ag.modelo),
-            h("div", { className: "of-muted", style: { fontSize: "10.5px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, ag.liveLabel || ag.tarefa_titulo),
-            h(
-              "div",
-              { className: "of-mono of-muted", style: { display: "flex", justifyContent: "space-between", fontSize: "9.5px", marginTop: "2px" } },
-              h("span", null, ag.idade_visto_s != null ? `visto ${formatarDuracaoPlacar(ag.idade_visto_s)}` : "—"),
-              h("span", null, `${ag.hoje} sess hoje`)
-            )
-          )
-        )
-      ),
-      fallback && fallback.lista.length > 0 && h(
-        "details",
-        null,
-        h(
-          "summary",
-          { className: "of-placar-summary" },
-          h("span", null, `Fallback · PONTE_GEMINI (${fallback.lista.length} trabalhadores externos de reserva)`),
-          h("span", { className: "of-mono" }, `ocupadas ${fallback.ocupadas} · fila ${fallback.fila} ▾`)
-        ),
-        h(
-          "div",
-          { className: "of-placar-agents", style: { marginTop: "6px" } },
-          fallback.lista.map(
-            (vg) => h(
-              "div",
-              { key: vg.id, className: "of-placar-ag", style: { cursor: "default" } },
-              h(
-                "div",
-                { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } },
-                h("span", { style: { fontSize: "11px", fontWeight: 600 } }, vg.id),
-                h("span", { className: "of-dot", "data-tone": vg.estado === "ocupada" ? "running" : vg.estado === "sumida" ? "waiting" : "idle" })
-              ),
-              h("div", { className: "of-mono of-muted", style: { fontSize: "9.5px" } }, vg.modelo),
-              h("div", { className: "of-muted", style: { fontSize: "10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, vg.tarefa_titulo)
-            )
-          )
-        )
-      )
-    ),
-    // Acordeão Próximas Tarefas (1:1 com Spot-checks / Lições)
-    (modo === "completo" || modo === "complemento") && h(
-      "details",
-      { className: "of-surface", open: modo === "completo" || filtroFase !== "todas" || void 0 },
-      h(
-        "summary",
-        { style: { cursor: "pointer", padding: "9px 12px", fontSize: "12px", display: "flex", alignItems: "center", gap: "8px", listStyle: "none" } },
-        h("strong", null, "Próximas Tarefas"),
-        h("span", { className: "of-muted", style: { fontWeight: 400 } }, `· ${cat.label}${filtroFase !== "todas" ? ` (filtro ${filtroFase})` : ""}`),
-        filtroFase !== "todas" ? h("button", { type: "button", className: "of-btn", style: { marginLeft: "auto", padding: "2px 7px", fontSize: "10.5px" }, onClick: (ev) => {
-          ev.preventDefault();
-          props.onSetFiltroFase("todas");
-        } }, "Limpar filtro") : h("span", { className: "of-mono of-muted", style: { marginLeft: "auto", fontSize: "11px" } }, String(tasksFiltradas.length))
-      ),
-      h(
-        "div",
-        { style: { borderTop: "1px solid var(--border)", padding: "4px 8px 8px" } },
-        h(
-          "table",
-          { className: "of-placar-table" },
-          h("thead", null, h("tr", null, h("th", null, "Item"), h("th", null, "Fase"), h("th", null, "Estado"), h("th", null, "Dono"), h("th", null, "Nota"))),
-          h(
-            "tbody",
-            null,
-            tasksFiltradas.length ? tasksFiltradas.map(
-              (t, idx) => h(
-                "tr",
-                { key: `${t.origem}-${idx}` },
-                h("td", { style: { fontWeight: 500, minWidth: "180px" } }, t.item),
-                h("td", null, h("span", { className: "of-pill" }, t.origem)),
-                h("td", null, h("span", { className: "of-pill", "data-tone": t.estado === "andamento" ? "running" : t.estado === "bloqueado" ? "danger" : "waiting" }, t.estado)),
-                h("td", { className: "of-muted" }, t.dono),
-                h("td", { className: "of-muted", style: { fontSize: "10.5px", maxWidth: "460px" } }, t.nota)
-              )
-            ) : h("tr", null, h("td", { colSpan: 5, className: "of-muted", style: { padding: "10px 8px" } }, "Nenhum item pendente neste filtro."))
-          )
-        )
-      )
-    ),
-    modo === "completo" && f.prs.length > 0 && h(
-      "div",
-      { className: "of-surface of-placar-panel" },
-      h("div", { className: "of-placar-eye" }, `Pull Requests recentes (${f.prs.length})`),
-      h(
-        "table",
-        { className: "of-placar-table" },
-        h("thead", null, h("tr", null, h("th", null, "PR"), h("th", null, "Título"), h("th", null, "Etapa"), h("th", null, "CI"), h("th", null, "Lead"), h("th", null, "Criado"))),
-        h(
-          "tbody",
-          null,
-          f.prs.slice(0, 25).map(
-            (pr) => h(
-              "tr",
-              { key: `${pr.repo}#${pr.numero}` },
-              h("td", null, h("a", { href: pr.url, target: "_blank", rel: "noopener noreferrer", className: "of-mono", style: { color: "var(--status-running)", textDecoration: "none" } }, `#${pr.numero}`), " ", h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, pr.repo_curto)),
-              h("td", null, pr.titulo),
-              h("td", null, h("span", { className: "of-pill", "data-tone": pr.etapa === "mesclado" || pr.etapa === "aprovado" ? "ok" : pr.etapa === "ci-vermelho" ? "danger" : void 0 }, pr.etapa)),
-              h("td", null, h("span", { className: "of-pill", "data-tone": pr.ci === "success" ? "ok" : pr.ci === "failure" ? "danger" : "warn" }, pr.ci)),
-              h("td", { className: "of-mono of-muted", style: { whiteSpace: "nowrap" } }, pr.lead_fmt),
-              h("td", { className: "of-mono of-muted", style: { whiteSpace: "nowrap" } }, pr.criado_fmt)
-            )
           )
         )
       )
@@ -68459,7 +68566,7 @@ function renderFactoryUsageAndCostPage(props) {
             null,
             series.slice(0, 15).map((row) => {
               const val = usageMetric === "cost" ? row.costUsd : row.tokens;
-              const pct = seriesMetricTotal > 0 ? val / seriesMetricTotal * 100 : 0;
+              const pct2 = seriesMetricTotal > 0 ? val / seriesMetricTotal * 100 : 0;
               return h(
                 "tr",
                 {
@@ -68483,9 +68590,9 @@ function renderFactoryUsageAndCostPage(props) {
                 h(
                   "td",
                   { style: { width: "160px" } },
-                  h("div", { className: "of-bar-track", style: { marginTop: 0, height: "5px" } }, h("div", { className: "of-bar-fill", style: { width: `${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%`, background: row.color } }))
+                  h("div", { className: "of-bar-track", style: { marginTop: 0, height: "5px" } }, h("div", { className: "of-bar-fill", style: { width: `${Math.max(pct2 > 0 ? 2 : 0, Math.min(100, pct2))}%`, background: row.color } }))
                 ),
-                h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`),
+                h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, pct2 > 0 && pct2 < 1 ? "<1%" : `${Math.round(pct2)}%`),
                 h("td", { className: "of-mono of-num", style: { textAlign: "right" } }, row.unpriced && row.costUsd === 0 ? "—" : fmtMoney(row.costUsd)),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, fmtTokens$1(row.tokens)),
                 h("td", { className: "of-mono of-num of-muted", style: { textAlign: "right" } }, String(row.turns)),
@@ -74586,7 +74693,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
   return function OrgFyFactoryApp(pageProps) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I;
     const [tenant, setTenant] = React.useState("orgfy");
     const [tab, setTab] = React.useState("overview");
     const [dmAgentKey, setDmAgentKey] = React.useState("");
@@ -75022,6 +75129,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const [forgejoVivo, setForgejoVivo] = React.useState(null);
     const [forgejoErro, setForgejoErro] = React.useState(null);
     const [acaoEmCurso, setAcaoEmCurso] = React.useState(null);
+    const [boletins, setBoletins] = React.useState(null);
     const [filtroPr, setFiltroPr] = React.useState("abertos");
     const [buscaPr, setBuscaPr] = React.useState("");
     const lendoForgejoRef = React.useRef(false);
@@ -75032,6 +75140,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
       ultimaLeituraRef.current = Date.now();
+      void lerBoletins(ctx).then(setBoletins);
       try {
         setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
         setForgejoErro(null);
@@ -76983,7 +77092,9 @@ Nota: ${evidence.note}`
         alertasSlot: renderAlertas(h, montarAlertas(vivo, forgejoErro, cards, doTime, placarSnapshot, agoraMs), acoes, agoraMs),
         linhaSlot: renderLinha(h, vivo, status.forgejoSnapshot, tenant, rostos, acoes, agoraMs),
         pulsoSlot: renderPulso(h, vivo, agoraMs),
-        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes }) : null
+        qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1e3).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
+        desempenho: porAgente(boletins, repos),
+        prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null
       };
     };
     const projectTabs = [
@@ -77242,7 +77353,7 @@ Nota: ${evidence.note}`
                 h,
                 tenant,
                 isBoardTenant,
-                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now()) : effectiveStatus,
+                status: reposDaEmpresa(tenant).length ? aplicarForgejo(effectiveStatus, filtrarVivo(forgejoVivo, tenant), Date.now(), ((_w = indicadores(boletins, reposDaEmpresa(tenant), Date.now())[0]) == null ? void 0 : _w.valor) ?? null) : effectiveStatus,
                 ...slotsVivos(),
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
@@ -77620,18 +77731,18 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         item: selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
-        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant,
+        repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_y2 = status.tenantManifest) == null ? void 0 : _y2.repoId) || tenant,
         repoDetail: selectedItemDetail,
         repoLoading: selectedItemDetailLoading,
-        linkedPr: selectedItem && ((_y2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _y2.length) ? liveRepo.prs.find(
+        linkedPr: selectedItem && ((_z2 = liveRepo == null ? void 0 : liveRepo.prs) == null ? void 0 : _z2.length) ? liveRepo.prs.find(
           (pr) => pr.id === selectedItem.id || selectedItem.workKey && pr.title.toLowerCase().includes(selectedItem.workKey.toLowerCase()) || pr.title.toLowerCase().includes(selectedItem.title.slice(0, 24).toLowerCase())
         ) || null : null,
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
-        EmbeddedThread: (_A = (_z2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Thread,
-        threadChannelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
+        EmbeddedThread: (_B = (_A = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _A.ui) == null ? void 0 : _B.Thread,
+        threadChannelId: ((_C = status.tenantManifest) == null ? void 0 : _C.canal) || ((_D = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _D.canal) || null,
         relaySession: relaySnap == null ? void 0 : relaySnap.session,
         relayScope: typeof (relaySnap == null ? void 0 : relaySnap.scope) === "string" ? relaySnap.scope : null,
         onOpenInBuzz: handleOpenInBuzz,
@@ -77730,8 +77841,8 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           const ag = liveCrew.find((a) => a.key === selectedAgentKey);
           return (ag == null ? void 0 : ag.pubkey) ? telemetry.byPubkey[ag.pubkey.toLowerCase()] || null : null;
         })(),
-        TranscriptComponent: (_E = (_D = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _D.ui) == null ? void 0 : _E.Transcript,
-        channelId: ((_F = status.tenantManifest) == null ? void 0 : _F.canal) || ((_G = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _G.canal) || null,
+        TranscriptComponent: (_F = (_E = ctx == null ? void 0 : ctx.agents) == null ? void 0 : _E.ui) == null ? void 0 : _F.Transcript,
+        channelId: ((_G = status.tenantManifest) == null ? void 0 : _G.canal) || ((_H = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _H.canal) || null,
         onOpenDm: handleOpenAgentDmInBuzz,
         onSessionAction: handleAgentSessionAction,
         onClose: () => setSelectedAgentKey(null)
@@ -77760,7 +77871,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           status,
           telemetry,
           masterAgentName,
-          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_H = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _H.pubkey) || "",
+          masterAgentPubkey: (masterLive == null ? void 0 : masterLive.pubkey) || ((_I = holding == null ? void 0 : holding.ceoHolding) == null ? void 0 : _I.pubkey) || "",
           masterTurn,
           pendingApprovals,
           inboxCount,
@@ -78504,10 +78615,12 @@ export {
   getTelemetrySnapshot,
   hexToNpub,
   hydrateIssueDetail,
+  indicadores,
   inject,
   insertOrgfyPickerEntry,
   isAgentTurnActive,
   isUnsupportedAgentModel,
+  lerBoletins,
   linhaDeProducao,
   listActiveLocks,
   listBuzzDocs,
@@ -78529,10 +78642,12 @@ export {
   parseOrgfyCardStructure,
   parseOrgfyMessageContext,
   parseSnapshotEsteira,
+  partesDoBoletim,
   particionarFasesPlacar,
   pedirAoForgejo,
   persistMcpDiscovery,
   placarComForgejo,
+  porAgente,
   readBuzzFocusState,
   readBuzzLiveTelemetry,
   readPainelOrgfy,
@@ -78547,6 +78662,8 @@ export {
   renderLinha,
   renderPrsVivos,
   renderPulso,
+  renderQualidade,
+  renderSelo,
   renderTabelaPrs,
   renderTurno,
   requestModelFailover,
