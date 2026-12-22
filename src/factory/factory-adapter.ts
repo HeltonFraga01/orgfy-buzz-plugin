@@ -2,7 +2,7 @@
 import type { Context } from "@buzz/author";
 import { FABRICA_STATUS_SCRIPT_PATH, getControlePath, joinHome } from "../config";
 import { fetchKpisEsteira } from "../services/kpi-service";
-import { fetchLiveKanbanCards, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
+import { fetchLiveKanbanCards, fetchLiveKanbanSnapshot, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
 import { findBuzzChannelIdByName } from "../services/buzz-channel-live";
 import { getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 
@@ -1196,9 +1196,20 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
   };
 
   // Mescla snapshot real do coordenador (esteira-minima-state.json) para refletir open_prs e open_issues reais no 3D e no WIP
+  // Quando o Forgejo e a fonte autoritativa (kanban-forgejo.json ativo), nao injetar openIssuesRaw legados
+  // em issueBacklogItems/issueActiveItems para evitar estado inconsistente.
+  const forgejoView = await fetchLiveKanbanSnapshot(ctx);
+  const forgejoAuthoritative = forgejoView.sources?.kanban_forgejo === true;
+
   const boardSnap = esteiraState?.board_snapshot && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
   const openPrsRaw: any[] = Array.isArray(boardSnap?.open_prs) ? boardSnap.open_prs : [];
-  const openIssuesRaw: any[] = Array.isArray(boardSnap?.open_issues) ? boardSnap.open_issues : [];
+  let openIssuesRaw: any[] = Array.isArray(boardSnap?.open_issues) ? boardSnap.open_issues : [];
+
+  // Se o Forgejo e autoridade, limpar openIssuesRaw legado para evitar injetar em issueBacklogItems/issueActiveItems
+  if (forgejoAuthoritative) {
+    openIssuesRaw = [];
+  }
+
   const despachosMap: Record<string, any> = esteiraState?.despachos && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
   const openPrIssueIds = new Set(
     openPrsRaw.map((p) => String(p?.issue_id || "").toLowerCase()).filter(Boolean)

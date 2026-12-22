@@ -10136,7 +10136,7 @@ function describeOrgfyRole(papelRaw) {
   return map[p] || { funcao: p ? `Agente · ${p}` : "Agente da Esteira", categoria: "execucao" };
 }
 async function hydrateFactoryStatusFromFiles(ctx, slug) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L, _M;
   const base = buildEmptyFactoryStatus(slug);
   const host = ctx == null ? void 0 : ctx.host;
   const stateRelPath = slug === "orgfy" ? ".esteira/estado/esteira-minima-state.json" : `.esteira/estado/esteira-minima-${slug}-state.json`;
@@ -10442,9 +10442,14 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     }
     return false;
   };
+  const forgejoView = await fetchLiveKanbanSnapshot(ctx);
+  const forgejoAuthoritative = ((_s = forgejoView.sources) == null ? void 0 : _s.kanban_forgejo) === true;
   const boardSnap = (esteiraState == null ? void 0 : esteiraState.board_snapshot) && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
   const openPrsRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_prs) ? boardSnap.open_prs : [];
-  const openIssuesRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_issues) ? boardSnap.open_issues : [];
+  let openIssuesRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_issues) ? boardSnap.open_issues : [];
+  if (forgejoAuthoritative) {
+    openIssuesRaw = [];
+  }
   const despachosMap = (esteiraState == null ? void 0 : esteiraState.despachos) && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
   const openPrIssueIds = new Set(
     openPrsRaw.map((p) => String((p == null ? void 0 : p.issue_id) || "").toLowerCase()).filter(Boolean)
@@ -10608,7 +10613,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     inProgressSeen.add(k);
     inProgress.push(w);
   }
-  const wipLimit = Number(((_s = controle == null ? void 0 : controle.limits) == null ? void 0 : _s.prsAbertos) ?? 6);
+  const wipLimit = Number(((_t = controle == null ? void 0 : controle.limits) == null ? void 0 : _t.prsAbertos) ?? 6);
   const realOpenPrs = openPrsRaw.length;
   const wipHolding = realOpenPrs >= wipLimit;
   const wipNote = wipHolding ? `WIP bloqueando novos despachos: ${realOpenPrs} PRs abertos (limite configurado: ${wipLimit})` : null;
@@ -10639,10 +10644,10 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   }
   mergeDurationsMs.sort((a, b) => a - b);
   const medianMergeMs7d = mergeDurationsMs.length > 0 ? mergeDurationsMs[Math.floor(mergeDurationsMs.length / 2)] : null;
-  const kpiMergedToday = Number(((_v = (_u = (_t = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _t.vazao_por_tenant) == null ? void 0 : _u[slug]) == null ? void 0 : _v.hoje) ?? (slug === "orgfy" ? (_w = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _w.vazao_hoje : 0) ?? 0);
+  const kpiMergedToday = Number(((_w = (_v = (_u = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _u.vazao_por_tenant) == null ? void 0 : _v[slug]) == null ? void 0 : _w.hoje) ?? (slug === "orgfy" ? (_x2 = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _x2.vazao_hoje : 0) ?? 0);
   const realMergesToday = Math.max(stateMergedToday, Number.isFinite(kpiMergedToday) ? kpiMergedToday : 0);
   const kpiMerged7d = Number(
-    ((_z2 = (_y2 = (_x2 = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _x2.vazao_por_tenant) == null ? void 0 : _y2[slug]) == null ? void 0 : _z2["7d"]) ?? (slug === "orgfy" ? ((_A = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _A.merges_7d) ?? ((_B = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _B.vazao_7d) : void 0) ?? recent.length
+    ((_A = (_z2 = (_y2 = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _y2.vazao_por_tenant) == null ? void 0 : _z2[slug]) == null ? void 0 : _A["7d"]) ?? (slug === "orgfy" ? ((_B = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _B.merges_7d) ?? ((_C = kpis == null ? void 0 : kpis.fluxo) == null ? void 0 : _C.vazao_7d) : void 0) ?? recent.length
   );
   const realMerged7d = Math.max(stateMerged7d, Number.isFinite(kpiMerged7d) ? kpiMerged7d : 0);
   const mergeFailuresCount = (esteiraState == null ? void 0 : esteiraState.merge_failures) && typeof esteiraState.merge_failures === "object" ? Object.keys(esteiraState.merge_failures).length : 0;
@@ -10655,16 +10660,16 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     loopState: killSwitch ? "stopped" : drainOn ? "draining" : inProgress.length > 0 || runningList.length > 0 ? "building" : "idle",
     pausedReason: (controle == null ? void 0 : controle.pausedReason) || null,
     limits: {
-      maxConcurrentSessions: Number(((_C = controle == null ? void 0 : controle.limits) == null ? void 0 : _C.agentes) ?? 4),
-      maxMergesPerDay: Number(((_D = controle == null ? void 0 : controle.limits) == null ? void 0 : _D.mergesDia) ?? 20),
-      dailyBudget: { usd: Number(((_E = controle == null ? void 0 : controle.limits) == null ? void 0 : _E.gastoDiaUsd) ?? 50) },
-      pauseAfterConsecutiveFailures: Number(((_F = controle == null ? void 0 : controle.limits) == null ? void 0 : _F.falhasSeguidas) ?? 3),
+      maxConcurrentSessions: Number(((_D = controle == null ? void 0 : controle.limits) == null ? void 0 : _D.agentes) ?? 4),
+      maxMergesPerDay: Number(((_E = controle == null ? void 0 : controle.limits) == null ? void 0 : _E.mergesDia) ?? 20),
+      dailyBudget: { usd: Number(((_F = controle == null ? void 0 : controle.limits) == null ? void 0 : _F.gastoDiaUsd) ?? 50) },
+      pauseAfterConsecutiveFailures: Number(((_G = controle == null ? void 0 : controle.limits) == null ? void 0 : _G.falhasSeguidas) ?? 3),
       autoMerge: Boolean((controle == null ? void 0 : controle.autoMerge) ?? false),
       mergePolicy: (controle == null ? void 0 : controle.mergePolicy) === "fast" ? "fast" : "strict"
     },
     spendToday: {
-      tokens: Number(((_G = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _G.tokens_hoje) ?? 0),
-      usd: Number(((_H = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _H.custo_hoje_usd) ?? 0)
+      tokens: Number(((_H = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _H.tokens_hoje) ?? 0),
+      usd: Number(((_I = kpis == null ? void 0 : kpis.economia) == null ? void 0 : _I.custo_hoje_usd) ?? 0)
     },
     mergesToday: realMergesToday,
     stats: {
@@ -10707,8 +10712,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
     orgfyVision: {
       projectMd: projectMd ? projectMd.slice(0, 2400) : null,
       agentsMd: agentsMd ? agentsMd.slice(0, 2400) : null,
-      invariantes: Array.isArray((_I = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _I.invariantes) ? boardJson.protocolo_governanca.invariantes : [],
-      cadeiaComando: Array.isArray((_J = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _J.cadeia_comando) ? boardJson.protocolo_governanca.cadeia_comando : [],
+      invariantes: Array.isArray((_J = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _J.invariantes) ? boardJson.protocolo_governanca.invariantes : [],
+      cadeiaComando: Array.isArray((_K = boardJson == null ? void 0 : boardJson.protocolo_governanca) == null ? void 0 : _K.cadeia_comando) ? boardJson.protocolo_governanca.cadeia_comando : [],
       fluxoEscalada: (boardJson == null ? void 0 : boardJson.fluxo_escalada) && typeof boardJson.fluxo_escalada === "object" ? boardJson.fluxo_escalada : {},
       regrasProbatorias: Object.entries((regrasJson == null ? void 0 : regrasJson.regras) || {}).map(([id, r]) => ({
         id,
@@ -10720,8 +10725,8 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
       canalBuzz: typeof (empresaJson == null ? void 0 : empresaJson.canal) === "string" ? empresaJson.canal : null,
       papeis: (empresaJson == null ? void 0 : empresaJson.papeis) && typeof empresaJson.papeis === "object" ? empresaJson.papeis : {}
     },
-    lastTickAt: ((_K = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _K.timestamp) ? Number(esteiraState.ultimo_ciclo.timestamp) < 1e12 ? Number(esteiraState.ultimo_ciclo.timestamp) * 1e3 : Number(esteiraState.ultimo_ciclo.timestamp) : Date.now(),
-    coordenador: !killSwitch && (slug === "board" || Boolean((_L = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _L.timestamp)) ? "ativo" : "parado",
+    lastTickAt: ((_L = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _L.timestamp) ? Number(esteiraState.ultimo_ciclo.timestamp) < 1e12 ? Number(esteiraState.ultimo_ciclo.timestamp) * 1e3 : Number(esteiraState.ultimo_ciclo.timestamp) : Date.now(),
+    coordenador: !killSwitch && (slug === "board" || Boolean((_M = esteiraState == null ? void 0 : esteiraState.ultimo_ciclo) == null ? void 0 : _M.timestamp)) ? "ativo" : "parado",
     kpis: kpis ? {
       disponivel: true,
       gerado_em: kpis.gerado_em || null,
