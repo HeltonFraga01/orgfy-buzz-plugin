@@ -626,14 +626,18 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const forgejoErroRef = React.useRef<string | null>(null);
     const esperaForgejoRef = React.useRef<number>(0);
     const ultimaLeituraRef = React.useRef<number>(0);
+    const releituraRef = React.useRef<any>(undefined);
     const lerForgejo = React.useCallback(async () => {
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
       ultimaLeituraRef.current = Date.now();
       void lerBoletins(ctx).then(setBoletins);
       try {
-        setForgejoVivo((await pedirAoForgejo(ctx, { acao: "ler" })) as ForgejoVivo);
-        setForgejoErro(null);
+        const lido = (await pedirAoForgejo(ctx, { acao: "ler" })) as ForgejoVivo;
+        setForgejoVivo(lido.lido_em ? lido : null);
+        setForgejoErro(lido.erro_leitura || null);
+        clearTimeout(releituraRef.current);
+        if (lido.coletando) releituraRef.current = setTimeout(() => void lerForgejo(), 6000);
         forgejoErroRef.current = null;
         esperaForgejoRef.current = 0;
       } catch (err: any) {
@@ -652,7 +656,10 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const t = setInterval(() => {
         if ((typeof document === "undefined" || !document.hidden) && Date.now() - ultimaLeituraRef.current >= esperaForgejoRef.current) void lerForgejo();
       }, 30000);
-      return () => clearInterval(t);
+      return () => {
+        clearInterval(t);
+        clearTimeout(releituraRef.current);
+      };
     }, [tab, lerForgejo]);
 
     const refreshInFlightRef = React.useRef<boolean>(false);
