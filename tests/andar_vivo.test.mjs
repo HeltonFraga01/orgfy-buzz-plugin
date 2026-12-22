@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CABEM, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, placas, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { CABEM, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -15,6 +15,12 @@ function status(abertos = ABERTOS, x = {}) {
   const s = { ...buildEmptyFactoryStatus("orgfy"), forgejoSnapshot: { cards: CARDS }, backlog: CARDS.map((c) => ({ id: c.id, title: c.titulo, stage: "candidate", step: "intake" })), tenantManifest: { nome: "OrgFy", agentes: AGENTES } };
   return statusEmTodasAsAbas(aplicarForgejo(s, v, AGORA), v, AGORA);
 }
+function cena(st, telemetria, demo) {
+  const a = adaptStatusFor3D(st, [], telemetria, demo);
+  let layout;
+  const scene = sceneOf({ f: a.f, pipeline: a.pipeline, esteira: a.esteira, sessions: a.sessions, pmSessionId: null, workshopRoster: a.workshopRoster }, null, (d) => (layout = workshopLayout(4, d, null)).stations);
+  return { scene, layout };
+}
 
 describe("Andar 3D com a linha do Forgejo", () => {
   it("cada PR fica na estação do estado dele, e a caixa abre a ficha certa", () => {
@@ -25,8 +31,20 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual([st.andar.ideias, st.andar.naMainHoje, st.andar.esperandoVoce, st.andar.main, st.andar.parada], [1, 1, 1, "verde", false]);
   });
 
+  it("agente ligado sem turno não aparece trabalhando", () => {
+    const de = (t) => cena(status(), t).scene.agents.filter((a) => a.role === "builder").map((a) => [a.sessionId, a.status]);
+    assert.deepEqual(de(undefined), [["a0", "blocked"], ["a1", "idle"]]);
+    const turno = { agentPubkey: AGENTES[1].pubkey, state: "working", startedAt: AGORA, stepLabel: "shell" };
+    assert.deepEqual(de({ activeTurns: [turno], byPubkey: { [AGENTES[1].pubkey]: turno } })[1], ["a1", "working"]);
+  });
+
+  it("revisor só está na mesa quando há PR para ler", () => {
+    const tem = (st) => cena(st).scene.agents.some((a) => a.role === "reviewer");
+    assert.deepEqual([tem(status()), tem(status([ABERTOS[0]]))], [true, false]);
+  });
+
   it("caixas não se sobrepõem, ficam dentro do galpão e o excesso só conta na placa", () => {
-    const layout = workshopLayout(4, {}, null);
+    const { layout } = cena(status());
     const muitas = Object.keys(CABEM).flatMap((lugar) => Array.from({ length: 9 }, (_, i) => ({ id: `${lugar}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "" })));
     const postas = caixasNoLugar(layout, muitas), b = layout.bounds;
     assert.equal(postas.length, Object.values(CABEM).reduce((a, n) => a + n, 0));
@@ -35,5 +53,22 @@ describe("Andar 3D com a linha do Forgejo", () => {
       for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 0.45, `${p.caixa.id} em cima de ${q.caixa.id}`);
     }
     assert.equal(placas(layout, { ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
+  });
+
+  it("legenda diz os mesmos números e avisa main vermelha e despachante parado", () => {
+    assert.equal(sceneSummary(cena(status()).scene), "1 em ideia, 1 pronto, 1 na fila do CI, 1 com CI rodando, 3 no conserto, 1 em revisão, 1 aprovado, 1 na main hoje, 1 esperando você.");
+    const ruim = status(ABERTOS, { despachante: false });
+    ruim.andar.main = "vermelha";
+    assert.match(sceneSummary(cena(ruim).scene), /main está vermelha.*despachante parou/);
+  });
+
+  it("sem leitura do Forgejo a cena não inventa trabalho", () => {
+    assert.equal(sceneSummary(cena({ ...status(), andar: undefined, quadro: undefined, inProgress: [] }).scene), "Nada na linha agora.");
+  });
+
+  it("a simulação passa por fila, CI, conserto, revisão e main sem mexer nos números reais", () => {
+    const lugar = (n) => adaptStatusFor3D(status([]), [], undefined, n).esteira.caixas.find((c) => c.titulo === "Demonstração")?.lugar;
+    assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), [undefined, "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", undefined]);
+    assert.equal(adaptStatusFor3D(status([]), [], undefined, null).esteira.naMainHoje, 1);
   });
 });
