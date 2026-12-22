@@ -22074,9 +22074,12 @@ function renderFactoryOverviewPanel(props) {
             ...status.inProgress.filter((w) => w.stage === "failed" || w.stage === "reverted"),
             ...status.recent
           ].slice(0, 6);
+          const regrasDoRsi = ((_a2 = status.orgfyVision) == null ? void 0 : _a2.regrasProbatorias) || [];
+          const porEstado = /* @__PURE__ */ new Map();
+          for (const r of regrasDoRsi) porEstado.set(r.status.toLowerCase(), (porEstado.get(r.status.toLowerCase()) || 0) + 1);
           const lessonsList = [
-            ...(((_a2 = status.orgfyVision) == null ? void 0 : _a2.invariantes) || []).map((inv, idx) => ({ id: `inv-${idx}`, text: inv, kind: "invariante" })),
-            ...(((_b2 = status.orgfyVision) == null ? void 0 : _b2.regrasProbatorias) || []).map((r) => ({ id: r.id, text: `${r.id}: ${r.descricao} (${r.cardsAvaliados}/${r.janelaAlvo})`, kind: "probatoria" }))
+            ...(((_b2 = status.orgfyVision) == null ? void 0 : _b2.invariantes) || []).map((inv, idx) => ({ id: `inv-${idx}`, text: inv, kind: "invariante" })),
+            ...regrasDoRsi.filter((r) => /^(ativa|aprovada|promovida|probat)/i.test(r.status)).map((r) => ({ id: r.id, text: `${r.id}: ${r.descricao} (${r.cardsAvaliados}/${r.janelaAlvo})`, kind: "probatoria" }))
           ];
           const todayIso = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
           const waitingFounder = status.held.length + status.inProgress.filter((w) => w.stage === "escalated").length;
@@ -22256,6 +22259,7 @@ function renderFactoryOverviewPanel(props) {
               h(
                 "div",
                 { style: { borderTop: "1px solid var(--border)", padding: "10px 12px", display: "flex", flexDirection: "column", gap: "6px" } },
+                regrasDoRsi.length > 0 && h("div", { className: "of-muted", "data-regras-rsi": String(regrasDoRsi.length), style: { fontSize: "11.5px" } }, `O RSI registrou ${regrasDoRsi.length} regras: ${[...porEstado].map(([e, n]) => `${n} ${n === 1 ? e : `${e}s`}`).join(", ")}. Aqui aparecem só as que valem.`),
                 lessonsList.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, "Nenhuma lição registrada ainda.") : lessonsList.map(
                   (ls) => h(
                     "div",
@@ -22406,7 +22410,7 @@ function renderFactoryOverviewPanel(props) {
                   });
                   const fora = scorecardView === "pairs" ? [] : foraDoApp(vivoSc, tenantAgents.map((a) => a.name), scorecardView === "reviewers" ? "revisor" : "executor");
                   if (vivoSc) filteredAgents.sort((a, b) => Number(Boolean(findPainelAgente(b.name, b.pubkey))) - Number(Boolean(findPainelAgente(a.name, a.pubkey))));
-                  const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde * 1e3).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor confirmado ficam fora das linhas.`) : null;
+                  const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde * 1e3).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor único confirmado ficam fora das linhas, então o FPY de cada um tende a parecer melhor do que o geral.`) : null;
                   if (vivoSc && scorecardView === "pairs") {
                     return h(
                       "div",
@@ -22467,184 +22471,189 @@ function renderFactoryOverviewPanel(props) {
                       h(
                         "tbody",
                         null,
-                        filteredAgents.map((ag) => {
-                          const pkLower = (ag.pubkey || "").toLowerCase();
-                          const liveMatch = crewList.find((c) => {
-                            var _a4;
-                            return c.key === ag.agentKey || pkLower && ((_a4 = c.pubkey) == null ? void 0 : _a4.toLowerCase()) === pkLower;
-                          });
-                          const liveTurn = pkLower && (telemetry == null ? void 0 : telemetry.byPubkey) ? telemetry.byPubkey[pkLower] : null;
-                          const presence = pkLower && (telemetry == null ? void 0 : telemetry.presenceByPubkey) ? telemetry.presenceByPubkey[pkLower] : void 0;
-                          const evRow = modelEvalByName.get(ag.name.toLowerCase());
-                          const modelName = (liveMatch == null ? void 0 : liveMatch.model) || ag.model || PT_BR.labels.unavailable;
-                          const modelShort = modelName.includes("/") ? modelName.split("/").pop().toLowerCase() : modelName.toLowerCase();
-                          const usage = costByModel.get(modelName.toLowerCase()) || costByModel.get(modelShort);
-                          return h(
-                            "tr",
-                            { key: ag.agentKey || ag.name },
-                            h(
-                              "td",
-                              { style: { fontWeight: 600 } },
+                        ...((linhas, externos) => {
+                          const n = vivoSc ? filteredAgents.filter((a) => findPainelAgente(a.name, a.pubkey)).length : 0;
+                          return [...linhas.slice(0, n), ...externos, ...linhas.slice(n)];
+                        })(
+                          filteredAgents.map((ag) => {
+                            const pkLower = (ag.pubkey || "").toLowerCase();
+                            const liveMatch = crewList.find((c) => {
+                              var _a4;
+                              return c.key === ag.agentKey || pkLower && ((_a4 = c.pubkey) == null ? void 0 : _a4.toLowerCase()) === pkLower;
+                            });
+                            const liveTurn = pkLower && (telemetry == null ? void 0 : telemetry.byPubkey) ? telemetry.byPubkey[pkLower] : null;
+                            const presence = pkLower && (telemetry == null ? void 0 : telemetry.presenceByPubkey) ? telemetry.presenceByPubkey[pkLower] : void 0;
+                            const evRow = modelEvalByName.get(ag.name.toLowerCase());
+                            const modelName = (liveMatch == null ? void 0 : liveMatch.model) || ag.model || PT_BR.labels.unavailable;
+                            const modelShort = modelName.includes("/") ? modelName.split("/").pop().toLowerCase() : modelName.toLowerCase();
+                            const usage = costByModel.get(modelName.toLowerCase()) || costByModel.get(modelShort);
+                            return h(
+                              "tr",
+                              { key: ag.agentKey || ag.name },
                               h(
-                                "button",
-                                {
-                                  type: "button",
-                                  "data-agent-profile-trigger": ag.name,
-                                  title: `Abrir perfil de ${ag.name} na coluna lateral`,
-                                  style: {
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "8px",
-                                    border: "none",
-                                    background: "transparent",
-                                    color: "inherit",
-                                    font: "inherit",
-                                    padding: 0,
-                                    cursor: props.onOpenAgentProfile ? "pointer" : "default",
-                                    textAlign: "left"
-                                  },
-                                  onClick: () => {
-                                    var _a4;
-                                    return (_a4 = props.onOpenAgentProfile) == null ? void 0 : _a4.call(props, { key: ag.agentKey, pubkey: ag.pubkey, name: ag.name });
-                                  }
-                                },
-                                (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", {
-                                  src: liveMatch.picture,
-                                  alt: ag.name,
-                                  style: {
-                                    width: "24px",
-                                    height: "24px",
-                                    borderRadius: "6px",
-                                    objectFit: "cover",
-                                    border: liveTurn ? "1.5px solid var(--status-running)" : "1px solid var(--border)",
-                                    flexShrink: 0
-                                  }
-                                }) : h("span", { className: "of-dot", "data-tone": liveTurn ? liveTurn.state === "error" ? "failed" : "running" : ag.inBuzz ? "done" : "idle" }),
-                                h("span", null, ag.name)
-                              )
-                            ),
-                            h(
-                              "td",
-                              null,
-                              h("div", { style: { fontSize: "11.5px" } }, ag.funcao),
-                              h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `${ag.papel} · ${ag.parallelism}x`)
-                            ),
-                            ...(() => {
-                              const pa = findPainelAgente(ag.name, ag.pubkey);
-                              if (scorecardView === "builders") {
-                                const ex = pa == null ? void 0 : pa.executor;
-                                return [
-                                  h("td", { key: "c", className: "of-mono of-num" }, (ex == null ? void 0 : ex.cards_entregues) != null ? String(ex.cards_entregues) : "—"),
-                                  h("td", { key: "f", className: "of-mono of-num" }, fmtPct(ex == null ? void 0 : ex.fpy_pct)),
-                                  h("td", { key: "d", className: "of-mono of-num" }, fmtMin(ex == null ? void 0 : ex.lead_time_despacho_pr_s)),
-                                  h("td", { key: "r", className: "of-mono of-num" }, (ex == null ? void 0 : ex.retrabalho_rodadas) != null ? String(ex.retrabalho_rodadas) : "—")
-                                ];
-                              }
-                              if (scorecardView === "reviewers") {
-                                const rv = pa == null ? void 0 : pa.revisor;
-                                const ciGateS = rv == null ? void 0 : rv.tempo_ci_verde_gate_s;
-                                const ciColor = typeof ciGateS === "number" ? ciGateS < metaCiGateS ? "var(--status-done)" : "var(--status-failed)" : void 0;
-                                return [
-                                  h("td", { key: "g", className: "of-mono of-num" }, (rv == null ? void 0 : rv.gates_emitidos) != null ? String(rv.gates_emitidos) : "—"),
-                                  h("td", { key: "t", className: "of-mono of-num", style: ciColor ? { color: ciColor, fontWeight: 600 } : void 0 }, fmtMin(ciGateS)),
-                                  h("td", { key: "fp", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_positivo) != null ? String(rv.falso_positivo) : "—"),
-                                  h("td", { key: "fn", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_negativo) != null ? String(rv.falso_negativo) : "—")
-                                ];
-                              }
-                              return [];
-                            })(),
-                            h(
-                              "td",
-                              null,
-                              h("div", { className: "of-mono", style: { fontSize: "11.5px" } }, modelName),
-                              h(
-                                "div",
-                                { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
-                                h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, (liveMatch == null ? void 0 : liveMatch.provider) || ag.provider || "buzz"),
-                                (evRow == null ? void 0 : evRow.toolcall_eval) && !modelName.startsWith("tier/") && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
-                                (() => {
-                                  const nivel = ((economia == null ? void 0 : economia.por_tier) || []).find((t) => t.tier === modelName);
-                                  return nivel && h("span", { className: "of-pill", "data-tone": nivel.taxa_sucesso_pct >= 95 ? "done" : nivel.taxa_sucesso_pct >= 80 ? "waiting" : "failed", title: `${nivel.ok_requisicoes} de ${nivel.requisicoes} chamadas do nível deram certo, contando novas tentativas`, style: { fontSize: "9.5px", padding: "0 5px" } }, `${Math.round(nivel.taxa_sucesso_pct)}% das chamadas`);
-                                })(),
-                                (() => {
-                                  const uso = ((economia == null ? void 0 : economia.por_agente) || []).find((a) => a.agente === ag.name);
-                                  return uso && h("span", { className: "of-mono of-muted", title: `${uso.sessoes_24h} sessões em 24 h`, style: { fontSize: "10px" } }, `${fmtTokens$2(uso.tokens_estimados)} tokens em 24 h`);
-                                })(),
-                                usage && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
-                              )
-                            ),
-                            h(
-                              "td",
-                              null,
-                              liveTurn ? h(
-                                "div",
-                                { style: { display: "flex", flexDirection: "column", gap: "2px" } },
-                                h("span", { className: "of-pill", "data-tone": liveTurn.state === "error" ? "failed" : "running", style: { width: "fit-content", fontSize: "10px" } }, "⚡ Respondendo"),
-                                h("span", { className: "of-mono of-muted", style: { fontSize: "10px", maxWidth: "170px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: liveTurn.stepLabel }, liveTurn.stepLabel)
-                              ) : h(
-                                "span",
-                                { className: "of-pill", "data-tone": presence === "online" || ag.inBuzz ? "done" : "waiting", style: { fontSize: "10px" } },
-                                presence === "online" ? "Online" : ag.inBuzz ? "Disponível" : "A provisionar"
-                              )
-                            ),
-                            h(
-                              "td",
-                              null,
-                              h(
-                                "div",
-                                { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-                                props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+                                "td",
+                                { style: { fontWeight: 600 } },
+                                h(
                                   "button",
                                   {
                                     type: "button",
-                                    className: "of-btn",
-                                    "data-variant": "ghost",
-                                    title: `Ver atividade / Transcript de ${ag.name}`,
-                                    style: { padding: "2px 6px", fontSize: "10.5px" },
+                                    "data-agent-profile-trigger": ag.name,
+                                    title: `Abrir perfil de ${ag.name} na coluna lateral`,
+                                    style: {
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "8px",
+                                      border: "none",
+                                      background: "transparent",
+                                      color: "inherit",
+                                      font: "inherit",
+                                      padding: 0,
+                                      cursor: props.onOpenAgentProfile ? "pointer" : "default",
+                                      textAlign: "left"
+                                    },
                                     onClick: () => {
                                       var _a4;
-                                      return props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
+                                      return (_a4 = props.onOpenAgentProfile) == null ? void 0 : _a4.call(props, { key: ag.agentKey, pubkey: ag.pubkey, name: ag.name });
                                     }
                                   },
-                                  "Atividade"
-                                ),
-                                props.onOpenAgentProfile && ag.pubkey && h(
-                                  "button",
-                                  {
-                                    type: "button",
-                                    className: "of-btn",
-                                    "data-variant": "ghost",
-                                    style: { padding: "2px 6px", fontSize: "10.5px" },
-                                    onClick: () => props.onOpenAgentProfile({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
-                                  },
-                                  "Perfil"
-                                ),
-                                onOpenAgentDm && ag.pubkey && h(
-                                  "button",
-                                  {
-                                    type: "button",
-                                    className: "of-btn",
-                                    "data-variant": "ghost",
-                                    style: { padding: "2px 6px", fontSize: "10.5px", color: "var(--primary)" },
-                                    onClick: () => onOpenAgentDm({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
-                                  },
-                                  "DM ↗"
+                                  (liveMatch == null ? void 0 : liveMatch.picture) ? h("img", {
+                                    src: liveMatch.picture,
+                                    alt: ag.name,
+                                    style: {
+                                      width: "24px",
+                                      height: "24px",
+                                      borderRadius: "6px",
+                                      objectFit: "cover",
+                                      border: liveTurn ? "1.5px solid var(--status-running)" : "1px solid var(--border)",
+                                      flexShrink: 0
+                                    }
+                                  }) : h("span", { className: "of-dot", "data-tone": liveTurn ? liveTurn.state === "error" ? "failed" : "running" : ag.inBuzz ? "done" : "idle" }),
+                                  h("span", null, ag.name)
+                                )
+                              ),
+                              h(
+                                "td",
+                                null,
+                                h("div", { style: { fontSize: "11.5px" } }, ag.funcao),
+                                h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `${ag.papel} · ${ag.parallelism}x`)
+                              ),
+                              ...(() => {
+                                const pa = findPainelAgente(ag.name, ag.pubkey);
+                                if (scorecardView === "builders") {
+                                  const ex = pa == null ? void 0 : pa.executor;
+                                  return [
+                                    h("td", { key: "c", className: "of-mono of-num" }, (ex == null ? void 0 : ex.cards_entregues) != null ? String(ex.cards_entregues) : "—"),
+                                    h("td", { key: "f", className: "of-mono of-num" }, fmtPct(ex == null ? void 0 : ex.fpy_pct)),
+                                    h("td", { key: "d", className: "of-mono of-num" }, fmtMin(ex == null ? void 0 : ex.lead_time_despacho_pr_s)),
+                                    h("td", { key: "r", className: "of-mono of-num" }, (ex == null ? void 0 : ex.retrabalho_rodadas) != null ? String(ex.retrabalho_rodadas) : "—")
+                                  ];
+                                }
+                                if (scorecardView === "reviewers") {
+                                  const rv = pa == null ? void 0 : pa.revisor;
+                                  const ciGateS = rv == null ? void 0 : rv.tempo_ci_verde_gate_s;
+                                  const ciColor = typeof ciGateS === "number" ? ciGateS < metaCiGateS ? "var(--status-done)" : "var(--status-failed)" : void 0;
+                                  return [
+                                    h("td", { key: "g", className: "of-mono of-num" }, (rv == null ? void 0 : rv.gates_emitidos) != null ? String(rv.gates_emitidos) : "—"),
+                                    h("td", { key: "t", className: "of-mono of-num", style: ciColor ? { color: ciColor, fontWeight: 600 } : void 0 }, fmtMin(ciGateS)),
+                                    h("td", { key: "fp", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_positivo) != null ? String(rv.falso_positivo) : "—"),
+                                    h("td", { key: "fn", className: "of-mono of-num" }, (rv == null ? void 0 : rv.falso_negativo) != null ? String(rv.falso_negativo) : "—")
+                                  ];
+                                }
+                                return [];
+                              })(),
+                              h(
+                                "td",
+                                null,
+                                h("div", { className: "of-mono", style: { fontSize: "11.5px" } }, modelName),
+                                h(
+                                  "div",
+                                  { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
+                                  h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, (liveMatch == null ? void 0 : liveMatch.provider) || ag.provider || "buzz"),
+                                  (evRow == null ? void 0 : evRow.toolcall_eval) && !modelName.startsWith("tier/") && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
+                                  (() => {
+                                    const nivel = ((economia == null ? void 0 : economia.por_tier) || []).find((t) => t.tier === modelName);
+                                    return nivel && h("span", { className: "of-pill", "data-tone": nivel.taxa_sucesso_pct >= 95 ? "done" : nivel.taxa_sucesso_pct >= 80 ? "waiting" : "failed", title: `${nivel.ok_requisicoes} de ${nivel.requisicoes} chamadas do nível deram certo, contando novas tentativas`, style: { fontSize: "9.5px", padding: "0 5px" } }, `${Math.round(nivel.taxa_sucesso_pct)}% das chamadas`);
+                                  })(),
+                                  (() => {
+                                    const uso = ((economia == null ? void 0 : economia.por_agente) || []).find((a) => a.agente === ag.name);
+                                    return uso && h("span", { className: "of-mono of-muted", title: `${uso.sessoes_24h} sessões em 24 h`, style: { fontSize: "10px" } }, `${fmtTokens$2(uso.tokens_estimados)} tokens em 24 h`);
+                                  })(),
+                                  usage && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
+                                )
+                              ),
+                              h(
+                                "td",
+                                null,
+                                liveTurn ? h(
+                                  "div",
+                                  { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+                                  h("span", { className: "of-pill", "data-tone": liveTurn.state === "error" ? "failed" : "running", style: { width: "fit-content", fontSize: "10px" } }, "⚡ Respondendo"),
+                                  h("span", { className: "of-mono of-muted", style: { fontSize: "10px", maxWidth: "170px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: liveTurn.stepLabel }, liveTurn.stepLabel)
+                                ) : h(
+                                  "span",
+                                  { className: "of-pill", "data-tone": presence === "online" || ag.inBuzz ? "done" : "waiting", style: { fontSize: "10px" } },
+                                  presence === "online" ? "Online" : ag.inBuzz ? "Disponível" : "A provisionar"
+                                )
+                              ),
+                              h(
+                                "td",
+                                null,
+                                h(
+                                  "div",
+                                  { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
+                                  props.onOpenAgentActivity && (ag.agentKey || ag.pubkey) && h(
+                                    "button",
+                                    {
+                                      type: "button",
+                                      className: "of-btn",
+                                      "data-variant": "ghost",
+                                      title: `Ver atividade / Transcript de ${ag.name}`,
+                                      style: { padding: "2px 6px", fontSize: "10.5px" },
+                                      onClick: () => {
+                                        var _a4;
+                                        return props.onOpenAgentActivity({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name, channelId: ((_a4 = status.tenantManifest) == null ? void 0 : _a4.canal) || void 0 });
+                                      }
+                                    },
+                                    "Atividade"
+                                  ),
+                                  props.onOpenAgentProfile && ag.pubkey && h(
+                                    "button",
+                                    {
+                                      type: "button",
+                                      className: "of-btn",
+                                      "data-variant": "ghost",
+                                      style: { padding: "2px 6px", fontSize: "10.5px" },
+                                      onClick: () => props.onOpenAgentProfile({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
+                                    },
+                                    "Perfil"
+                                  ),
+                                  onOpenAgentDm && ag.pubkey && h(
+                                    "button",
+                                    {
+                                      type: "button",
+                                      className: "of-btn",
+                                      "data-variant": "ghost",
+                                      style: { padding: "2px 6px", fontSize: "10.5px", color: "var(--primary)" },
+                                      onClick: () => onOpenAgentDm({ key: ag.agentKey, pubkey: ag.pubkey, name: ag.name })
+                                    },
+                                    "DM ↗"
+                                  )
                                 )
                               )
-                            )
-                          );
-                        }),
-                        fora.map((x) => {
-                          var _a4, _b4, _c3, _d2, _e2, _f3, _g2, _h2;
-                          return h(
-                            "tr",
-                            { key: `fora-${x.nome}`, "data-scorecard-fora": x.nome },
-                            h("td", { style: { fontWeight: 600 } }, x.nome),
-                            h("td", null, h("div", { style: { fontSize: "11.5px" } }, scorecardView === "reviewers" ? "Revisor automático" : "Trabalhador da ponte"), h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, "fora do app")),
-                            ...(scorecardView === "reviewers" ? [((_a4 = x.revisor) == null ? void 0 : _a4.gates_emitidos) ?? "—", fmtMin((_b4 = x.revisor) == null ? void 0 : _b4.tempo_ci_verde_gate_s), ((_c3 = x.revisor) == null ? void 0 : _c3.falso_positivo) ?? "—", ((_d2 = x.revisor) == null ? void 0 : _d2.falso_negativo) ?? "—"] : [((_e2 = x.executor) == null ? void 0 : _e2.cards_entregues) ?? "—", fmtPct((_f3 = x.executor) == null ? void 0 : _f3.fpy_pct), fmtMin((_g2 = x.executor) == null ? void 0 : _g2.lead_time_despacho_pr_s), ((_h2 = x.executor) == null ? void 0 : _h2.retrabalho_rodadas) ?? "—"]).map((c, k) => h("td", { key: k, className: "of-mono of-num" }, String(c))),
-                            h("td", { className: "of-muted", colSpan: 3, style: { fontSize: "11.5px" } }, "sem registro de modelo")
-                          );
-                        })
+                            );
+                          }),
+                          fora.map((x) => {
+                            var _a4, _b4, _c3, _d2, _e2, _f3, _g2, _h2;
+                            return h(
+                              "tr",
+                              { key: `fora-${x.nome}`, "data-scorecard-fora": x.nome },
+                              h("td", { style: { fontWeight: 600 } }, x.nome),
+                              h("td", null, h("div", { style: { fontSize: "11.5px" } }, scorecardView === "reviewers" ? "Revisor automático" : "Trabalhador da ponte"), h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, "fora do app")),
+                              ...(scorecardView === "reviewers" ? [((_a4 = x.revisor) == null ? void 0 : _a4.gates_emitidos) ?? "—", fmtMin((_b4 = x.revisor) == null ? void 0 : _b4.tempo_ci_verde_gate_s), ((_c3 = x.revisor) == null ? void 0 : _c3.falso_positivo) ?? "—", ((_d2 = x.revisor) == null ? void 0 : _d2.falso_negativo) ?? "—"] : [((_e2 = x.executor) == null ? void 0 : _e2.cards_entregues) ?? "—", fmtPct((_f3 = x.executor) == null ? void 0 : _f3.fpy_pct), fmtMin((_g2 = x.executor) == null ? void 0 : _g2.lead_time_despacho_pr_s), ((_h2 = x.executor) == null ? void 0 : _h2.retrabalho_rodadas) ?? "—"]).map((c, k) => h("td", { key: k, className: "of-mono of-num" }, String(c))),
+                              h("td", { className: "of-muted", colSpan: 3, style: { fontSize: "11.5px" } }, "sem registro de modelo")
+                            );
+                          })
+                        )
                       )
                     )
                   );
@@ -22676,7 +22685,7 @@ function renderFactoryOverviewPanel(props) {
             (() => {
               var _a3, _b3, _c2, _d2;
               const papeis = ((_a3 = status.orgfyVision) == null ? void 0 : _a3.papeis) || {};
-              const confiaveis = Object.values(papeis).filter(Boolean).join(", ") || "sem dado";
+              const confiaveis = [...new Set(Object.values(papeis).filter(Boolean))].join(", ") || "sem dado";
               const protegidos = ((_c2 = (_b3 = status.orgfyVision) == null ? void 0 : _b3.invariantes) == null ? void 0 : _c2.length) ? "da visão" : "sem dado";
               return h(
                 "div",
@@ -22816,7 +22825,7 @@ function renderFactoryOverviewPanel(props) {
                 h(
                   "div",
                   { className: "of-mono of-muted", style: { fontSize: "10.5px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-                  liveTurn ? `⚡ ${liveTurn.stepLabel}` : `${ag.papel} · ${ag.model}`
+                  liveTurn ? `⚡ ${liveTurn.stepLabel}` : `${ag.papel} · ${(liveMatch == null ? void 0 : liveMatch.model) || ag.model}`
                 )
               )
             ),
