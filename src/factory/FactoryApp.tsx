@@ -15,6 +15,13 @@ import {
 } from "./factory-adapter";
 import { attachFactoryShadowStyles, FACTORY_SHADOW_CSS } from "./shadow-shell";
 import { renderFactoryOverviewPanel } from "./FactoryOverviewPanel";
+import {
+  readPlacarSnapshotV1,
+  renderFactoryLiquidPlacar,
+  tenantParaCategoriaPlacar,
+  type CategoriaPlacar,
+  type PlacarSnapshotV1,
+} from "./FactoryLiquidPlacar";
 import { renderAgentProfileDrawer, renderFactoryBoardAndFloor, type LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { createAgentActivityDrawer, resolveNativeAgentActivityTab, type AgentActivityTarget } from "./AgentActivityDrawer";
 import { createCodeDenInspectorDrawer } from "../components/CodeDenInspectorDrawer";
@@ -92,6 +99,7 @@ import { getBuzzNativeState } from "../services/buzz-native";
 
 type FactoryTab =
   | "holding"
+  | "placar"
   | "inbox"
   | "costs"
   | "automations"
@@ -102,7 +110,7 @@ type FactoryTab =
   | "vision"
   | "settings";
 
-const GLOBAL_TABS = new Set<FactoryTab>(["inbox", "costs", "automations"]);
+const GLOBAL_TABS = new Set<FactoryTab>(["placar", "inbox", "costs", "automations"]);
 
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -541,6 +549,14 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       setLastBulkDismiss(null);
     }, []);
     const [costRange, setCostRange] = React.useState<"7d" | "30d" | "90d">("30d");
+    const [placarSnapshot, setPlacarSnapshot] = React.useState<PlacarSnapshotV1 | null>(null);
+    const [placarCategoria, setPlacarCategoria] = React.useState<CategoriaPlacar>("holding");
+    const [placarDonutModo, setPlacarDonutModo] = React.useState<"abertos" | "7d">("abertos");
+    const [placarFiltroFase, setPlacarFiltroFase] = React.useState<string>("todas");
+    React.useEffect(() => {
+      setPlacarCategoria(tenantParaCategoriaPlacar(tenant));
+      setPlacarFiltroFase("todas");
+    }, [tenant]);
     const [autoTab, setAutoTab] = React.useState<"automations" | "runs" | "templates">("automations");
     const [agentTab, setAgentTab] = React.useState<"eval" | "memory" | "skills" | "mcp" | "hooks">("memory");
     const [evalFilter, setEvalFilter] = React.useState<"all" | "attention" | "approved">("all");
@@ -603,14 +619,16 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         try {
           const now = Date.now();
           const shouldFetchHolding = !silent || now - lastHoldingFetchRef.current > 30000;
-          const [res, holdSnap] = await Promise.all([
+          const [res, holdSnap, placarSnap] = await Promise.all([
             fetchFactoryStatus(ctx, targetTenant),
             shouldFetchHolding
               ? fetchHoldingControlPlane(ctx).catch(() => null)
               : Promise.resolve(null),
+            readPlacarSnapshotV1(ctx).catch(() => null),
           ]);
           setStatus(res.status);
           setError(res.error);
+          if (placarSnap) setPlacarSnapshot(placarSnap);
           if (holdSnap) {
             lastHoldingFetchRef.current = Date.now();
             setHolding(holdSnap);
@@ -2859,7 +2877,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
               ? h(
                   "div",
                   { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-                  h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
+                  h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "placar" ? "Placar Holding · Liquid Glass (v1.0)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
                   h("span", { className: "of-mono of-muted" }, "· NexusMind")
                 )
               : h(
@@ -3000,12 +3018,50 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                 className: "of-main",
                 style: tab === "floor" ? { padding: "10px 12px", overflow: "hidden" } : undefined,
               },
-              tab === "overview"
+              tab === "placar"
+                ? renderFactoryLiquidPlacar({
+                    h,
+                    snapshot: placarSnapshot,
+                    categoria: placarCategoria,
+                    onSelectCategoria: (c) => {
+                      setPlacarCategoria(c);
+                      setPlacarFiltroFase("todas");
+                    },
+                    modo: "completo",
+                    donutModo: placarDonutModo,
+                    onSetDonutModo: setPlacarDonutModo,
+                    filtroFase: placarFiltroFase,
+                    onSetFiltroFase: setPlacarFiltroFase,
+                    liveCrew,
+                    telemetry,
+                    onOpenAgentDm: handleOpenAgentDmInBuzz,
+                    onRefresh: () => void refresh(tenant),
+                  })
+                : tab === "overview"
                 ? renderFactoryOverviewPanel({
                     h,
                     tenant,
                     isBoardTenant,
                     status: effectiveStatus,
+                    placarSlot: renderFactoryLiquidPlacar({
+                      h,
+                      snapshot: placarSnapshot,
+                      categoria: placarCategoria,
+                      onSelectCategoria: (c) => {
+                        setPlacarCategoria(c);
+                        setPlacarFiltroFase("todas");
+                      },
+                      modo: "compacto",
+                      donutModo: placarDonutModo,
+                      onSetDonutModo: setPlacarDonutModo,
+                      filtroFase: placarFiltroFase,
+                      onSetFiltroFase: setPlacarFiltroFase,
+                      liveCrew,
+                      telemetry,
+                      onOpenAgentDm: handleOpenAgentDmInBuzz,
+                      onOpenFullPlacar: () => setTab("placar"),
+                      onRefresh: () => void refresh(tenant),
+                    }),
                     liveCrew,
                     telemetry,
                     workingNowCount: tenantWorkingNowCount,
