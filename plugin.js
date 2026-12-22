@@ -10860,8 +10860,8 @@ async function fetchFactoryStatus(ctx, tenant = "orgfy") {
 const OWNER_CONTROL_FIELDS = ["killSwitch", "drain"];
 const CONTROL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL_HEX64_RE = /^[0-9a-f]{64}$/i;
-function buildOwnerControlContent(tenant, campo, valor) {
-  return `CONTROLE: ${tenant} ${campo}=${valor ? "true" : "false"}`;
+function buildOwnerControlContent(tenant, campo2, valor) {
+  return `CONTROLE: ${tenant} ${campo2}=${valor ? "true" : "false"}`;
 }
 async function publishOwnerControlMessage(ctx, channelId, content) {
   var _a, _b, _c, _d;
@@ -10882,7 +10882,7 @@ async function publishOwnerControlMessage(ctx, channelId, content) {
 const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 async function applyOwnerControlChanges(ctx, slug, path, current, currentKnown, patch, next, opts) {
   const changed = OWNER_CONTROL_FIELDS.filter(
-    (campo) => typeof patch[campo] === "boolean" && (!currentKnown || Boolean(current[campo]) !== patch[campo])
+    (campo2) => typeof patch[campo2] === "boolean" && (!currentKnown || Boolean(current[campo2]) !== patch[campo2])
   );
   if (changed.length === 0) return { handled: false };
   const channelId = typeof opts.channelId === "string" ? opts.channelId.trim() : "";
@@ -10900,12 +10900,12 @@ async function applyOwnerControlChanges(ctx, slug, path, current, currentKnown, 
   const host = ctx == null ? void 0 : ctx.host;
   const delays = Array.isArray(opts.retryDelaysMs) && opts.retryDelaysMs.length > 0 ? opts.retryDelaysMs : [0, 1500, 3e3, 6e3];
   let stepControl = { ...next };
-  for (const campo of OWNER_CONTROL_FIELDS) stepControl[campo] = Boolean(current[campo]);
-  for (const campo of changed) {
-    const valor = Boolean(patch[campo]);
-    const pub = await publishOwnerControlMessage(ctx, channelId, buildOwnerControlContent(slug, campo, valor));
+  for (const campo2 of OWNER_CONTROL_FIELDS) stepControl[campo2] = Boolean(current[campo2]);
+  for (const campo2 of changed) {
+    const valor = Boolean(patch[campo2]);
+    const pub = await publishOwnerControlMessage(ctx, channelId, buildOwnerControlContent(slug, campo2, valor));
     if (!pub.ok) return { handled: true, result: { ok: false, path, control: stepControl, error: pub.error } };
-    stepControl = { ...stepControl, [campo]: valor };
+    stepControl = { ...stepControl, [campo2]: valor };
     let lastError = "orgfy-controle-write não respondeu.";
     let applied = false;
     for (const delay of delays) {
@@ -13979,7 +13979,7 @@ function createCodeDenInspectorDrawer(React) {
     })();
     const ciCheckState = item.stage === "merged" || (ciEntry == null ? void 0 : ciEntry.status) === "ok" ? "passed" : (ciEntry == null ? void 0 : ciEntry.status) === "falha" ? "failed" : item.stage === "verifying" || item.stage === "watching" ? "running" : "pending";
     const ciDetailLabel = ciEntry ? ciEntry.status === "falha" ? `Falhou${typeof ciEntry.exitCode === "number" ? ` (exit ${ciEntry.exitCode})` : ""}${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : `Aprovado${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}` : void 0;
-    const checksList = props.checksForgejo ?? [
+    const checksList = [
       {
         name: "CI / Pytest da Esteira",
         state: ciCheckState,
@@ -14550,8 +14550,8 @@ function createCodeDenInspectorDrawer(React) {
                 ),
                 h(
                   "span",
-                  { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksList.length > 0 && checksPassed === checksList.length ? "done" : "waiting" },
-                  checksList.length === 0 ? "Sem PR ainda" : checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
+                  { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksPassed === checksList.length ? "done" : "waiting" },
+                  checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
                 ),
                 item.type && h("span", { className: "of-pill" }, item.type),
                 parsedDiffFiles.length > 0 && h("span", { className: "of-mono", style: { color: "var(--status-done, #3dd68c)", fontWeight: 600 } }, `+${totalAdditions}`),
@@ -14701,7 +14701,6 @@ function createCodeDenInspectorDrawer(React) {
               "section",
               null,
               renderSectionHeader(`Checks · ${checksList.length}`),
-              checksList.length === 0 && h("div", { className: "of-muted", style: { fontSize: "11.5px", padding: "2px 0 6px" } }, "Este card ainda não tem PR no Forgejo."),
               h(
                 "div",
                 {
@@ -20451,13 +20450,13 @@ function renderTurno(h, p) {
     )
   );
 }
-const COR = { agente: "var(--primary)", ci: "var(--status-running)", revisao: "var(--status-waiting)", main: "var(--status-done)" };
+const COR$1 = { agente: "var(--primary)", ci: "var(--status-running)", revisao: "var(--status-waiting)", main: "var(--status-done)" };
 function EtapaViva(h, e, rostos, corre, a) {
   const dig = String(e.total).split("");
   const acao = e.id === "ideia" ? "liberar" : e.id === "pronto" ? "guardar" : null;
   return h(
     "div",
-    { key: e.id, className: "ov-et", "data-cheia": String(e.total > 0), "data-corre": String(corre), style: { "--ov-cor": COR[e.id] } },
+    { key: e.id, className: "ov-et", "data-cheia": String(e.total > 0), "data-corre": String(corre), style: { "--ov-cor": COR$1[e.id] } },
     h("div", { className: "ov-trilho", "aria-hidden": true }, h("span", { className: "ov-no" })),
     h("div", { className: "ov-conta", "aria-label": `${e.nome}: ${e.total}` }, dig.map((d, i) => h("span", { key: `${dig.length - i}-${d}`, "aria-hidden": true }, d))),
     e.id === "agente" || !e.cards.length ? h("div", { style: { fontSize: "12.5px", fontWeight: 500 } }, e.nome, rostos.length > 0 && h("div", { style: { display: "flex", flexWrap: "wrap", gap: "9px", marginTop: "10px", paddingLeft: "3px" } }, rostos.map((r) => h("span", { key: r.nome }, Face(h, r, true, true))))) : h(
@@ -20511,7 +20510,7 @@ function renderPrsVivos(h, prs, a, agoraMs) {
 }
 function renderPulso(h, v2, agoraMs) {
   if (!v2 || !v2.repos.length) return null;
-  const ritmo = mapaDeRitmo(v2, agoraMs), pico = Math.max(1, ...ritmo.flatMap((d) => d.horas)), hora = new Date(agoraMs).getHours();
+  const ritmo = mapaDeRitmo(v2, agoraMs), pico = Math.max(1, ...ritmo.flatMap((d) => d.horas)), hora2 = new Date(agoraMs).getHours();
   const eventos = atividade(v2).slice(0, 30);
   const total = ritmo.reduce((s, d) => s + d.total, 0);
   return h(
@@ -20541,7 +20540,7 @@ ${(c == null ? void 0 : c.texto) || "sem CI"}` }, h("span", { className: "ov-mud
         "section",
         { className: "ov-card" },
         h("h2", { className: "ov-tit" }, "Ritmo de entrega", h("small", { className: "ov-num" }, `${total} PRs na main em 7 dias, por hora`)),
-        h("div", { className: "ov-calor ov-num" }, ritmo.flatMap((d, i) => [h("span", { key: `${d.dia}d`, className: "ov-mudo" }, d.dia), ...d.horas.map((n, k) => h("b", { key: `${d.dia}${k}`, title: `${d.dia}, ${k}h: ${n} ${n === 1 ? "PR" : "PRs"}`, "data-agora": String(i === 6 && k === hora), style: { "--f": n ? 22 + n / pico * 78 : 0 } })), h("span", { key: `${d.dia}t`, style: { textAlign: "right" } }, d.total)]), h("span", null), ...Array.from({ length: 24 }, (_, k) => h("span", { key: `h${k}`, className: "ov-mudo", style: { textAlign: "center" } }, k % 6 === 0 ? `${k}h` : "")))
+        h("div", { className: "ov-calor ov-num" }, ritmo.flatMap((d, i) => [h("span", { key: `${d.dia}d`, className: "ov-mudo" }, d.dia), ...d.horas.map((n, k) => h("b", { key: `${d.dia}${k}`, title: `${d.dia}, ${k}h: ${n} ${n === 1 ? "PR" : "PRs"}`, "data-agora": String(i === 6 && k === hora2), style: { "--f": n ? 22 + n / pico * 78 : 0 } })), h("span", { key: `${d.dia}t`, style: { textAlign: "right" } }, d.total)]), h("span", null), ...Array.from({ length: 24 }, (_, k) => h("span", { key: `h${k}`, className: "ov-mudo", style: { textAlign: "center" } }, k % 6 === 0 ? `${k}h` : "")))
       )
     ),
     h(
@@ -74884,6 +74883,15 @@ function lerSecoes(corpo) {
   }
   return [...saida, atual].map((s) => ({ ...s, texto: s.texto.trim() })).filter((s) => s.texto || s.nome);
 }
+const campo = (texto, nome) => {
+  const alvo = semAcento(nome);
+  for (const l of texto.split("\n")) {
+    const m = /^\s*[-*]\s+\*\*(.+?):?\*\*:?\s*(.*)$/.exec(l);
+    if (m && semAcento(m[1].replace(/:$/, "")) === alvo) return m[2].trim();
+  }
+  return "";
+};
+const semCampos = (texto) => texto.split("\n").filter((l) => !/^\s*[-*]\s+\*\*.+?\*\*/.test(l)).join("\n").trim();
 function lerMedidas(texto) {
   return String(texto || "").split(/;\s+/).flatMap((parte) => {
     const limpo = parte.replace(/,?\s*medid[oa] (?:por|com|em)[\s\S]*$/i, "").replace(/[`*]/g, "").trim();
@@ -74900,6 +74908,7 @@ function lerPassos(texto) {
   }
   return itens;
 }
+const NOME_FASE = { ideia: "Ideia", pronto: "Pronto", andamento: "Com agente", revisao: "Revisão", devolvido: "Conserto", bloqueado: "Bloqueado", main: "Na main" };
 function percurso(f, agoraS) {
   const fim = f.terminou || agoraS, eventos = [...f.historico].sort((a, b) => a.em - b.em).filter((e) => e.em <= fim);
   const saida = [];
@@ -74940,6 +74949,56 @@ function situacao(f, agoraS) {
   const falta = f.antes.filter((x) => !x.fechado).length;
   return { texto: falta ? `Ideia, espera ${falta === 1 ? "1 card" : `${falta} cards`} fechar` : "Ideia, ainda não liberada para agente", fase: "ideia", desde };
 }
+const FICHA_CSS = `
+.fc-fundo { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.5); animation: fc-luz .16s ease-out; }
+.fc { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(880px, 96vw); display: flex; flex-direction: column; background: var(--background); color: var(--foreground); border-left: 1px solid var(--border); font-size: 13px; line-height: 1.5; animation: fc-entra .22s cubic-bezier(.2,.8,.2,1); outline: none; }
+.fc *, .fc *::before { box-sizing: border-box; }
+.fc-topo { padding: 18px 26px 0; border-bottom: 1px solid var(--border); }
+.fc-corpo { flex: 1; overflow: auto; padding: 22px 26px 60px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.fc-lin { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fc-mudo { color: var(--muted-foreground); } .fc-num { font-variant-numeric: tabular-nums; }
+.fc-corta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fc h1 { margin: 8px 0 10px; font-size: 21px; line-height: 1.28; font-weight: 650; letter-spacing: -.015em; text-wrap: balance; }
+.fc-sit { font-size: 13.5px; font-weight: 550; } .fc-ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.fc-ponto[data-vivo="true"] { animation: fc-pulsa 1.6s ease-in-out infinite; }
+.fc-x { border: 0; background: transparent; color: var(--muted-foreground); font-size: 18px; line-height: 1; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; } .fc-x:hover { background: var(--accent); color: var(--foreground); }
+
+.fc-perc { margin: 18px 0 4px; } .fc-trilho { display: flex; height: 26px; border-radius: 7px; overflow: hidden; gap: 2px; background: var(--background); }
+.fc-trilho i { display: block; min-width: 4px; background: var(--c); transition: filter .12s; } .fc-trilho i:hover { filter: brightness(1.22); }
+.fc-trilho i[data-agora="true"] { background: repeating-linear-gradient(-45deg, var(--c) 0 7px, color-mix(in srgb, var(--c) 62%, var(--background)) 7px 14px); background-size: 20px 20px; animation: fc-listra 1.1s linear infinite; }
+.fc-leg { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 9px; font-size: 12px; } .fc-leg span { display: inline-flex; gap: 7px; align-items: center; } .fc-leg b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.fc-abas { display: flex; gap: 22px; margin-top: 14px; } .fc-aba { appearance: none; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-weight: 550; padding: 9px 0 11px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; } .fc-aba:hover { color: var(--foreground); } .fc-aba[aria-selected="true"] { color: var(--foreground); border-color: var(--primary); }
+.fc-aba:focus-visible, .fc-x:focus-visible, .fc summary:focus-visible, .fc a:focus-visible, .fc button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.fc-bl { margin: 0 0 30px; } .fc-bl > h2 { margin: 0 0 10px; font-size: 14px; font-weight: 620; display: flex; gap: 10px; align-items: baseline; } .fc-bl > h2 small { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.fc-lead { font-size: 15.5px; line-height: 1.55; } .fc-lead > .fc-p { max-width: 72ch; } .fc-lead .fc-p { margin: 0 0 8px; }
+.fc-p { margin: 0 0 10px; max-width: 86ch; overflow-wrap: anywhere; } .fc-lista { margin: 0 0 10px; padding-left: 20px; max-width: 86ch; } .fc-lista li { margin: 4px 0; overflow-wrap: anywhere; } .fc-h4 { margin: 16px 0 6px; font-size: 13px; }
+.fc-cod { font-family: var(--font-mono); font-size: .9em; padding: 1px 5px; border-radius: 5px; background: var(--bg-inset); overflow-wrap: anywhere; } .fc-pre { margin: 0 0 12px; padding: 12px 14px; border-radius: 9px; background: var(--bg-inset); font-family: var(--font-mono); font-size: 12px; line-height: 1.55; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fc-lk { color: var(--primary-text); text-decoration: none; } .fc-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fc-rola { overflow: auto; margin: 0 0 12px; } .fc-tab { border-collapse: collapse; font-size: 12.5px; } .fc-tab th, .fc-tab td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+.fc-meds { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px 28px; margin-top: 18px; } .fc-med { min-width: 0; border-left: 3px solid var(--primary); padding-left: 14px; }
+.fc-med div:first-child { font-size: 12px; color: var(--muted-foreground); } .fc-med p { margin: 3px 0 0; font-size: 20px; line-height: 1.25; font-weight: 620; letter-spacing: -.01em; overflow-wrap: anywhere; } .fc-med p[data-longo="true"] { font-size: 15px; } .fc-med s { text-decoration-thickness: 1px; color: var(--muted-foreground); font-weight: 450; }
+.fc-agente { display: flex; gap: 14px; padding: 16px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--card)); border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); }
+.fc-fala { margin: 6px 0 0; font-size: 13.5px; } .fc-mexe { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .fc-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px; border-radius: 7px; background: var(--bg-inset); font-size: 12px; color: inherit; text-decoration: none; } a.fc-chip:hover { background: var(--accent); }
+.fc-chip[data-ok="true"]::before { content: "✓"; color: var(--status-done); font-weight: 700; } .fc-chip[data-ok="false"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--status-waiting); }
+.fc-prog { height: 8px; border-radius: 5px; background: var(--bg-inset); overflow: hidden; margin: 4px 0 12px; } .fc-prog i { display: block; height: 100%; background: var(--status-done); border-radius: 5px; }
+.fc-pr { border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 14px 16px; } .fc-pr + .fc-pr { margin-top: 10px; } .fc-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; } .fc-checks > span::before { content: "●"; margin-right: 6px; color: var(--c); }
+.fc-laudo { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); } .fc-dobra { max-height: 190px; overflow: hidden; -webkit-mask: linear-gradient(#000 65%, transparent); mask: linear-gradient(#000 65%, transparent); }
+.fc-bt { appearance: none; border: 0; background: transparent; color: var(--primary-text); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; padding: 4px 0; } .fc-bt:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fc-cmd { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 9px; background: var(--bg-inset); font-family: var(--font-mono); font-size: 12px; line-height: 1.55; } .fc-cmd code { flex: 1; overflow-wrap: anywhere; }
+.fc-passos { list-style: none; margin: 0; padding: 0; counter-reset: p; } .fc-passos li { position: relative; padding: 0 0 14px 38px; counter-increment: p; max-width: 88ch; overflow-wrap: anywhere; } .fc-passos li::before { content: counter(p); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--background); display: grid; place-items: center; font-size: 11.5px; font-weight: 600; z-index: 1; } .fc-passos li:not(:last-child)::after { content: ""; position: absolute; left: 11.5px; top: 23px; bottom: 0; width: 1.5px; background: var(--border); } .fc-passos li[data-feito="true"]::before { content: "✓"; border-color: var(--status-done); color: var(--status-done); }
+.fc-fluxo { overflow: auto; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 18px 18px, var(--card); } .fc-fluxo svg { display: block; margin: 0 auto; }
+.fc-defs { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr); gap: 0 22px; margin: 0; } .fc-defs dt, .fc-defs dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .fc-defs dt { color: var(--muted-foreground); } .fc-defs dt:first-of-type, .fc-defs dd:first-of-type { border-top: 0; }
+.fc details.fc-sec { border-top: 1px solid var(--border); } .fc details.fc-sec:last-child { border-bottom: 1px solid var(--border); } .fc-sec > summary { list-style: none; cursor: pointer; padding: 12px 0; font-weight: 600; display: flex; gap: 10px; align-items: center; } .fc-sec > summary::-webkit-details-marker { display: none; } .fc-sec > summary::before { content: "›"; color: var(--muted-foreground); font-size: 16px; transition: transform .15s; } .fc-sec[open] > summary::before { transform: rotate(90deg); } .fc-sec > div { padding: 2px 0 16px 18px; }
+.fc-arq > summary { font-weight: 450; } .fc-arq > div { padding-left: 0; } .fc-barra { display: inline-flex; width: 96px; height: 7px; border-radius: 4px; overflow: hidden; background: var(--bg-inset); flex-shrink: 0; } .fc-barra i { background: var(--status-done); } .fc-barra b { background: var(--status-failed); }
+.fc-diff { margin: 0; border-radius: 9px; background: var(--bg-inset); overflow: auto; max-height: 520px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; padding: 8px 0; } .fc-diff div { padding: 0 14px; white-space: pre; min-width: max-content; } .fc-diff [data-t="+"] { background: color-mix(in srgb, var(--status-done) 10%, transparent); } .fc-diff [data-t="-"] { background: color-mix(in srgb, var(--status-failed) 13%, transparent); } .fc-diff [data-t="@"] { color: var(--muted-foreground); padding-top: 6px; }
+.fc-hist { list-style: none; margin: 0; padding: 0; } .fc-hist > li { position: relative; padding: 0 0 20px 28px; } .fc-hist > li::before { content: ""; position: absolute; left: 4px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); } .fc-hist > li:not(:last-child)::after { content: ""; position: absolute; left: 8px; top: 19px; bottom: -3px; width: 1.5px; background: var(--border); }
+.fc-vazio { padding: 34px 0; text-align: center; color: var(--muted-foreground); } .fc-osso { height: 14px; border-radius: 6px; margin: 0 0 12px; background: linear-gradient(90deg, var(--bg-inset), var(--accent), var(--bg-inset)); background-size: 200% 100%; animation: fc-osso 1.3s linear infinite; }
+@keyframes fc-entra { from { transform: translateX(36px); opacity: 0; } } @keyframes fc-luz { from { opacity: 0; } } @keyframes fc-listra { to { background-position: 20px 0; } } @keyframes fc-pulsa { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); } } @keyframes fc-osso { to { background-position: -200% 0; } }
+@media (max-width: 640px) { .fc-topo, .fc-corpo { padding-left: 16px; padding-right: 16px; } .fc-defs { grid-template-columns: 1fr; } .fc-defs dd { border-top: 0; padding-top: 0; } }
+@media (prefers-reduced-motion: reduce) { .fc, .fc *, .fc-fundo { animation: none !important; transition: none !important; } }
+`;
 const NO = /^([A-Za-z_][\w-]*)\s*(?:(\{\{?|\[\[?|\(\(?|\(\[)\s*"?([\s\S]*?)"?\s*(\}\}?|\]\)|\]\]?|\)\)?))?/;
 const LIGA = /^\s*(?:(?:--|==|-\.)\s*"?([^">|]*?)"?\s*(?:-->|==>|\.->)|(?:-->|---|==>|-\.->))\s*(?:\|\s*"?([^|]*?)"?\s*\|)?\s*/;
 function quebrar(t, max) {
@@ -75023,6 +75082,18 @@ function montar(mapa, ligas) {
   const voltas = ligas.filter((l) => l.volta).length, rot = Math.max(0, ...ligas.filter((l) => l.volta).map((l) => l.rotulo ? l.rotulo.length * 6.1 + 18 : 0));
   return { nos, ligas, largura: util + MARGEM * 2 + (voltas ? 26 + voltas * 12 + rot : 0), altura: y - VAO_Y + MARGEM };
 }
+function tracado(f, l) {
+  const a = f.nos.find((n) => n.id === l.de), b = f.nos.find((n) => n.id === l.para);
+  if (l.volta || b.y <= a.y) {
+    const k = f.ligas.filter((x3) => x3.volta).indexOf(l), x = Math.max(...f.nos.map((n) => n.x + n.w)) + 14 + Math.max(0, k) * 12, ya = a.y + a.h / 2, yb = b.y + b.h / 2, r = 8;
+    return { d: `M${a.x + a.w},${ya} H${x - r} Q${x},${ya} ${x},${ya - r} V${yb + r} Q${x},${yb} ${x - r},${yb} H${b.x + b.w + 5}`, x, y: (ya + yb) / 2 + (k % 2 ? 24 : 0) };
+  }
+  const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y - 5, m = (y1 + y2) / 2;
+  const pula = f.nos.some((n) => n.y > a.y + a.h && n.y + n.h < b.y && Math.min(x1, x2) - 4 < n.x + n.w && Math.max(x1, x2) + 4 > n.x);
+  if (!pula) return { d: `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`, x: x1 + (x2 - x1) * 0.5, y: m };
+  const lado = Math.min(...f.nos.filter((n) => n.y > a.y && n.y < b.y).map((n) => n.x)) - 9, sx = Math.max(3, lado);
+  return { d: `M${x1},${y1} C${x1},${y1 + 24} ${sx},${y1 + 10} ${sx},${y1 + 40} V${y2 - 34} C${sx},${y2 - 6} ${x2},${y2 - 24} ${x2},${y2}`, x: sx, y: (y1 + y2) / 2 };
+}
 const NO_TEXTO = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)|(https?:\\/\\/[^\\s)<>`]+)|(?<![\\w/])#(\\d{1,5})\\b", "g");
 function emLinha(h, texto, repo) {
   const saida = [];
@@ -75105,6 +75176,267 @@ function blocos(h, md, repo) {
   }
   return saida;
 }
+const COR = { ideia: "var(--muted-foreground)", pronto: "var(--foreground)", andamento: "var(--primary)", revisao: "var(--status-running)", devolvido: "var(--status-waiting)", bloqueado: "var(--status-failed)", main: "var(--status-done)" };
+const COR_CI = { success: "var(--status-done)", failure: "var(--status-failed)", error: "var(--status-failed)", pending: "var(--status-running)" };
+const longo = (s) => {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
+  return d ? `${d} d${h ? ` ${h} h` : ""}` : duracao(s).replace(/ \d+s$/, "");
+};
+const hora = (s) => s ? new Date(s * 1e3).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
+const bloco = (h, titulo, corpo, lado) => h("section", { className: "fc-bl" }, h("h2", null, titulo, lado && h("small", null, lado)), corpo);
+const chip = (h, r) => h("a", { key: `${r.repo}#${r.numero}`, className: "fc-chip", "data-ok": String(r.fechado), href: r.url, target: "_blank", rel: "noopener noreferrer", title: r.titulo }, h("span", { className: "fc-num" }, `#${r.numero}`), h("span", { className: "fc-corta", style: { maxWidth: "340px" } }, tituloLimpo(r.titulo)));
+function renderPercurso(h, f, agoraS) {
+  const t = percurso(f, agoraS);
+  if (!t.length) return null;
+  const total = t.reduce((a, x) => a + x.ate - x.de, 0);
+  return h(
+    "div",
+    { className: "fc-perc", "data-percurso": t.length },
+    h(
+      "div",
+      { className: "fc-trilho", role: "img", "aria-label": tempoPorFase(t).map((x) => `${NOME_FASE[x.fase]}: ${longo(x.s)}`).join(", ") },
+      t.map((x, i) => h("i", { key: i, "data-agora": String(!f.fechado && i === t.length - 1), title: `${NOME_FASE[x.fase]}: ${longo(x.ate - x.de)}, de ${hora(x.de)} a ${hora(x.ate)}`, style: { "--c": COR[x.fase], flex: `${Math.max(x.ate - x.de, total * 4e-3)} 1 0` } }))
+    ),
+    h("div", { className: "fc-leg" }, tempoPorFase(t).map((x) => h("span", { key: x.fase }, h("i", { className: "fc-ponto", style: { "--c": COR[x.fase] } }), NOME_FASE[x.fase], h("b", null, longo(x.s)), x.vezes > 1 && h("span", { className: "fc-mudo" }, `${x.vezes} vezes`))))
+  );
+}
+function renderFluxo(h, f) {
+  return h("div", { className: "fc-fluxo" }, h(
+    "svg",
+    { width: f.largura, height: f.altura, viewBox: `0 0 ${f.largura} ${f.altura}`, role: "img", "aria-label": `Fluxo com ${f.nos.length} passos`, "data-fluxo": f.nos.length },
+    h("defs", null, h("marker", { id: "fc-seta", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, h("path", { d: "M0,0.5 L7,4 L0,7.5 z", fill: "var(--muted-foreground)" }))),
+    f.ligas.map((l, i) => {
+      const t = tracado(f, l);
+      return h("path", { key: `l${i}`, d: t.d, fill: "none", stroke: l.volta ? "var(--status-waiting)" : "var(--muted-foreground)", strokeWidth: 1.4, strokeDasharray: l.volta ? "5 4" : void 0, opacity: 0.8, markerEnd: "url(#fc-seta)" });
+    }),
+    f.nos.map((n) => h(
+      "g",
+      { key: n.id, transform: `translate(${n.x},${n.y})` },
+      n.decisao ? h("path", { d: `M12,0 H${n.w - 12} L${n.w},${n.h / 2} L${n.w - 12},${n.h} H12 L0,${n.h / 2} z`, fill: "color-mix(in srgb, var(--status-running) 16%, var(--background))", stroke: "var(--status-running)", strokeWidth: 1.4 }) : h("rect", { width: n.w, height: n.h, rx: 9, fill: "var(--background)", stroke: "var(--border-strong)", strokeWidth: 1.4 }),
+      n.linhas.map((t, i) => h("text", { key: i, x: n.w / 2, y: n.h / 2 + 4 + (i - (n.linhas.length - 1) / 2) * 15, textAnchor: "middle", fontSize: 12, fill: "var(--foreground)" }, t))
+    )),
+    f.ligas.map((l, i) => {
+      if (!l.rotulo) return null;
+      const t = tracado(f, l), w = l.rotulo.length * 6.1 + 12, x = l.volta ? t.x + w / 2 + 5 + (f.ligas.filter((z) => z.volta).length - 1 - f.ligas.filter((z) => z.volta).indexOf(l)) * 12 : Math.min(Math.max(t.x, w / 2 + 2), f.largura - w / 2 - 2);
+      return h("g", { key: `r${i}` }, h("rect", { x: x - w / 2, y: t.y - 9, width: w, height: 18, rx: 6, fill: "var(--card)", stroke: "var(--border)" }), h("text", { x, y: t.y + 4, textAnchor: "middle", fontSize: 11, fill: "var(--muted-foreground)" }, l.rotulo));
+    })
+  ));
+}
+function renderDiff(h, trecho) {
+  return h("div", { className: "fc-diff" }, trecho.split("\n").map((l, i) => h("div", { key: i, "data-t": /^[-+@]/.test(l) ? l[0] : " " }, l.startsWith("@@") ? l.replace(/^@@ -(\d+)[^+]*\+(\d+)\S* @@ ?/, "linha $2  ") : l || " ")));
+}
+function renderSecao(h, texto, repo) {
+  const pares = [], linhas = texto.split("\n");
+  for (const l of linhas) {
+    const m = /^\s*[-*]\s+\*\*(.+?):?\*\*:?\s*(.*)$/.exec(l);
+    if (m && m[2]) pares.push([m[1].replace(/:$/, ""), m[2]]);
+    else if (pares.length && /^\s{2,}\S/.test(l)) pares[pares.length - 1][1] += " " + l.trim();
+  }
+  const resto = pares.length > 1 ? semCampos(texto).split("\n").filter((l) => !/^\s{2,}\S/.test(l)).join("\n").trim() : texto;
+  return h("div", null, pares.length > 1 && h("dl", { className: "fc-defs" }, pares.flatMap(([a, b], i) => [h("dt", { key: `a${i}` }, a), h("dd", { key: `b${i}` }, ...emLinha(h, b, repo))])), resto && blocos(h, resto, repo));
+}
+const longoTexto = (c, chave, corpo, grande) => c.h("div", null, c.h("div", { className: grande && !c.aberto[chave] ? "fc-dobra" : void 0 }, corpo), grande && c.h("button", { type: "button", className: "fc-bt", onClick: () => c.virar(chave) }, c.aberto[chave] ? "Mostrar menos" : "Ler tudo"));
+function cartaoPr(c, p) {
+  const { h, f } = c, rev = [...p.revisoes].reverse().find((r) => r.estado !== "COMMENT"), pediu = (rev == null ? void 0 : rev.estado) === "REQUEST_CHANGES";
+  return h(
+    "div",
+    { key: p.numero, className: "fc-pr" },
+    h(
+      "div",
+      { className: "fc-lin" },
+      h("a", { className: "fc-lk fc-num", href: p.url, target: "_blank", rel: "noopener noreferrer", style: { fontWeight: 650 } }, `#${p.numero}`),
+      h("span", { className: "fc-corta", style: { flex: 1 }, title: p.titulo }, tituloLimpo(p.titulo)),
+      h("span", { className: "fc-num" }, h("span", { style: { color: "var(--status-done)" } }, `+${p.arquivos.reduce((a, x) => a + x.mais, 0)}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${p.arquivos.reduce((a, x) => a + x.menos, 0)}`)),
+      h("button", { type: "button", className: "fc-bt", onClick: () => c.ir("codigo") }, `Ver ${p.arquivos.length === 1 ? "1 arquivo" : `${p.arquivos.length} arquivos`}`)
+    ),
+    h(
+      "div",
+      { className: "fc-checks" },
+      p.ci.checks.map((x) => h("span", { key: x.nome, style: { "--c": COR_CI[x.estado] || "var(--border-strong)" } }, x.url ? h("a", { className: "fc-lk", style: { color: "inherit" }, href: x.url, target: "_blank", rel: "noopener noreferrer" }, x.nome.replace(/ \(.*\)$/, "")) : x.nome, h("span", { className: "fc-mudo" }, ` ${x.estado === "success" ? "passou" : x.estado === "pending" ? "rodando" : "falhou"}${x.duracao_s != null ? ` em ${duracao(x.duracao_s)}` : ""}`))),
+      h("span", { style: { "--c": !rev ? "var(--border-strong)" : pediu ? "var(--status-waiting)" : "var(--status-done)" } }, !rev ? "Sem revisão ainda" : pediu ? "Mudança pedida" : "Aprovado", rev && h("span", { className: "fc-mudo" }, ` por ${rev.por}, ${hora(rev.em)}`)),
+      p.aberto && h("span", { style: { "--c": p.conflito ? "var(--status-failed)" : "var(--status-done)" } }, p.conflito ? "Conflito com a main" : "Sem conflito"),
+      p.mesclado && h("span", { style: { "--c": "var(--status-done)" } }, `Na main, ${hora(p.mesclado)}`)
+    ),
+    p.aberto && (pediu || p.conflito || p.ci.estado === "failure") && h("div", { className: "ov-acoes", style: { marginTop: "12px" } }, Corrigir(h, p, c.acoes), RefazerCi(h, p, c.acoes)),
+    (rev == null ? void 0 : rev.texto) && h("div", { className: "fc-laudo" }, longoTexto(c, `laudo-${p.numero}`, blocos(h, rev.texto, f.repo), rev.texto.length > 420))
+  );
+}
+function abaResumo(c, s) {
+  var _a, _b, _c;
+  const { h, f, agoraS } = c, pega = (...ks) => s.find((x) => ks.includes(x.chave));
+  const objetivo = pega("objetivo", "problema", "ideia", "resultado"), problema = (objetivo == null ? void 0 : objetivo.chave) === "objetivo" ? null : pega("resultado", "o que fazer");
+  const intro = s[0] && !s[0].nome ? s[0].texto.split("\n").filter((l) => !/^SÓ COMEÇAR/.test(l)).join("\n").trim() : "";
+  const passos = lerPassos(((_a = pega("o que fazer", "o ciclo", "proposta de entregas")) == null ? void 0 : _a.texto) || ""), fazer = pega("o que fazer", "o ciclo", "proposta de entregas");
+  const aceite = pega("aceite", "criterios de aceite", "meta e prova"), cmd = aceite && (campo(aceite.texto, "Comando") || ((_b = /`([^`]*(?:pytest|pnpm|node |bash|\.sh)[^`]*)`/.exec(aceite.texto)) == null ? void 0 : _b[1]) || ""), comando = String(cmd || "").replace(/^`([^`]+)`[\s\S]*$/, "$1");
+  const quando = aceite && campo(aceite.texto, "Feito quando"), fonte = s.map((x) => {
+    var _a2;
+    return (_a2 = /```mermaid\s*\n([\s\S]*?)```/.exec(x.texto)) == null ? void 0 : _a2[1];
+  }).find(Boolean), fluxo = fonte ? lerFluxo(fonte) : null;
+  const medidas = lerMedidas(objetivo ? campo(objetivo.texto, "Medida") : ""), vivo = f.sessao && !f.fechado && agoraS - f.sessao.visto < 900 ? f.sessao : null, mexidos = ((_c = f.pasta) == null ? void 0 : _c.mexidos) || [], prontas = f.filhas.filter((x) => x.fechado).length;
+  const risco = pega("risco", "risco a tratar antes"), fora = pega("anti-escopo", "nao fazer", "fora");
+  return h(
+    "div",
+    null,
+    (vivo || !f.fechado && mexidos.length > 0) && h("section", { className: "fc-bl", "data-agente-agora": (vivo == null ? void 0 : vivo.agente) || "" }, h(
+      "div",
+      { className: "fc-agente" },
+      vivo && h("span", { className: "ov-rosto", "data-vivo": "true" }, c.foto(vivo.agente) ? h("img", { src: c.foto(vivo.agente), alt: "" }) : vivo.agente.replace(/^OrgFy\s+/, "").slice(0, 2)),
+      h(
+        "div",
+        { style: { minWidth: 0, flex: 1 } },
+        h("div", { className: "fc-lin" }, h("strong", null, vivo ? `${vivo.agente} está neste card` : "Trabalho ainda não enviado"), vivo && h("span", { className: "fc-mudo", style: { marginLeft: "auto" } }, `visto há ${longo(Math.max(0, agoraS - vivo.visto)) || "instantes"}`)),
+        (vivo == null ? void 0 : vivo.falas[0]) && h("p", { className: "fc-fala" }, vivo.falas[0].texto.slice(0, 260)),
+        mexidos.length > 0 && h("div", { className: "fc-mexe" }, h("span", { className: "fc-mudo", style: { alignSelf: "center", fontSize: "12px" } }, "Mexendo em"), mexidos.slice(0, 8).map((m) => h("span", { key: m.nome, className: "fc-chip", title: m.nome }, m.nome.replace(/\/$/, "").split("/").pop())), mexidos.length > 8 && h("span", { className: "fc-mudo" }, `e mais ${mexidos.length - 8}`))
+      )
+    )),
+    f.prs.length > 0 && bloco(h, f.prs.length === 1 ? "Pull request" : "Pull requests", [...f.prs].reverse().map((p) => cartaoPr(c, p))),
+    (objetivo || intro) && bloco(h, (objetivo == null ? void 0 : objetivo.nome) || "Do que se trata", h(
+      "div",
+      null,
+      h("div", { className: "fc-lead" }, blocos(h, objetivo ? semCampos(objetivo.texto) || objetivo.texto : intro, f.repo)),
+      medidas.length > 0 && h("div", { className: "fc-meds" }, medidas.map((m, i) => h("div", { key: i, className: "fc-med" }, h("div", null, m.rotulo), h("p", { "data-longo": String((m.de + m.para).length > 26) }, h("s", null, m.de), " → ", m.para))))
+    )),
+    f.mae && bloco(h, "Faz parte de", h("div", { className: "fc-mexe", style: { marginTop: 0 } }, chip(h, f.mae))),
+    f.filhas.length > 0 && bloco(h, "Filhas", h("div", null, h("div", { className: "fc-prog" }, h("i", { style: { width: `${prontas / f.filhas.length * 100}%` } })), h("div", { className: "fc-mexe", style: { marginTop: 0 } }, f.filhas.map((x) => chip(h, x)))), `${prontas} de ${f.filhas.length} prontas`),
+    f.antes.length > 0 && bloco(h, "Só começa depois de", h("div", { className: "fc-mexe", style: { marginTop: 0 } }, f.antes.map((x) => chip(h, x))), f.antes.every((x) => x.fechado) ? "tudo fechado, pode começar" : `falta ${f.antes.filter((x) => !x.fechado).length}`),
+    problema && problema !== fazer && bloco(h, problema.nome, blocos(h, problema.texto, f.repo)),
+    aceite && bloco(h, "Como saber que ficou pronto", h("div", null, quando ? h("p", { className: "fc-p" }, ...emLinha(h, quando, f.repo)) : !comando || aceite.texto.length < 900 ? blocos(h, aceite.texto, f.repo) : null, comando && h("div", { className: "fc-cmd" }, h("code", null, comando), h("button", { type: "button", className: "fc-bt", style: { padding: 0 }, onClick: () => c.copiar(comando) }, "Copiar")))),
+    passos.length > 0 && bloco(h, fazer.nome, longoTexto(c, "passos", h("ol", { className: "fc-passos" }, passos.map((p, i) => h("li", { key: i, "data-feito": String(p.feito === true) }, ...emLinha(h, p.texto, f.repo)))), passos.length > 5), `${passos.length} passos`),
+    fluxo ? bloco(h, "Fluxo", renderFluxo(h, fluxo), "o pontilhado é o que volta") : fonte && bloco(h, "Fluxo", h("pre", { className: "fc-pre" }, fonte)),
+    risco && bloco(h, "Risco", h("p", { className: "fc-p" }, ...emLinha(h, campo(risco.texto, "Risco principal") || risco.texto, f.repo))),
+    fora && bloco(h, fora.nome, blocos(h, fora.texto, f.repo)),
+    (() => {
+      const usadas = new Set([objetivo, problema, fazer, aceite, risco, fora].filter(Boolean)), sobra = s.filter((x, i) => x.nome && x.texto && !usadas.has(x) && !(i === 0 && !x.nome) && !/^```mermaid[\s\S]*```$/.test(x.texto.replace(/<[^>]+>/g, "").trim()));
+      return sobra.length > 0 && bloco(h, "Mais no card", h("div", null, sobra.map((x, i) => h("details", { key: i, className: "fc-sec" }, h("summary", null, x.nome), h("div", null, renderSecao(h, x.texto, f.repo))))));
+    })()
+  );
+}
+function abaCodigo(c) {
+  var _a;
+  const { h, f } = c;
+  if (!f.prs.length) return h("div", { className: "fc-vazio" }, ((_a = f.pasta) == null ? void 0 : _a.mexidos.length) ? "O agente já mexeu em arquivos, mas ainda não abriu o PR." : "Ainda não há código. Ele aparece aqui quando o agente abrir o PR.");
+  return [...f.prs].reverse().map((p) => {
+    const maior = Math.max(1, ...p.arquivos.map((a) => a.mais + a.menos));
+    return h(
+      "section",
+      { key: p.numero, className: "fc-bl" },
+      h("h2", null, `PR #${p.numero}`, h("small", null, p.ramo)),
+      p.arquivos.map((a, i) => h(
+        "details",
+        { key: a.nome, className: "fc-sec fc-arq", open: i === 0 && Boolean(a.trecho) },
+        h("summary", null, h("span", { className: "fc-corta", style: { flex: 1, direction: "rtl", textAlign: "left" }, title: a.nome }, h("bdi", null, a.nome)), a.estado !== "changed" && h("span", { className: "fc-mudo" }, { added: "novo", deleted: "apagado", renamed: "renomeado" }[a.estado] || a.estado), h("span", { className: "fc-num fc-mudo" }, `+${a.mais} −${a.menos}`), h("span", { className: "fc-barra", "aria-hidden": true }, h("i", { style: { width: `${a.mais / maior * 100}%` } }), h("b", { style: { width: `${a.menos / maior * 100}%` } }))),
+        h("div", null, a.trecho ? renderDiff(h, a.trecho) : h("p", { className: "fc-mudo", style: { margin: 0 } }, a.nome === "plugin.js" ? "Pacote montado pela compilação. Leia os arquivos de src." : "Mudança grande demais ou sem texto. Abra no Forgejo."))
+      )),
+      p.commits.length > 0 && h("details", { className: "fc-sec" }, h("summary", null, p.commits.length === 1 ? "1 commit" : `${p.commits.length} commits`), h("div", null, p.commits.map((x) => h("div", { key: x.sha, className: "fc-lin", style: { padding: "4px 0" } }, h("code", { className: "fc-cod" }, x.sha), h("span", { className: "fc-corta", style: { flex: 1 } }, x.titulo), h("span", { className: "fc-mudo fc-num" }, hora(x.em))))))
+    );
+  });
+}
+function linhaDoTempo(f) {
+  const e = [];
+  if (f.criado) e.push({ em: f.criado, cor: COR.ideia, titulo: `Card criado por ${f.autor}` });
+  f.historico.forEach((x, i) => {
+    if (i === 0 && f.criado && Math.abs(x.em - f.criado) < 60 || f.prs.length && (x.etapa === "revisao" || x.etapa === "devolvido")) return;
+    e.push({ em: x.em, cor: COR[x.etapa] || COR.ideia, titulo: `Foi para ${(NOME_FASE[x.etapa] || x.etapa).toLowerCase()}` });
+  });
+  for (const x of f.conversa) if (x.em) e.push({ em: x.em, cor: "var(--foreground)", titulo: `${x.por} comentou`, texto: x.texto });
+  for (const p of f.prs) {
+    if (p.criado) e.push({ em: p.criado, cor: COR.revisao, titulo: `PR #${p.numero} aberto` });
+    for (const r of p.revisoes) if (r.em) e.push({ em: r.em, cor: r.estado === "APPROVED" ? COR.main : r.estado === "COMMENT" ? COR.ideia : COR.devolvido, titulo: `${r.por} ${r.estado === "APPROVED" ? "aprovou" : r.estado === "COMMENT" ? "comentou" : "pediu mudança"} no PR #${p.numero}`, texto: r.texto });
+    if (p.mesclado) e.push({ em: p.mesclado, cor: COR.main, titulo: `PR #${p.numero} entrou na main` });
+  }
+  return e.sort((a, b) => b.em - a.em);
+}
+function abaConversa(c) {
+  const { h, f } = c;
+  return h("ol", { className: "fc-hist" }, linhaDoTempo(f).map((e, i) => h("li", { key: `${e.em}-${i}`, style: { "--c": e.cor } }, h("div", { className: "fc-lin" }, h("strong", { style: { fontWeight: e.texto ? 620 : 500 } }, e.titulo), h("span", { className: "fc-mudo fc-num", style: { marginLeft: "auto", fontSize: "12px" } }, hora(e.em))), e.texto && h("div", { style: { marginTop: "6px" } }, longoTexto(c, `t${e.em}-${i}`, blocos(h, e.texto, f.repo), e.texto.length > 500)))));
+}
+const abaCard = (c, s) => c.h("div", null, s.filter((x) => x.texto).map((x, i) => c.h("details", { key: i, className: "fc-sec", open: true }, c.h("summary", null, x.nome || "Começo"), c.h("div", null, renderSecao(c.h, x.texto, c.f.repo)))));
+function renderFicha(h, p) {
+  var _a, _b;
+  const { f } = p, sit = f && situacao(f, p.agoraS), s = f ? lerSecoes(f.corpo) : [], codigo = (_a = /^(F[A-Z]?\d+[A-Z0-9-]*)/.exec((f == null ? void 0 : f.titulo) || p.titulo)) == null ? void 0 : _a[1];
+  const c = f && { h, f, acoes: p.acoes, agoraS: p.agoraS, aberto: p.aberto, virar: p.virar, ir: p.ir, foto: p.foto, copiar: p.copiar };
+  const abas = f ? [["resumo", "Resumo"], ["codigo", `Código${f.prs.length ? ` ${f.prs.reduce((a, x) => a + x.arquivos.length, 0)}` : ""}`], ["conversa", `Histórico ${linhaDoTempo(f).length}`], ["card", "Card inteiro"]] : [];
+  const mexer = f && !f.fechado && !f.prs.some((x) => x.aberto) && !f.filhas.length && !/\*\*Issue-mãe/.test(f.corpo) && !/— Mãe:/.test(f.titulo) && (f.etiquetas.includes("ideia") ? "liberar" : f.etiquetas.includes("pronto") ? "guardar" : null);
+  return [
+    h(
+      "header",
+      { key: "t", className: "fc-topo" },
+      h(
+        "div",
+        { className: "fc-lin", style: { fontSize: "12.5px" } },
+        h("span", { className: "fc-num", style: { fontWeight: 650 } }, f ? `#${f.numero}` : ""),
+        h("span", { className: "fc-lin fc-mudo", style: { flex: 1, gap: "14px" } }, [f && nomeCurto(f.repo), codigo, (_b = f == null ? void 0 : f.etiquetas.find((e) => /^p\d$/.test(e))) == null ? void 0 : _b.toUpperCase()].filter(Boolean).map((x) => h("span", { key: x, className: "fc-corta" }, x))),
+        mexer && h("button", { type: "button", className: "of-btn", disabled: Boolean(p.acoes.ocupado), onClick: () => p.acoes.agir({ acao: mexer, repo: f.repo, numero: f.numero }) }, mexer === "liberar" ? "Liberar para agente" : "Guardar de volta"),
+        f && h("a", { className: "of-btn", href: f.url, target: "_blank", rel: "noopener noreferrer", style: { textDecoration: "none" } }, "Abrir no Forgejo"),
+        h("button", { type: "button", className: "fc-x", "aria-label": "Fechar", onClick: p.onFechar }, "×")
+      ),
+      h("h1", { id: "fc-titulo" }, tituloLimpo((f == null ? void 0 : f.titulo) || p.titulo)),
+      sit && h("div", { className: "fc-lin" }, h("i", { className: "fc-ponto", "data-vivo": String(Boolean(f.sessao && !f.fechado && p.agoraS - f.sessao.visto < 900)), style: { "--c": COR[sit.fase] } }), h("span", { className: "fc-sit" }, sit.texto), sit.desde && h("span", { className: "fc-mudo fc-num" }, f.fechado ? hora(sit.desde) : `há ${longo(p.agoraS - sit.desde)}`)),
+      f && renderPercurso(h, f, p.agoraS),
+      h("div", { className: "fc-abas", role: "tablist" }, abas.map(([k, n]) => h("button", { key: k, type: "button", role: "tab", className: "fc-aba", "aria-selected": String(p.aba === k), onClick: () => p.ir(k) }, n)))
+    ),
+    h(
+      "div",
+      { key: "c", className: "fc-corpo", role: "tabpanel" },
+      p.erro && h("p", { role: "alert", style: { margin: "0 0 18px", color: "var(--status-waiting)" } }, f ? `${p.erro}. O que está na tela é da última leitura.` : `${p.erro}. Tentando de novo.`),
+      !c ? !p.erro && h("div", { "aria-label": "Lendo o card no Forgejo" }, [92, 78, 85, 40, 88, 62].map((w, i) => h("div", { key: i, className: "fc-osso", style: { width: `${w}%`, height: i ? void 0 : "22px" } }))) : p.aba === "codigo" ? abaCodigo(c) : p.aba === "conversa" ? abaConversa(c) : p.aba === "card" ? abaCard(c, s) : abaResumo(c, s)
+    )
+  ];
+}
+function criarFichaDoCard(React) {
+  const h = React.createElement;
+  return function FichaDoCard(p) {
+    const [f, setF] = React.useState(null), [erro, setErro] = React.useState(null), [aba, setAba] = React.useState("resumo"), [aberto, setAberto] = React.useState({}), caixa = React.useRef(null);
+    React.useEffect(() => {
+      var _a, _b;
+      let vivo = true, t;
+      const [r, n] = p.id.split("#"), repo = r.includes("/") ? r : `orgfy/${r}`;
+      setF(null);
+      setErro(null);
+      setAba("resumo");
+      setAberto({});
+      const ler = async () => {
+        let logo = false;
+        try {
+          const d = await pedirAoForgejo(p.ctx, { acao: "ficha", repo, numero: Number(n) });
+          if (!vivo) return;
+          if (d.ficha) setF(d.ficha);
+          setErro(d.erro_leitura || null);
+          logo = Boolean(d.coletando) || !d.ficha;
+        } catch (e) {
+          if (vivo) setErro(String((e == null ? void 0 : e.message) || e));
+        }
+        if (vivo) t = setTimeout(ler, logo ? 2500 : 2e4);
+      };
+      void ler();
+      (_b = (_a = caixa.current) == null ? void 0 : _a.focus) == null ? void 0 : _b.call(_a);
+      return () => {
+        vivo = false;
+        clearTimeout(t);
+      };
+    }, [p.id]);
+    const copiar = (t) => {
+      var _a;
+      void ((_a = navigator.clipboard) == null ? void 0 : _a.writeText(t).then(() => p.avisar("Comando copiado"), () => p.avisar("Não consegui copiar")));
+    };
+    return h(
+      React.Fragment,
+      null,
+      h("style", null, FICHA_CSS),
+      h("div", { className: "fc-fundo", onClick: p.onFechar }),
+      h(
+        "aside",
+        { className: "fc", role: "dialog", "aria-modal": "true", "aria-labelledby": "fc-titulo", tabIndex: -1, ref: caixa, onKeyDown: (e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            p.onFechar();
+          }
+        } },
+        renderFicha(h, { f, erro, titulo: p.tituloInicial, aba, agoraS: Date.now() / 1e3, acoes: p.acoes, aberto, virar: (k) => setAberto((x) => ({ ...x, [k]: !x[k] })), ir: setAba, foto: p.fotoDe, copiar, onFechar: p.onFechar })
+      )
+    );
+  };
+}
 const GLOBAL_TABS = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -75119,6 +75451,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
   const HoldingTower3D = createHoldingTower3DComponent(ctx);
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
+  const FichaDoCard = criarFichaDoCard(React);
   const QuestionCardsPanel = createQuestionCardsPanel(React);
   const TabErrorBoundary = createTabErrorBoundary(ctx);
   const crdtStore = getOrgfyCrdtStore(ctx);
@@ -77511,6 +77844,10 @@ Nota: ${evidence.note}`
         setAcaoEmCurso(null);
       }
     };
+    const acoesDaFicha = () => {
+      const ocupados = new Set(((telemetry == null ? void 0 : telemetry.activeTurns) || []).map((t) => t.agentName));
+      return { ocupado: acaoEmCurso, agir: (a) => void agirNoForgejo(a), livres: tenantAgents.filter((a) => a.categoria === "execucao" && !ocupados.has(a.name)).map((a) => String(a.name)) };
+    };
     const slotsVivos = () => {
       var _a2;
       const repos = reposDaEmpresa(tenant);
@@ -78169,9 +78506,21 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
           )
         )
       ),
+      selectedItem && ehDoForgejo(selectedItem.id) && h(FichaDoCard, {
+        ctx,
+        id: String(selectedItem.id),
+        tituloInicial: selectedItem.title,
+        acoes: acoesDaFicha(),
+        fotoDe: (nome) => {
+          var _a2;
+          return (_a2 = liveCrew.find((c) => c.name === nome)) == null ? void 0 : _a2.picture;
+        },
+        avisar: notify2,
+        onFechar: () => setSelectedItem(null)
+      }),
       h(CodeDenInspectorDrawer, {
         ctx,
-        item: selectedItem,
+        item: selectedItem && ehDoForgejo(selectedItem.id) ? null : selectedItem,
         tenant,
         repoOwner: (liveRepo == null ? void 0 : liveRepo.owner) || DEFAULT_ORGFY_REPO_OWNER,
         repoDtag: (liveRepo == null ? void 0 : liveRepo.dtag) && liveRepo.dtag.toLowerCase() === (((_w = status.tenantManifest) == null ? void 0 : _w.repoId) || tenant).toLowerCase() ? liveRepo.dtag : ((_x2 = status.tenantManifest) == null ? void 0 : _x2.repoId) || tenant,
@@ -78183,7 +78532,6 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         liveCrew,
         liveTurnsByPubkey: telemetry.byPubkey,
         ciBySha: status.ciBySha,
-        checksForgejo: selectedItem ? checksReais(forgejoVivo, selectedItem.id) : null,
         resolveAuthor: (pk) => resolveBuzzIdentityName(ctx, pk, nameByPubkey),
         EmbeddedThread: (_A = (_z2 = ctx == null ? void 0 : ctx.conversation) == null ? void 0 : _z2.ui) == null ? void 0 : _A.Thread,
         threadChannelId: ((_B = status.tenantManifest) == null ? void 0 : _B.canal) || ((_C = holding == null ? void 0 : holding.empresas.find((e) => e.slug === tenant)) == null ? void 0 : _C.canal) || null,
@@ -78207,7 +78555,7 @@ Kill Switch desativado intencionalmente pelo Fundador via OrgFy Inbox (\`killSwi
         onSendDiffReview: handleSendDiffReview,
         onRecordVisualEvidence: handleRecordVisualEvidence,
         tenantAgents: tenantAgents.map((a) => ({ name: a.name, pubkey: a.pubkey, papel: a.papel })),
-        onManageIssue: selectedItem && ehDoForgejo(selectedItem.id) ? void 0 : async (targetItem, req) => {
+        onManageIssue: async (targetItem, req) => {
           var _a2;
           const host = ctx == null ? void 0 : ctx.host;
           if (typeof (host == null ? void 0 : host.runCommand) !== "function") {
@@ -78964,6 +79312,7 @@ export {
   CARTAO_SEM_DADOS,
   CATEGORIAS_PLACAR,
   FACTORY_SHADOW_CSS,
+  FICHA_CSS,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
   KANBAN_FORGEJO_MAX_AGE_MS,
@@ -79077,6 +79426,7 @@ export {
   lerPassos,
   lerSecoes,
   linhaDeProducao,
+  linhaDoTempo,
   listActiveLocks,
   listBuzzDocs,
   mapaDeRitmo,
@@ -79116,6 +79466,8 @@ export {
   renderAlertas,
   renderFactoryLiquidPlacar,
   renderFactoryOverviewPanel,
+  renderFicha,
+  renderFluxo,
   renderLinha,
   renderPrsVivos,
   renderPulso,
