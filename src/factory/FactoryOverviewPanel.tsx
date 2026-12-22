@@ -44,6 +44,7 @@ export interface FactoryOverviewProps {
   onToggleCooUpdates?: () => void;
   onSendUpdatesToCoo?: (entries: CooUpdateEntry[]) => void;
   sendingCooUpdates?: boolean;
+  placarSlot?: any;
 }
 
 function fmtTokens(n: number | null | undefined): string {
@@ -278,6 +279,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
           )
         )
       : null,
+
+    // ── BLOCO 0: PLACAR LIQUID GLASS (Holding · OrgFy · NexusMind · Lumen) ──
+    props.placarSlot || null,
 
     // ── BLOCO 1: AGORA (esquerda) + PRÓXIMOS (direita) — 1:1 CodeDen NowNext ──
     h(
