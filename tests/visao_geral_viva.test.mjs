@@ -1,7 +1,7 @@
 // FM8-VISAO-GERAL-VIVA: os blocos da Visão geral contam o que está no Forgejo agora, não o que a esteira antiga deixou.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo } from "../plugin.js";
+import { aplicarForgejo, atividade, buildEmptyFactoryStatus, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, renderAlertas, renderLinha } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, x = {}) => ({ estado, checks: estado === "sem_ci" ? [] : [{ nome: "orgfy/ci (push)", estado, texto: "", duracao_s: 440, url: "https://f/r/1", em: S - 60, ...x }] });
@@ -54,6 +54,8 @@ describe("Visão geral viva", () => {
     const a = montarAlertas({ ...vivo(quebrada), despachante: false }, null, [], { activeTurns: [turno] }, null, AGORA);
     assert.deepEqual(a.map((x) => x.area).sort(), ["PR #7", "agente", "despachante", "main"]);
     assert.equal(a.find((x) => x.pr).pr.numero, 7);
+    const h = (t, p, ...f) => ({ t, p, f });
+    assert.match(JSON.stringify(renderAlertas(h, a, { ocupado: null, agir() {}, livres: ["OrgFy Otto"] }, AGORA)), /Corrigir com….*OrgFy Otto.*Refazer CI/);
   });
 
   it("avisa fila sem card só quando ninguém trabalha", () => {
@@ -69,6 +71,7 @@ describe("Visão geral viva", () => {
     const l = linhaDeProducao(v, kanban, "orgfy", 2, AGORA);
     assert.deepEqual(l.map((e) => e.total), [2, 0, 2, 1, 1, 1]);
     assert.equal(l[0].cards[0].numero, 2);
+    assert.match(JSON.stringify(renderLinha((t, p, ...f) => ({ t, p, f }), v, kanban, "orgfy", [], { ocupado: null, agir() {}, livres: [] }, AGORA)), /Liberar para agente/);
   });
 
   it("ritmo e atividade batem com os PRs", () => {
