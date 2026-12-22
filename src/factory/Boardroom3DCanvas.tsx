@@ -1522,9 +1522,7 @@ export function createBoardroom3DComponent(ctx: Context) {
         ? e.liveTurn.state === "error"
           ? "Erro"
           : "Respondendo"
-        : e.running
-        ? "Em execução"
-        : e.inBuzz
+        : e.running || e.inBuzz
         ? "Disponível"
         : "Pendente";
       const stepLine = e.liveTurn?.stepLabel || e.committee;
@@ -2075,7 +2073,7 @@ export function createBoardroom3DComponent(ctx: Context) {
                     "data-tone": focusedMeta.liveTurn ? (focusedMeta.liveTurn.state === "error" ? "failed" : "running") : focusedMeta.inBuzz ? "done" : "idle",
                     style: { fontSize: "10px", padding: "1px 6px" },
                   },
-                  focusedMeta.liveTurn ? "Respondendo" : focusedMeta.running ? "Em execução" : focusedMeta.inBuzz ? "Disponível" : "Pendente"
+                  focusedMeta.liveTurn ? "Respondendo" : focusedMeta.running || focusedMeta.inBuzz ? "Disponível" : "Pendente"
                 ),
                 selectedSeatId &&
                   h(
