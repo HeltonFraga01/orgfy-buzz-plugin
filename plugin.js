@@ -22314,6 +22314,12 @@ function selecionarCategoriaPlacar(snapshot, categoria) {
   if (!(snapshot == null ? void 0 : snapshot.categorias)) return null;
   return snapshot.categorias[categoria] || snapshot.categorias.holding || snapshot.categorias.orgfy || null;
 }
+function isAgentTurnActive(ag, turn, activePubkeys) {
+  if (turn) return true;
+  const pk = String((ag == null ? void 0 : ag.pubkey) || "").toLowerCase();
+  if (pk && activePubkeys.has(pk)) return true;
+  return (ag == null ? void 0 : ag.estado) === "ocupada";
+}
 function particionarFasesPlacar(fases) {
   const lista = Array.isArray(fases) ? fases : [];
   return {
@@ -22472,7 +22478,7 @@ function renderFactoryLiquidPlacar(props) {
     const live = liveByName.get(ag.id.toLowerCase());
     const pk = String(ag.pubkey || (live == null ? void 0 : live.pubkey) || "").toLowerCase();
     const turn = pk ? activeTurns.find((t) => String(t.agentPubkey || "").toLowerCase() === pk) : void 0;
-    const isLiveTurn = Boolean(turn || pk && activePubkeys.has(pk) || (live == null ? void 0 : live.running));
+    const isLiveTurn = isAgentTurnActive({ pubkey: pk, estado: ag.estado }, turn, activePubkeys);
     return {
       ...ag,
       pubkey: pk || void 0,
@@ -77950,6 +77956,7 @@ export {
   hydrateIssueDetail,
   inject,
   insertOrgfyPickerEntry,
+  isAgentTurnActive,
   isUnsupportedAgentModel,
   listActiveLocks,
   listBuzzDocs,
