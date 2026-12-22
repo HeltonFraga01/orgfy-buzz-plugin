@@ -2633,6 +2633,20 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const masterAgentName = masterLive?.name || holding?.ceoHolding?.nome || "OrgFy Iris";
     const masterTurn = masterLive?.pubkey ? telemetry.byPubkey[masterLive.pubkey.toLowerCase()] || null : null;
 
+    const papeisAtuais =
+      status.tenantManifest?.orgfyVision?.papeis &&
+      typeof status.tenantManifest.orgfyVision.papeis === "object"
+        ? (status.tenantManifest.orgfyVision.papeis as Record<string, string>)
+        : {};
+    const pmNomeAtual = papeisAtuais.pm || papeisAtuais.productManager || "";
+    const pmPubkeyAtual = (() => {
+      const pk = pmNomeAtual
+        ? liveCrew.find((a) => a.name.toLowerCase() === pmNomeAtual.toLowerCase())?.pubkey ||
+          liveCrew.find((a) => a.name.includes(pmNomeAtual))?.pubkey
+        : "";
+      return pk || "";
+    })();
+
     const workspaces =
       holding?.empresas && holding.empresas.length > 0
         ? holding.empresas.map((e) => ({
@@ -2641,8 +2655,15 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
             estagio: e.estagio,
             canal: e.canal || "",
             agentesInfo: `${e.agentesProntos}/${e.agentesTotal}`,
+            pmNome: e.slug === tenant ? pmNomeAtual : undefined,
+            pmPubkey: e.slug === tenant ? pmPubkeyAtual : undefined,
           }))
-        : DEFAULT_WORKSPACES.map((w) => ({ ...w, agentesInfo: "" }));
+        : DEFAULT_WORKSPACES.map((w) => ({
+            ...w,
+            agentesInfo: "",
+            pmNome: w.slug === tenant ? pmNomeAtual : undefined,
+            pmPubkey: w.slug === tenant ? pmPubkeyAtual : undefined,
+          }));
 
     const isBoardTenant = tenant === "board";
     const activeWorkspace = workspaces.find((w) => w.slug === tenant) || workspaces[0];

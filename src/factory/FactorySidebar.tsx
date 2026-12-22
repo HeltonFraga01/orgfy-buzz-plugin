@@ -25,6 +25,8 @@ export interface SidebarWorkspaceItem {
   agentesInfo?: string;
   cooNome?: string;
   cooPubkey?: string;
+  pmNome?: string;
+  pmPubkey?: string;
 }
 
 export interface FactorySidebarProps {
@@ -603,6 +605,21 @@ export function renderFactorySidebar(
                 h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, cooName),
                 h("span", { className: "of-sb-pm-pill" }, "COO"),
                 h("span", { className: "of-dot", "data-tone": cooTurn ? "running" : "done" })
+              ),
+
+              // PM por produto (lido do manifesto da empresa)
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "of-sb-child-btn",
+                  title: w.pmNome ? `Abrir DM lateral com ${w.pmNome} (PM de ${w.nome}) no Buzz` : "sem PM",
+                  onClick: w.pmNome && w.pmPubkey ? () => props.onOpenAgentDm({ key: undefined, pubkey: w.pmPubkey, name: w.pmNome }) : undefined,
+                },
+                h("span", { style: { color: "var(--primary)", display: "inline-flex" } }, ICONS.bot(h, 13)),
+                h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.pmNome || "sem PM"),
+                h("span", { className: "of-sb-pm-pill" }, "PM"),
+                h("span", { className: "of-dot", "data-tone": w.pmPubkey ? "done" : "idle" })
               ),
 
               // Turnos ao vivo no Buzz para esta empresa
