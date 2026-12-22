@@ -889,9 +889,12 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             ...status.recent,
           ].slice(0, 6);
 
+          const regrasDoRsi = status.orgfyVision?.regrasProbatorias || [];
+          const porEstado = new Map<string, number>();
+          for (const r of regrasDoRsi) porEstado.set(r.status.toLowerCase(), (porEstado.get(r.status.toLowerCase()) || 0) + 1);
           const lessonsList = [
             ...(status.orgfyVision?.invariantes || []).map((inv, idx) => ({ id: `inv-${idx}`, text: inv, kind: "invariante" })),
-            ...(status.orgfyVision?.regrasProbatorias || []).map((r) => ({ id: r.id, text: `${r.id}: ${r.descricao} (${r.cardsAvaliados}/${r.janelaAlvo})`, kind: "probatoria" })),
+            ...regrasDoRsi.filter((r) => /^(ativa|aprovada|promovida|probat)/i.test(r.status)).map((r) => ({ id: r.id, text: `${r.id}: ${r.descricao} (${r.cardsAvaliados}/${r.janelaAlvo})`, kind: "probatoria" })),
           ];
           const todayIso = new Date().toISOString().slice(0, 10);
           const waitingFounder = status.held.length + status.inProgress.filter((w) => w.stage === "escalated").length;
@@ -1077,6 +1080,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               h(
                 "div",
                 { style: { borderTop: "1px solid var(--border)", padding: "10px 12px", display: "flex", flexDirection: "column", gap: "6px" } },
+                regrasDoRsi.length > 0 && h("div", { className: "of-muted", "data-regras-rsi": String(regrasDoRsi.length), style: { fontSize: "11.5px" } }, `O RSI registrou ${regrasDoRsi.length} regras: ${[...porEstado].map(([e, n]) => `${n} ${n === 1 ? e : `${e}s`}`).join(", ")}. Aqui aparecem só as que valem.`),
                 lessonsList.length === 0
                   ? h("div", { className: "of-muted", style: { fontSize: "11.5px" } }, "Nenhuma lição registrada ainda.")
                   : lessonsList.map((ls) =>
@@ -1238,7 +1242,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
               });
               const fora = scorecardView === "pairs" ? [] : foraDoApp(vivoSc, tenantAgents.map((a) => a.name), scorecardView === "reviewers" ? "revisor" : "executor");
               if (vivoSc) filteredAgents.sort((a, b) => Number(Boolean(findPainelAgente(b.name, b.pubkey))) - Number(Boolean(findPainelAgente(a.name, a.pubkey))));
-              const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde! * 1000).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor confirmado ficam fora das linhas.`) : null;
+              const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde! * 1000).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor único confirmado ficam fora das linhas, então o FPY de cada um tende a parecer melhor do que o geral.`) : null;
               if (vivoSc && scorecardView === "pairs") {
                 return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, avisoSc,
                   vivoSc.pares.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum par com construtor e revisor confirmados.") :
@@ -1293,6 +1297,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 h(
                   "tbody",
                   null,
+                  ...((linhas: any[], externos: any[]) => { const n = vivoSc ? filteredAgents.filter((a) => findPainelAgente(a.name, a.pubkey)).length : 0; return [...linhas.slice(0, n), ...externos, ...linhas.slice(n)]; })(
                   filteredAgents.map((ag) => {
                     const pkLower = (ag.pubkey || "").toLowerCase();
                     const liveMatch = crewList.find((c) => c.key === ag.agentKey || (pkLower && c.pubkey?.toLowerCase() === pkLower));
@@ -1468,6 +1473,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                       : [x.executor?.cards_entregues ?? "—", fmtPct(x.executor?.fpy_pct), fmtMin(x.executor?.lead_time_despacho_pr_s), x.executor?.retrabalho_rodadas ?? "—"]
                     ).map((c, k) => h("td", { key: k, className: "of-mono of-num" }, String(c))),
                     h("td", { className: "of-muted", colSpan: 3, style: { fontSize: "11.5px" } }, "sem registro de modelo")))
+                  )
                 )
               )
               );
@@ -1500,7 +1506,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             // 5. Rodapé de status completo 1:1 CodeDen
             (() => {
               const papeis = status.orgfyVision?.papeis || {};
-              const confiaveis = Object.values(papeis).filter(Boolean).join(", ") || "sem dado";
+              const confiaveis = [...new Set(Object.values(papeis).filter(Boolean))].join(", ") || "sem dado";
               const protegidos = status.orgfyVision?.invariantes?.length ? "da visão" : "sem dado";
               return h(
                 "div",
@@ -1645,7 +1651,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                     h(
                       "div",
                       { className: "of-mono of-muted", style: { fontSize: "10.5px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-                      liveTurn ? `⚡ ${liveTurn.stepLabel}` : `${ag.papel} · ${ag.model}`
+                      liveTurn ? `⚡ ${liveTurn.stepLabel}` : `${ag.papel} · ${liveMatch?.model || ag.model}`
                     )
                   )
                 ),

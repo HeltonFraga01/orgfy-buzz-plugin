@@ -1,7 +1,7 @@
 // FM11: o Scorecard conta só autoria confirmada e mostra quem trabalhou fora do app.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { foraDoApp, scorecardVivo } from "../plugin.js";
+import { buildEmptyFactoryStatus, foraDoApp, renderFactoryOverviewPanel, scorecardVivo } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const b = (agente, x = {}) => ({ sha: "a", medido_em: 1, mesclado_em: S - (x.dias ?? 1) * 86400, agente, modelo: null, caminho: { de_primeira: x.ok ?? true, devolucoes: x.dev ?? 0, ci_vermelhos: 0, lead_s: x.lead ?? 600 }, prova: {}, codigo: {}, depois: { revertido: x.rev ?? false }, revisao: { por: "esteira", vereditos: 1 + (x.dev ?? 0), espera_s: 120 } });
@@ -31,5 +31,18 @@ describe("Scorecard vivo", () => {
     const r = sc(d(b("OrgFy Otto"), b("opencode-04")));
     assert.deepEqual(foraDoApp(r, ["OrgFy Otto"], "executor").map((a) => a.nome), ["opencode-04"]);
     assert.deepEqual(foraDoApp(r, ["OrgFy Otto"], "revisor").map((a) => a.nome), ["esteira"]);
+  });
+
+  it("na tela: quem tem dado vem antes, regra revertida não vira lição e o modelo é o do app", () => {
+    const h = (tipo, props, ...filhos) => (typeof tipo === "function" ? tipo({ ...props, children: filhos }) : { tipo, props: props || {}, filhos: filhos.flat(9) });
+    const texto = (n) => (n == null || typeof n === "boolean" ? "" : typeof n === "object" ? (n.filhos || []).map(texto).join(" ") : String(n));
+    const agente = (name) => ({ name, agentKey: name, pubkey: null, papel: "backend", funcao: "f", categoria: "execucao", model: "velho-1", provider: "p", parallelism: 1, inBuzz: true });
+    const status = { ...buildEmptyFactoryStatus("orgfy"), tenantAgents: [agente("OrgFy Atlas"), agente("OrgFy Otto")], orgfyVision: { papeis: { a: "Iris", b: "Iris" }, invariantes: [], regrasProbatorias: ["REVERTIDA", "proposta", "ATIVA"].map((e) => ({ id: `R-${e}`, descricao: "d", status: e, cardsAvaliados: 0, janelaAlvo: 10 })) } };
+    const n = () => {};
+    const t = texto(renderFactoryOverviewPanel({ h, tenant: "orgfy", status, liveCrew: [{ key: "OrgFy Atlas", name: "OrgFy Atlas", model: "tier/code", provider: "r" }], workingNowCount: 0, automations: [], loading: false, scorecardView: "builders", scorecardDays: 7, setScorecardView: n, setScorecardDays: n, onSelectItem: n, scorecard: sc(d(b("OrgFy Otto"), b("opencode-04"))) }));
+    const tabela = t.slice(t.indexOf("PR→main"));
+    assert.ok(tabela.indexOf("OrgFy Otto") < tabela.indexOf("opencode-04") && tabela.indexOf("opencode-04") < tabela.indexOf("OrgFy Atlas"));
+    assert.ok(t.includes("R-ATIVA") && !t.includes("R-REVERTIDA") && t.includes("1 revertida, 1 proposta, 1 ativa"));
+    assert.ok(t.includes("backend · tier/code") && !t.includes("Iris, Iris"));
   });
 });
