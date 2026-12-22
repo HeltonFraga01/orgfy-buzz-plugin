@@ -105,6 +105,11 @@ export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object
     pluginScriptPath: "scripts/wake_outbox_io.py",
     sha256: "51f799c9549d90c7df13c49fd124fe26d945f7c60bad8cfbad4609bf9b4dfa26",
   },
+  {
+    id: "orgfy-forgejo",
+    pluginScriptPath: "scripts/forgejo_painel.py",
+    sha256: "e9c7ec9627b69a755dd7557ae7dda58cc5ae1292a07281eb54e9529d1c4a9b55",
+  },
 ]);
 
 const SHA256_K = new Uint32Array([
