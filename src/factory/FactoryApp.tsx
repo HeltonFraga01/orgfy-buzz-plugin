@@ -104,6 +104,9 @@ import { getBuzzNativeState } from "../services/buzz-native";
 import { lerBoletins } from "../overview/boletins";
 import { scorecardVivo } from "../overview/scorecard";
 import { checksReais, ehDoForgejo, statusEmTodasAsAbas } from "../overview/verdade";
+import "../ficha/card";
+import "../ficha/fluxo";
+import "../ficha/texto";
 
 type FactoryTab =
   | "holding"
