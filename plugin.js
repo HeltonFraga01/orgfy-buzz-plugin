@@ -57041,8 +57041,8 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
     display(
       kit,
       displayCanvas(String(scene.esteira.ideias), "IDEIAS", p),
-      0.56,
-      0.28,
+      0.84,
+      0.42,
       layout.countSign.x,
       0.9,
       layout.countSign.z
@@ -57085,9 +57085,9 @@ function buildProps(scene, layout, p, kit, unit, occupied) {
   const placas2 = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
   for (const [lugar, id, nome] of placas2) {
     const z = zona(layout, id);
-    add2(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 0.62, 0.31, (z.x0 + z.x1) / 2, 0.92, layout.bounds.z0 + 0.05, 0));
+    add2(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
   }
-  add2(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 0.72, 0.36, (layout.bay.x0 + layout.bay.x1) / 2, 0.52, layout.bay.z0 + 0.04, 0));
+  add2(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 1.08, 0.54, (layout.bay.x0 + layout.bay.x1) / 2, 0.62, layout.bay.z0 + 0.04, 0));
   if (scene.draining !== null)
     group.add(
       display(kit, closedCanvas(p), 0.9, 0.3, layout.inDoor.x, 0.75, layout.bounds.z0 + 0.06, 0)
@@ -60205,6 +60205,7 @@ function formatBubbleClock(tsMs) {
   if (mins < 60) return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
+const CHAVE_NUMEROS = "orgfy_andar_numeros";
 const PX_PLACA_3D = 75;
 const COR_ETIQUETA = { papel: "#8b919c", espera: "#f0b43c", rodando: "#6aa0ff", verde: "#3ecf8e", vermelho: "#ff6b60" };
 function createFloor3DComponent(ctx) {
@@ -60219,6 +60220,13 @@ function createFloor3DComponent(ctx) {
     const bubbleNodesRef = React.useRef(/* @__PURE__ */ new Map());
     const lastFiguresRef = React.useRef([]);
     const pxRef = React.useRef(0);
+    const [numeros2, setNumeros] = React.useState(() => {
+      try {
+        return localStorage.getItem(CHAVE_NUMEROS) === "1";
+      } catch {
+        return false;
+      }
+    });
     const etiquetasRef = React.useRef(/* @__PURE__ */ new Map());
     const prevActiveByPubkeyRef = React.useRef({});
     const [webglLost, setWebglLost] = React.useState(false);
@@ -60764,7 +60772,7 @@ function createFloor3DComponent(ctx) {
         h(
           "div",
           { "data-andar-etiquetas": "true", style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
-          placas(layout, scene.esteira, scene.board.working).map((p) => h("div", {
+          numeros2 && placas(layout, scene.esteira, scene.board.working).map((p) => h("div", {
             key: `placa-${p.id}`,
             "data-andar-placa": p.id,
             ref: (no) => {
@@ -61513,6 +61521,28 @@ function createFloor3DComponent(ctx) {
               onClick: () => setDemoPhase((cur) => cur === null ? 1 : null)
             },
             demoPhase !== null ? "■ Parar" : "▶ Simular fluxo"
+          ),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "of-btn",
+              "data-andar-numeros": String(numeros2),
+              "aria-pressed": numeros2,
+              style: { background: numeros2 ? "rgba(70, 76, 90, 0.95)" : "rgba(18, 20, 26, 0.88)" },
+              title: numeros2 ? "Esconder os números na frente da linha" : "Mostrar os números também na frente da linha",
+              onClick: () => {
+                var _a2;
+                const novo = !numeros2;
+                setNumeros(novo);
+                try {
+                  localStorage.setItem(CHAVE_NUMEROS, novo ? "1" : "0");
+                } catch {
+                }
+                (_a2 = stageRef.current) == null ? void 0 : _a2.invalidate();
+              }
+            },
+            "Números"
           ),
           h(
             "button",

@@ -115,8 +115,8 @@ export function buildProps(
     display(
       kit,
       displayCanvas(String(scene.esteira.ideias), "IDEIAS", p),
-      0.56,
-      0.28,
+      0.84,
+      0.42,
       layout.countSign.x,
       0.9,
       layout.countSign.z,
@@ -165,9 +165,9 @@ export function buildProps(
   const placas: [LugarCaixa, string, string][] = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
   for (const [lugar, id, nome] of placas) {
     const z = zona(layout, id);
-    add(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 0.62, 0.31, (z.x0 + z.x1) / 2, 0.92, layout.bounds.z0 + 0.05, 0));
+    add(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
   }
-  add(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 0.72, 0.36, (layout.bay.x0 + layout.bay.x1) / 2, 0.52, layout.bay.z0 + 0.04, 0));
+  add(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 1.08, 0.54, (layout.bay.x0 + layout.bay.x1) / 2, 0.62, layout.bay.z0 + 0.04, 0));
 
   // Draining: a CLOSED sign hangs on intake's roll-up door until the factory resumes.
   if (scene.draining !== null)
