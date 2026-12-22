@@ -440,8 +440,9 @@ def _mover(repo: str, numero: int, de: str, para: str) -> dict:
         raise ErroPainel(f"O card não está em {de}")
     if para == "pronto" and ("**Issue-mãe.**" in (card.get("body") or "") or "— Mãe:" in card["title"]):
         raise ErroPainel("Issue-mãe não vai para agente. Libere as filhas dela")
-    trava = re.search(re.escape(TRAVA) + r" ([^:.\n]{1,160})", card.get("body") or "")
-    if para == "pronto" and trava:
+    trava = re.search("^" + re.escape(TRAVA) + r" ([^:.\n]{1,160})", card.get("body") or "", re.M)
+    deps = [int(n) for n in re.findall(r"#(\d+)", trava[1])] if trava and not re.search(r"Fundador|Conselho", trava[1]) else []
+    if para == "pronto" and trava and not (deps and all(api(f"/repos/{repo}/issues/{n}")["state"] == "closed" for n in deps)):
         raise ErroPainel(f"Guardado: só começa com {trava[1].strip()}")
     ids = {r["name"]: r["id"] for r in api(f"/repos/{repo}/labels?limit=50")}
     api(f"/repos/{repo}/issues/{numero}/labels", "PUT", {"labels": [ids[n] for n in (nomes - {de}) | {para}]})

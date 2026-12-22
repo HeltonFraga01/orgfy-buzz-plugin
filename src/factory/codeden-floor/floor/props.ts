@@ -162,10 +162,11 @@ export function buildProps(
   );
 
   // Uma placa com o número de cada estação de caixas, sob o nome dela na parede; a do conserto fica na cerca.
-  const placas: [LugarCaixa, string, string][] = [["pronto", "pronto", "PRONTOS"], ["fila", "fila", "NA FILA"], ["rodando", "ci", "RODANDO"], ["revisao", "review", "PARA REVISAR"], ["aprovado", "merge", "APROVADOS"]];
-  for (const [lugar, id, nome] of placas) {
+  const e = scene.esteira;
+  const placas: [string, number, string][] = [["pronto", quantas(e, "pronto"), "PRONTOS"], ["bench", scene.board.working, "TRABALHANDO"], ["fila", quantas(e, "fila"), "NA FILA"], ["ci", quantas(e, "rodando"), "RODANDO"], ["review", quantas(e, "revisao"), "PARA REVISAR"], ["merge", quantas(e, "aprovado"), "APROVADOS"], ["ship", e.naMainHoje, "HOJE"]];
+  for (const [id, total, nome] of placas) {
     const z = zona(layout, id);
-    add(display(kit, displayCanvas(String(quantas(scene.esteira, lugar)), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
+    add(display(kit, displayCanvas(String(total), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
   }
   add(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 1.08, 0.54, (layout.bay.x0 + layout.bay.x1) / 2, 0.62, layout.bay.z0 + 0.04, 0));
 
