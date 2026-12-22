@@ -9,6 +9,7 @@ import { renderPipelineDiagram } from "./PipelineDiagram";
 import { renderTurno } from "../overview/BlocosVivos";
 import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdatesFeed";
 
+import { foraDoApp, type ScorecardVivo } from "../overview/scorecard";
 import { nomeCurto, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
 
 export interface FactoryOverviewProps {
@@ -53,6 +54,7 @@ export interface FactoryOverviewProps {
   pulsoSlot?: any;
   qualidadeSlot?: any;
   vivo?: ForgejoVivo | null;
+  scorecard?: ScorecardVivo | null;
   desempenho?: Map<string, { prs: number; primeira: number | null }>;
   prsSlot?: any;
 }
@@ -1219,13 +1221,14 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 if (!costByModel.has(shortK)) costByModel.set(shortK, val);
               }
               const janelaPainel = painel?.scorecard?.janelas?.[String(scorecardDays)] || null;
-              const painelAgentes = Array.isArray(janelaPainel?.agentes) ? janelaPainel.agentes : [];
+              const vivoSc = props.scorecard || null;
+              const painelAgentes = vivoSc ? vivoSc.agentes : Array.isArray(janelaPainel?.agentes) ? janelaPainel.agentes : [];
               const normNome = (s: string) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
               const findPainelAgente = (name: string, pubkey?: string | null) => {
                 const pk = (pubkey || "").toLowerCase();
                 const nn = normNome(name);
                 return painelAgentes.find(
-                  (pa) => (pk && pa.pubkey && pa.pubkey.toLowerCase() === pk) || normNome(String(pa.nome || "")) === nn
+                  (pa) => (!vivoSc || (scorecardView === "reviewers" ? pa.revisor : pa.executor)) && ((pk && pa.pubkey && pa.pubkey.toLowerCase() === pk) || normNome(String(pa.nome || "")) === nn)
                 ) || null;
               };
               const filteredAgents = tenantAgents.filter((ag) => {
@@ -1233,14 +1236,27 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 if (scorecardView === "builders") return ag.categoria === "execucao" || ag.categoria === "lideranca";
                 return true;
               });
-              if (filteredAgents.length === 0) {
+              const fora = scorecardView === "pairs" ? [] : foraDoApp(vivoSc, tenantAgents.map((a) => a.name), scorecardView === "reviewers" ? "revisor" : "executor");
+              if (vivoSc) filteredAgents.sort((a, b) => Number(Boolean(findPainelAgente(b.name, b.pubkey))) - Number(Boolean(findPainelAgente(a.name, a.pubkey))));
+              const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde! * 1000).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor confirmado ficam fora das linhas.`) : null;
+              if (vivoSc && scorecardView === "pairs") {
+                return h("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, avisoSc,
+                  vivoSc.pares.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum par com construtor e revisor confirmados.") :
+                  h("table", { className: "of-table", "data-scorecard-pares": String(vivoSc.pares.length) },
+                    h("thead", null, h("tr", null, ["Construtor", "Revisor", "PRs", "FPY", "Devoluções"].map((t) => h("th", { key: t }, t)))),
+                    h("tbody", null, vivoSc.pares.map((p) => h("tr", { key: `${p.construtor}/${p.revisor}` },
+                      h("td", { style: { fontWeight: 600 } }, p.construtor), h("td", null, p.revisor),
+                      h("td", { className: "of-mono of-num" }, String(p.prs)), h("td", { className: "of-mono of-num" }, fmtPct(p.fpy)), h("td", { className: "of-mono of-num" }, p.devolucoes == null ? "—" : String(p.devolucoes)))))));
+              }
+              if (filteredAgents.length === 0 && fora.length === 0) {
                 return h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum agente nesta categoria.");
               }
               const metaCiGateS = (painel?.fluxo?.meta_ci_verde_gate_min ?? 10) * 60;
               return h(
                 "div",
                 { style: { display: "flex", flexDirection: "column", gap: "8px" } },
-                !painel
+                avisoSc,
+                !painel && !vivoSc
                   ? h("div", { className: "of-muted", "data-scorecard-empty-painel": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg)
                   : null,
                 h(
@@ -1258,8 +1274,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                       ? [
                           h("th", { key: "sc-cards" }, "Cards"),
                           h("th", { key: "sc-fpy" }, "FPY"),
-                          h("th", { key: "sc-dpr" }, "Despacho→PR"),
-                          h("th", { key: "sc-ret" }, "Retrabalho"),
+                          h("th", { key: "sc-dpr" }, vivoSc ? "PR→main" : "Despacho→PR"),
+                          h("th", { key: "sc-ret" }, vivoSc ? "Devoluções" : "Retrabalho"),
                         ]
                       : scorecardView === "reviewers"
                       ? [
@@ -1367,8 +1383,16 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                           "div",
                           { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
                           h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, liveMatch?.provider || ag.provider || "buzz"),
-                          evRow?.toolcall_eval &&
+                          evRow?.toolcall_eval && !modelName.startsWith("tier/") &&
                             h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
+                          (() => {
+                            const nivel = ((economia as any)?.por_tier || []).find((t: any) => t.tier === modelName);
+                            return nivel && h("span", { className: "of-pill", "data-tone": nivel.taxa_sucesso_pct >= 95 ? "done" : nivel.taxa_sucesso_pct >= 80 ? "waiting" : "failed", title: `${nivel.ok_requisicoes} de ${nivel.requisicoes} chamadas do nível deram certo, contando novas tentativas`, style: { fontSize: "9.5px", padding: "0 5px" } }, `${Math.round(nivel.taxa_sucesso_pct)}% das chamadas`);
+                          })(),
+                          (() => {
+                            const uso = ((economia as any)?.por_agente || []).find((a: any) => a.agente === ag.name);
+                            return uso && h("span", { className: "of-mono of-muted", title: `${uso.sessoes_24h} sessões em 24 h`, style: { fontSize: "10px" } }, `${fmtTokens(uso.tokens_estimados)} tokens em 24 h`);
+                          })(),
                           usage &&
                             h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
                         )
@@ -1435,7 +1459,15 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                         )
                       )
                     );
-                  })
+                  }),
+                  fora.map((x) => h("tr", { key: `fora-${x.nome}`, "data-scorecard-fora": x.nome },
+                    h("td", { style: { fontWeight: 600 } }, x.nome),
+                    h("td", null, h("div", { style: { fontSize: "11.5px" } }, scorecardView === "reviewers" ? "Revisor automático" : "Trabalhador da ponte"), h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, "fora do app")),
+                    ...(scorecardView === "reviewers"
+                      ? [x.revisor?.gates_emitidos ?? "—", fmtMin(x.revisor?.tempo_ci_verde_gate_s), x.revisor?.falso_positivo ?? "—", x.revisor?.falso_negativo ?? "—"]
+                      : [x.executor?.cards_entregues ?? "—", fmtPct(x.executor?.fpy_pct), fmtMin(x.executor?.lead_time_despacho_pr_s), x.executor?.retrabalho_rodadas ?? "—"]
+                    ).map((c, k) => h("td", { key: k, className: "of-mono of-num" }, String(c))),
+                    h("td", { className: "of-muted", colSpan: 3, style: { fontSize: "11.5px" } }, "sem registro de modelo")))
                 )
               )
               );
