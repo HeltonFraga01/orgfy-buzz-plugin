@@ -102,6 +102,7 @@ import { filterBuzzDocsForTenant, listBuzzDocs, openBuzzBundledPage, openBuzzDoc
 import { evaluateHoldingSystemHealth } from "../services/system-health";
 import { getBuzzNativeState } from "../services/buzz-native";
 import { lerBoletins } from "../overview/boletins";
+import { scorecardVivo } from "../overview/scorecard";
 
 type FactoryTab =
   | "holding"
@@ -2816,6 +2817,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
         desempenho: porAgente(boletins, repos),
         vivo,
+        scorecard: scorecardVivo(boletins, repos, scorecardDays, agoraMs),
         prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null,
       };
     };

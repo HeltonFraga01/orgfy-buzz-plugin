@@ -7,6 +7,7 @@ export interface Boletim {
   prova: { mexe_em_codigo: boolean | null; tem_teste: boolean | null; testes_novos: number | null; negativa: "passou" | "falhou" | null };
   codigo: { linhas: number | null; complexidade: number | null; comentarios: number | null };
   depois: { revertido: boolean | null };
+  revisao?: { por: string | null; vereditos: number | null; espera_s: number | null };
 }
 export interface Boletins { schema: number; gerado_em: number; prs: Record<string, Boletim> }
 

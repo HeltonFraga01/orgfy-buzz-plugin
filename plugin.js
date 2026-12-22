@@ -21290,6 +21290,56 @@ function renderCooUpdatesFeedCard(props) {
     )
   );
 }
+const mediana = (v2) => {
+  const s = [...v2].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : null;
+};
+const numeros = (v2) => v2.filter((x) => typeof x === "number");
+const soma = (v2) => v2.length ? v2.reduce((a, b) => a + b, 0) : null;
+const primeira = (l) => {
+  const s = l.filter((b) => b.caminho.de_primeira != null);
+  return s.length ? 100 * s.filter((b) => b.caminho.de_primeira).length / s.length : null;
+};
+const agrupar = (l, chave) => {
+  const m = /* @__PURE__ */ new Map();
+  for (const b of l) {
+    const k = chave(b);
+    if (k) m.set(k, [...m.get(k) || [], b]);
+  }
+  return [...m].sort((a, b) => b[1].length - a[1].length);
+};
+function scorecardVivo(d, repos, dias, agoraMs) {
+  if (!d) return null;
+  const corte = agoraMs / 1e3 - dias * 86400;
+  const prs = Object.entries(d.prs).filter(([id, b]) => repos.includes(id.split("#")[0]) && b.mesclado_em && b.mesclado_em >= corte).map(([, b]) => b);
+  const devolucoes = (l) => soma(numeros(l.map((b) => b.caminho.devolucoes)));
+  const construtores = agrupar(prs, (b) => b.agente).map(([nome, l]) => ({
+    nome,
+    executor: { cards_entregues: l.length, fpy_pct: primeira(l), lead_time_despacho_pr_s: mediana(numeros(l.map((b) => b.caminho.lead_s))), retrabalho_rodadas: devolucoes(l) }
+  }));
+  const revisores = agrupar(prs, (b) => {
+    var _a;
+    return (_a = b.revisao) == null ? void 0 : _a.por;
+  }).map(([nome, l]) => {
+    const passou = l.filter((b) => b.depois.revertido != null);
+    return { nome, revisor: { gates_emitidos: soma(numeros(l.map((b) => {
+      var _a;
+      return (_a = b.revisao) == null ? void 0 : _a.vereditos;
+    }))), tempo_ci_verde_gate_s: mediana(numeros(l.map((b) => {
+      var _a;
+      return (_a = b.revisao) == null ? void 0 : _a.espera_s;
+    }))), falso_positivo: null, falso_negativo: passou.length ? passou.filter((b) => b.depois.revertido).length : null } };
+  });
+  const pares = agrupar(prs, (b) => {
+    var _a;
+    return b.agente && ((_a = b.revisao) == null ? void 0 : _a.por) ? `${b.agente}
+${b.revisao.por}` : null;
+  }).map(([k, l]) => ({ construtor: k.split("\n")[0], revisor: k.split("\n")[1], prs: l.length, fpy: primeira(l), devolucoes: devolucoes(l) }));
+  const datas = prs.map((b) => b.mesclado_em);
+  return { agentes: [...construtores, ...revisores], pares, total: prs.length, semAutor: prs.filter((b) => !b.agente).length, desde: datas.length ? Math.min(...datas) : null };
+}
+const semOrgfy = (s) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
+const foraDoApp = (s, plantel, papel) => ((s == null ? void 0 : s.agentes) || []).filter((a) => a[papel] && !plantel.some((n) => semOrgfy(n) === semOrgfy(a.nome)));
 function fmtTokens$2(n) {
   if (typeof n !== "number" || !Number.isFinite(n)) return PT_BR.labels.unavailable;
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
@@ -22339,13 +22389,14 @@ function renderFactoryOverviewPanel(props) {
                     if (!costByModel.has(shortK)) costByModel.set(shortK, val);
                   }
                   const janelaPainel = ((_b3 = (_a3 = painel == null ? void 0 : painel.scorecard) == null ? void 0 : _a3.janelas) == null ? void 0 : _b3[String(scorecardDays)]) || null;
-                  const painelAgentes = Array.isArray(janelaPainel == null ? void 0 : janelaPainel.agentes) ? janelaPainel.agentes : [];
+                  const vivoSc = props.scorecard || null;
+                  const painelAgentes = vivoSc ? vivoSc.agentes : Array.isArray(janelaPainel == null ? void 0 : janelaPainel.agentes) ? janelaPainel.agentes : [];
                   const normNome = (s) => s.toLowerCase().replace(/^orgfy\s+/, "").trim();
                   const findPainelAgente = (name, pubkey) => {
                     const pk = (pubkey || "").toLowerCase();
                     const nn = normNome(name);
                     return painelAgentes.find(
-                      (pa) => pk && pa.pubkey && pa.pubkey.toLowerCase() === pk || normNome(String(pa.nome || "")) === nn
+                      (pa) => (!vivoSc || (scorecardView === "reviewers" ? pa.revisor : pa.executor)) && (pk && pa.pubkey && pa.pubkey.toLowerCase() === pk || normNome(String(pa.nome || "")) === nn)
                     ) || null;
                   };
                   const filteredAgents = tenantAgents.filter((ag) => {
@@ -22353,14 +22404,39 @@ function renderFactoryOverviewPanel(props) {
                     if (scorecardView === "builders") return ag.categoria === "execucao" || ag.categoria === "lideranca";
                     return true;
                   });
-                  if (filteredAgents.length === 0) {
+                  const fora = scorecardView === "pairs" ? [] : foraDoApp(vivoSc, tenantAgents.map((a) => a.name), scorecardView === "reviewers" ? "revisor" : "executor");
+                  if (vivoSc) filteredAgents.sort((a, b) => Number(Boolean(findPainelAgente(b.name, b.pubkey))) - Number(Boolean(findPainelAgente(a.name, a.pubkey))));
+                  const avisoSc = vivoSc ? h("div", { className: "of-muted", "data-scorecard-vivo": String(vivoSc.total), style: { fontSize: "11.5px" } }, vivoSc.total === 0 ? "Nenhum PR entrou nesta janela." : `${vivoSc.total} PRs entraram desde ${new Date(vivoSc.desde * 1e3).toLocaleDateString("pt-BR")}. ${vivoSc.semAutor} sem autor confirmado ficam fora das linhas.`) : null;
+                  if (vivoSc && scorecardView === "pairs") {
+                    return h(
+                      "div",
+                      { style: { display: "flex", flexDirection: "column", gap: "8px" } },
+                      avisoSc,
+                      vivoSc.pares.length === 0 ? h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum par com construtor e revisor confirmados.") : h(
+                        "table",
+                        { className: "of-table", "data-scorecard-pares": String(vivoSc.pares.length) },
+                        h("thead", null, h("tr", null, ["Construtor", "Revisor", "PRs", "FPY", "Devoluções"].map((t) => h("th", { key: t }, t)))),
+                        h("tbody", null, vivoSc.pares.map((p) => h(
+                          "tr",
+                          { key: `${p.construtor}/${p.revisor}` },
+                          h("td", { style: { fontWeight: 600 } }, p.construtor),
+                          h("td", null, p.revisor),
+                          h("td", { className: "of-mono of-num" }, String(p.prs)),
+                          h("td", { className: "of-mono of-num" }, fmtPct(p.fpy)),
+                          h("td", { className: "of-mono of-num" }, p.devolucoes == null ? "—" : String(p.devolucoes))
+                        )))
+                      )
+                    );
+                  }
+                  if (filteredAgents.length === 0 && fora.length === 0) {
                     return h("div", { className: "of-muted", style: { fontSize: "12px" } }, "Nenhum agente nesta categoria.");
                   }
                   const metaCiGateS = (((_c2 = painel == null ? void 0 : painel.fluxo) == null ? void 0 : _c2.meta_ci_verde_gate_min) ?? 10) * 60;
                   return h(
                     "div",
                     { style: { display: "flex", flexDirection: "column", gap: "8px" } },
-                    !painel ? h("div", { className: "of-muted", "data-scorecard-empty-painel": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg) : null,
+                    avisoSc,
+                    !painel && !vivoSc ? h("div", { className: "of-muted", "data-scorecard-empty-painel": "true", style: { fontSize: "11.5px" } }, painelAusenteMsg) : null,
                     h(
                       "table",
                       { className: "of-table", "data-scorecard-rich": "true" },
@@ -22375,8 +22451,8 @@ function renderFactoryOverviewPanel(props) {
                           ...scorecardView === "builders" ? [
                             h("th", { key: "sc-cards" }, "Cards"),
                             h("th", { key: "sc-fpy" }, "FPY"),
-                            h("th", { key: "sc-dpr" }, "Despacho→PR"),
-                            h("th", { key: "sc-ret" }, "Retrabalho")
+                            h("th", { key: "sc-dpr" }, vivoSc ? "PR→main" : "Despacho→PR"),
+                            h("th", { key: "sc-ret" }, vivoSc ? "Devoluções" : "Retrabalho")
                           ] : scorecardView === "reviewers" ? [
                             h("th", { key: "sc-gates" }, "GATEs"),
                             h("th", { key: "sc-cig" }, "CI→GATE"),
@@ -22485,7 +22561,15 @@ function renderFactoryOverviewPanel(props) {
                                 "div",
                                 { style: { display: "flex", alignItems: "center", gap: "5px", marginTop: "2px", flexWrap: "wrap" } },
                                 h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, (liveMatch == null ? void 0 : liveMatch.provider) || ag.provider || "buzz"),
-                                (evRow == null ? void 0 : evRow.toolcall_eval) && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
+                                (evRow == null ? void 0 : evRow.toolcall_eval) && !modelName.startsWith("tier/") && h("span", { className: "of-pill", "data-tone": evRow.abaixo_minimo ? "failed" : "done", style: { fontSize: "9.5px", padding: "0 5px" } }, `Eval ${evRow.toolcall_eval}`),
+                                (() => {
+                                  const nivel = ((economia == null ? void 0 : economia.por_tier) || []).find((t) => t.tier === modelName);
+                                  return nivel && h("span", { className: "of-pill", "data-tone": nivel.taxa_sucesso_pct >= 95 ? "done" : nivel.taxa_sucesso_pct >= 80 ? "waiting" : "failed", title: `${nivel.ok_requisicoes} de ${nivel.requisicoes} chamadas do nível deram certo, contando novas tentativas`, style: { fontSize: "9.5px", padding: "0 5px" } }, `${Math.round(nivel.taxa_sucesso_pct)}% das chamadas`);
+                                })(),
+                                (() => {
+                                  const uso = ((economia == null ? void 0 : economia.por_agente) || []).find((a) => a.agente === ag.name);
+                                  return uso && h("span", { className: "of-mono of-muted", title: `${uso.sessoes_24h} sessões em 24 h`, style: { fontSize: "10px" } }, `${fmtTokens$2(uso.tokens_estimados)} tokens em 24 h`);
+                                })(),
                                 usage && h("span", { className: "of-mono of-muted", style: { fontSize: "10px" } }, `· ${usage.calls} calls · $${usage.usd.toFixed(2)}`)
                               )
                             ),
@@ -22548,6 +22632,17 @@ function renderFactoryOverviewPanel(props) {
                                 )
                               )
                             )
+                          );
+                        }),
+                        fora.map((x) => {
+                          var _a4, _b4, _c3, _d2, _e2, _f3, _g2, _h2;
+                          return h(
+                            "tr",
+                            { key: `fora-${x.nome}`, "data-scorecard-fora": x.nome },
+                            h("td", { style: { fontWeight: 600 } }, x.nome),
+                            h("td", null, h("div", { style: { fontSize: "11.5px" } }, scorecardView === "reviewers" ? "Revisor automático" : "Trabalhador da ponte"), h("div", { className: "of-mono of-muted", style: { fontSize: "10px" } }, "fora do app")),
+                            ...(scorecardView === "reviewers" ? [((_a4 = x.revisor) == null ? void 0 : _a4.gates_emitidos) ?? "—", fmtMin((_b4 = x.revisor) == null ? void 0 : _b4.tempo_ci_verde_gate_s), ((_c3 = x.revisor) == null ? void 0 : _c3.falso_positivo) ?? "—", ((_d2 = x.revisor) == null ? void 0 : _d2.falso_negativo) ?? "—"] : [((_e2 = x.executor) == null ? void 0 : _e2.cards_entregues) ?? "—", fmtPct((_f3 = x.executor) == null ? void 0 : _f3.fpy_pct), fmtMin((_g2 = x.executor) == null ? void 0 : _g2.lead_time_despacho_pr_s), ((_h2 = x.executor) == null ? void 0 : _h2.retrabalho_rodadas) ?? "—"]).map((c, k) => h("td", { key: k, className: "of-mono of-num" }, String(c))),
+                            h("td", { className: "of-muted", colSpan: 3, style: { fontSize: "11.5px" } }, "sem registro de modelo")
                           );
                         })
                       )
@@ -77110,6 +77205,7 @@ Nota: ${evidence.note}`
         qualidadeSlot: renderQualidade(h, indicadores(boletins, repos, agoraMs), boletins ? new Date(boletins.gerado_em * 1e3).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : ""),
         desempenho: porAgente(boletins, repos),
         vivo,
+        scorecard: scorecardVivo(boletins, repos, scorecardDays, agoraMs),
         prsSlot: vivo ? renderTabelaPrs(h, { prs, filtro: filtroPr, busca: buscaPr, onFiltro: setFiltroPr, onBusca: setBuscaPr, acoes, boletins }) : null
       };
     };
@@ -78614,6 +78710,7 @@ export {
   filtrarPrs,
   filtrarVivo,
   findBroadWriteSetPaths,
+  foraDoApp,
   formatFullDateTime,
   formatOrgfyAttentionText,
   formatRelativeTime,
@@ -78689,6 +78786,7 @@ export {
   resetThreadWakeGuardForTests,
   resolveKanbanStage,
   runOneShotDecisionDispatch,
+  scorecardVivo,
   selecionarCategoriaPlacar,
   sendBuzzChatMessageOrWake,
   sorteados,

@@ -340,6 +340,7 @@ export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDur
 export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, sorteados } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
 export { lerBoletins } from "./overview/boletins";
+export { foraDoApp, scorecardVivo } from "./overview/scorecard";
 export { indicadores, partesDoBoletim, porAgente } from "./overview/qualidade";
 export { renderQualidade, renderSelo } from "./overview/BlocoQualidade";
 export { filtrarPrs, renderTabelaPrs } from "./overview/TabelaPrs";
