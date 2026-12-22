@@ -74090,7 +74090,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-forgejo",
     pluginScriptPath: "scripts/forgejo_painel.py",
-    sha256: "6e1f3dc93dd843dc4f02cc8ba8a3e2c93afe05dc91f5c4c34aaabb837bcfd70f"
+    sha256: "445034d354dea724f285a245d450395bd17287b5f8f64ad5338a563e3207530e"
   }
 ]);
 const SHA256_K = new Uint32Array([
