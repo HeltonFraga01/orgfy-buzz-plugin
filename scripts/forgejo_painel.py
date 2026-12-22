@@ -2,10 +2,13 @@
 """Comando de host `orgfy-forgejo`: lê o Forgejo para o painel e executa ações pedidas na tela.
 
 Entrada JSON no stdin: {"acao": "ler"} ou {"acao": "liberar|guardar|refazer_ci|corrigir", "repo", "numero", ...}.
+O app encerra o comando em 5 s. Por isso `ler` devolve a última coleta gravada e pede outra por trás
+(`--coletar`), e as ações rodam em processo próprio (`--agir`), com o resultado gravado se passarem do prazo.
 Só repositórios da lista. Nunca aprova, mescla, apaga nem imprime token.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -15,6 +18,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -39,6 +43,8 @@ SERVICOS = {
     "com.cortexx.nexusmind.local-router": "Escolhe o modelo de cada agente",
 }
 TRAVA = "SÓ COMEÇAR com"
+VALIDADE_S = 55
+ESPERA_ACAO_S = 3.0
 
 
 class ErroPainel(Exception):
@@ -56,14 +62,21 @@ def api(caminho: str, metodo: str = "GET", corpo: dict | None = None):
     req = urllib.request.Request(BASE + "/api/v1" + caminho, method=metodo, data=json.dumps(corpo).encode() if corpo is not None else None)
     req.add_header("Authorization", "token " + TOKEN.read_text(encoding="utf-8").strip())
     req.add_header("Content-Type", "application/json")
-    try:
-        with urllib.request.urlopen(req, timeout=20, context=_ssl()) as r:
-            bruto = r.read()
-    except urllib.error.HTTPError as exc:
-        raise ErroPainel(f"Forgejo respondeu {exc.code} em {caminho.split('?')[0]}") from exc
-    except (urllib.error.URLError, OSError) as exc:
-        raise ErroPainel("Sem conexão com o Forgejo") from exc
-    return json.loads(bruto) if bruto else None
+    for resta in (1, 0) if metodo == "GET" else (0,):  # escrita nunca é repetida
+        try:
+            with urllib.request.urlopen(req, timeout=45, context=_ssl()) as r:
+                bruto = r.read()
+            return json.loads(bruto) if bruto else None
+        except urllib.error.HTTPError as exc:
+            raise ErroPainel(f"Forgejo respondeu {exc.code} em {caminho.split('?')[0]}") from exc
+        except TimeoutError as exc:
+            if not resta:
+                raise ErroPainel("O Forgejo está lento e não respondeu a tempo") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            if not resta:
+                raise ErroPainel("Sem conexão com o Forgejo") from exc
+        time.sleep(1)
+    return None
 
 
 def _ts(iso: str | None) -> float | None:
@@ -99,14 +112,16 @@ def _aberto(repo: str, p: dict) -> dict:
     return item
 
 
-def _fechados(repo: str, corte: float) -> list[dict]:
-    todos: list[dict] = []
-    for pagina in range(1, 10):
-        lote = api(f"/repos/{repo}/pulls?state=closed&sort=recentupdate&limit=50&page={pagina}") or []
-        todos += [_pr(repo, p) for p in lote if p.get("merged_at") and (_ts(p["merged_at"]) or 0) >= corte]
-        if len(lote) < 50 or all((_ts(p.get("updated_at")) or 0) < corte for p in lote):
+def _fechados(repo: str, corte: float, conhecidos: list[dict] | None = None, desde: float = 0) -> list[dict]:
+    """Mesclados desde `corte`. Com coleta anterior, só busca o que mudou depois de `desde`."""
+    todos = {p["numero"]: p for p in conhecidos or [] if p["mesclado"] >= corte}
+    limite, ate = (20, max(corte, desde)) if conhecidos else (50, corte)
+    for pagina in range(1, 21):
+        lote = api(f"/repos/{repo}/pulls?state=closed&sort=recentupdate&limit={limite}&page={pagina}") or []
+        todos.update({p["number"]: _pr(repo, p) for p in lote if p.get("merged_at") and (_ts(p["merged_at"]) or 0) >= corte})
+        if len(lote) < limite or all((_ts(p.get("updated_at")) or 0) < ate for p in lote):
             break
-    return todos
+    return list(todos.values())
 
 
 def _main(repo: str) -> dict:
@@ -114,16 +129,16 @@ def _main(repo: str) -> dict:
     pontas = [c for c in commits if len(c.get("parents") or []) > 1][:6] or commits[:6]
     if commits and commits[0] not in pontas:
         pontas.insert(0, commits[0])
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(3) as ex:
         cis = list(ex.map(lambda c: _ci(repo, c["sha"]), pontas))
     historico = [{"sha": c["sha"][:8], "titulo": c["commit"]["message"].splitlines()[0][:110], "em": _ts(c["commit"]["committer"]["date"]), "url": f"{BASE}/{repo}/commit/{c['sha']}", "ci": ci} for c, ci in zip(pontas, cis)]
     return {"historico": historico, **(historico[0] if historico else {"sha": "", "ci": {"estado": "sem_ci", "checks": []}})}
 
 
-def _repo(repo: str, corte: float) -> dict:
-    with ThreadPoolExecutor(8) as ex:
+def _repo(repo: str, corte: float, conhecidos: list[dict] | None = None, desde: float = 0) -> dict:
+    with ThreadPoolExecutor(4) as ex:
         principal = ex.submit(_main, repo)
-        fechados = ex.submit(_fechados, repo, corte)
+        fechados = ex.submit(_fechados, repo, corte, conhecidos, desde)
         abertos = list(ex.map(lambda p: _aberto(repo, p), api(f"/repos/{repo}/pulls?state=open&limit=50") or []))
         return {"repo": repo, "main": principal.result(), "abertos": abertos, "mesclados": sorted(fechados.result(), key=lambda p: -p["mesclado"])}
 
@@ -165,11 +180,60 @@ def retros() -> list[dict]:
     return lista
 
 
+def _ler_json(arquivo: Path) -> dict:
+    try:
+        d = json.loads(arquivo.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _gravar_json(arquivo: Path, dados: dict) -> None:
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arquivo.with_name(f".{arquivo.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, arquivo)
+
+
+def _por_tras(*args: str) -> None:
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def coletar() -> None:
+    """Lê o Forgejo e grava em `forgejo_painel.json`. Uma coleta por vez; falha guarda o erro e mantém os dados."""
+    destino = ESTADO / "forgejo_painel.json"
+    ESTADO.mkdir(parents=True, exist_ok=True)
+    with open(ESTADO / ".forgejo_painel.lock", "w", encoding="utf-8") as trava:
+        try:
+            fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        agora = time.time()
+        guardado = _ler_json(destino)
+        antes = guardado.get("dados") or {}
+        velhos = {r["repo"]: r["mesclados"] for r in antes.get("repos") or []}
+        desde = float(antes.get("lido_em") or 0) - 600
+        try:
+            repos = [_repo(r, agora - DIAS * 86400, velhos.get(r), desde) for r in REPOS]  # um por vez: o Forgejo é pequeno
+            novo = {"dados": {"lido_em": agora, "repos": repos}, "erro": None}
+        except ErroPainel as exc:
+            novo = {"dados": antes or None, "erro": str(exc)}
+        except Exception as exc:  # a tela precisa saber de qualquer falha da coleta
+            novo = {"dados": antes or None, "erro": f"A leitura do Forgejo falhou ({type(exc).__name__})"}
+        falhas = int(guardado.get("falhas") or 0) + 1 if novo["erro"] else 0
+        _gravar_json(destino, {**novo, "falhas": falhas, "tentado_em": time.time()})
+
+
 def ler() -> dict:
-    agora = time.time()
-    with ThreadPoolExecutor(3) as ex:
-        repos = list(ex.map(lambda r: _repo(r, agora - DIAS * 86400), REPOS))
-    return {"ok": True, "lido_em": agora, "despachante": _despachante(), "servicos": servicos(), "retros": retros(), "repos": repos}
+    guardado = _ler_json(ESTADO / "forgejo_painel.json")
+    espera = min(300, VALIDADE_S * 2 ** int(guardado.get("falhas") or 0))
+    vencido = time.time() - float(guardado.get("tentado_em") or 0) > espera
+    if vencido:
+        _por_tras("--coletar")
+    dados = guardado.get("dados")
+    acao = _ler_json(ESTADO / "forgejo_painel_acao.json")
+    falha = acao if acao.get("erro") and time.time() - float(acao.get("em") or 0) < 3600 else None
+    return {"ok": True, "lido_em": None, "repos": [], **(dados or {}), "erro_leitura": guardado.get("erro"), "coletando": vencido, "acao_falhou": falha, "despachante": _despachante(), "servicos": servicos(), "retros": retros()}
 
 
 def _alvo(req: dict) -> tuple[str, int]:
@@ -265,13 +329,8 @@ def corrigir(repo: str, numero: int, agente: str) -> dict:
     return {"ok": True, "mensagem": f"{agente} foi chamado para corrigir o PR #{numero}"}
 
 
-def executar(req: dict) -> dict:
-    acao = str(req.get("acao") or "")
-    if acao == "ler":
-        return ler()
-    if acao not in ("liberar", "guardar", "refazer_ci", "corrigir"):
-        raise ErroPainel("Ação desconhecida")
-    repo, numero = _alvo(req)
+def _fazer(req: dict) -> dict:
+    acao, (repo, numero) = str(req.get("acao") or ""), _alvo(req)
     if acao == "liberar":
         return _mover(repo, numero, "ideia", "pronto")
     if acao == "guardar":
@@ -281,14 +340,51 @@ def executar(req: dict) -> dict:
     return corrigir(repo, numero, str(req.get("agente") or ""))
 
 
+def _responder(funcao, req: dict) -> dict:
+    try:
+        return funcao(req)
+    except ErroPainel as exc:
+        return {"ok": False, "erro": str(exc)}
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "erro": f"Falha inesperada: {type(exc).__name__}"}
+
+
+def agir(req: dict) -> None:
+    """Executa a ação, grava o resultado para quem espera e atualiza a coleta."""
+    saida = _responder(_fazer, req)
+    _gravar_json(ESTADO / "forgejo_painel_acao.json", {"id": req.get("id"), "acao": req.get("acao"), "repo": req.get("repo"), "numero": req.get("numero"), "em": time.time(), "erro": saida.get("erro"), "saida": saida})
+    coletar()
+
+
+def executar(req: dict) -> dict:
+    acao = str(req.get("acao") or "")
+    if acao == "ler":
+        return ler()
+    if acao not in ("liberar", "guardar", "refazer_ci", "corrigir"):
+        raise ErroPainel("Ação desconhecida")
+    _, numero = _alvo(req)
+    pedido = {**req, "id": uuid.uuid4().hex}
+    _por_tras("--agir", json.dumps(pedido, ensure_ascii=False))
+    fim = time.time() + ESPERA_ACAO_S
+    while time.time() < fim:
+        feito = _ler_json(ESTADO / "forgejo_painel_acao.json")
+        if feito.get("id") == pedido["id"]:
+            return feito["saida"]
+        time.sleep(0.1)
+    return {"ok": True, "mensagem": f"Pedido do #{numero} em andamento. Se falhar, aparece no alerta do topo"}
+
+
 def main() -> None:
+    if sys.argv[1:2] == ["--coletar"]:
+        return coletar()
+    if sys.argv[1:2] == ["--agir"]:
+        return agir(json.loads(sys.argv[2]))
     try:
         req = json.loads(sys.stdin.read() or "{}")
-        saida = executar(req if isinstance(req, dict) else {})
-    except ErroPainel as exc:
-        saida = {"ok": False, "erro": str(exc)}
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+    except ValueError as exc:
         saida = {"ok": False, "erro": f"Falha inesperada: {type(exc).__name__}"}
+    else:
+        saida = _responder(executar, req if isinstance(req, dict) else {})
     sys.stdout.write(json.dumps(saida, ensure_ascii=False))
 
 

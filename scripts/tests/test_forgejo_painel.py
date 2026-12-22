@@ -1,7 +1,13 @@
 """FM8-VISAO-GERAL-VIVA: comando de host `orgfy-forgejo`, sem rede."""
 import importlib.util
 import json
+import os
+import signal
 import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -39,7 +45,7 @@ def _escritas(chamadas):
 def test_liberar_troca_so_o_estado(forgejo):
     respostas, chamadas = forgejo
     respostas["/repos/orgfy/orgfy/issues/9"] = _card()
-    assert fp.executar({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})["ok"]
+    assert fp._fazer({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})["ok"]
     assert [(m, sorted(c["labels"])) for m, _, c in _escritas(chamadas)] == [("PUT", [2, 3])]
 
 
@@ -54,7 +60,7 @@ def test_liberar_recusa_sem_escrever(forgejo, card, trecho):
     respostas, chamadas = forgejo
     respostas["/repos/orgfy/orgfy/issues/9"] = card
     with pytest.raises(fp.ErroPainel, match=trecho):
-        fp.executar({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})
+        fp._fazer({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 9})
     assert _escritas(chamadas) == []
 
 
@@ -123,3 +129,86 @@ def test_retros_contam_so_os_achados(tmp_path, monkeypatch):
     (tmp_path / "retros").mkdir()
     (tmp_path / "retros" / "retro-2026-12-21.md").write_text("# R\n\n## Achados\n\n1. a\n2. b\n\n## Ações\n\n1. c\n")
     assert [(r["dia"], r["achados"]) for r in fp.retros()] == [("2026-12-21", 2)]
+
+
+def _pr_api(n, mesclado, mudou=None):
+    return {"number": n, "title": f"PR {n}", "head": {"ref": "r", "sha": "a" * 40}, "user": {"login": "agentes"}, "html_url": "u", "created_at": mesclado, "merged_at": mesclado, "updated_at": mudou or mesclado, "labels": []}
+
+
+def test_coleta_seguinte_so_busca_o_que_mudou(monkeypatch):
+    pedidos = []
+    paginas = {1: [_pr_api(30, "2026-12-22T05:00:00Z")] + [_pr_api(n, "2026-12-20T00:00:00Z") for n in range(29, 10, -1)]}
+    monkeypatch.setattr(fp, "api", lambda c, *a: pedidos.append(c) or paginas.get(int(c.split("page=")[1]), []))
+    ts = fp._ts
+    velho = fp._pr("r", _pr_api(9, "2026-12-19T00:00:00Z"))
+    vencido = fp._pr("r", _pr_api(1, "2026-12-01T00:00:00Z"))
+    achados = fp._fechados("r", ts("2026-12-15T00:00:00Z"), [velho, vencido], ts("2026-12-22T04:00:00Z"))
+    numeros = {p["numero"] for p in achados}
+    assert {30, 9} <= numeros and 1 not in numeros
+    assert len(pedidos) == 2 and "limit=20" in pedidos[0]
+
+
+def test_falha_da_coleta_mantem_os_dados_e_conta_o_erro(tmp_path, monkeypatch):
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    monkeypatch.setattr(fp, "_por_tras", lambda *a: None)
+    monkeypatch.setattr(fp, "_repo", lambda r, *a: {"repo": r, "main": {}, "abertos": [], "mesclados": []})
+    fp.coletar()
+    bom = fp.ler()
+    assert len(bom["repos"]) == 3 and bom["erro_leitura"] is None and bom["coletando"] is False
+
+    def cai(*a):
+        raise fp.ErroPainel("Sem conexão com o Forgejo")
+    monkeypatch.setattr(fp, "_repo", cai)
+    fp.coletar()
+    ruim = fp.ler()
+    assert ruim["erro_leitura"] == "Sem conexão com o Forgejo"
+    assert ruim["lido_em"] == bom["lido_em"] and len(ruim["repos"]) == 3
+
+
+@pytest.fixture
+def lento(tmp_path):
+    """Forgejo que demora 7 s por resposta: mais que os 5 s que o app dá ao comando."""
+    class Lento(BaseHTTPRequestHandler):
+        def do_GET(self):
+            time.sleep(7)
+            try:
+                self.send_response(404)
+                self.end_headers()
+            except OSError:
+                pass
+
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Lento)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    (tmp_path / ".config" / "orgfy").mkdir(parents=True)
+    (tmp_path / ".config" / "orgfy" / "forgejo-agentes.token").write_text("falso")
+    copia = tmp_path / "painel.py"
+    copia.write_text(Path(fp.__file__).read_text(encoding="utf-8").replace("https://git.fragaai.com.br", f"http://127.0.0.1:{srv.server_port}"), encoding="utf-8")
+
+    def como_o_app(req):
+        env = {**os.environ, "HOME": str(tmp_path), "ESTEIRA_STATE_DIR": str(tmp_path / "estado")}
+        p = subprocess.Popen([sys.executable, "-c", f"import runpy,sys; p={str(copia)!r}; sys.argv=[p]; runpy.run_path(p,run_name='__main__')"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, process_group=0)
+        try:
+            saida = p.communicate(json.dumps(req).encode(), timeout=5)[0]
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        return json.loads(saida)
+    yield como_o_app, tmp_path / "estado"
+    srv.shutdown()
+
+
+def test_cabe_nos_5_segundos_do_app_mesmo_com_forgejo_lento(lento):
+    como_o_app, estado = lento
+    assert como_o_app({"acao": "ler"})["coletando"] is True
+    r = como_o_app({"acao": "liberar", "repo": "orgfy/orgfy", "numero": 1})
+    assert r["ok"] and "em andamento" in r["mensagem"]
+    fim = time.time() + 25
+    while time.time() < fim and not ((estado / "forgejo_painel.json").exists() and (estado / "forgejo_painel_acao.json").exists()):
+        time.sleep(0.2)
+    assert "404" in como_o_app({"acao": "ler"})["erro_leitura"]
+    assert json.loads((estado / "forgejo_painel_acao.json").read_text())["erro"]

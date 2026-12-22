@@ -20118,7 +20118,8 @@ function estadoPr(pr) {
 function montarAlertas(v2, erro, cards, telemetry, snap, agoraMs) {
   var _a, _b, _c, _d;
   const a = [];
-  if (erro) a.push({ id: "leitura", tom: "failed", area: "Forgejo", texto: `${erro}. Os números abaixo são da última leitura.`, desde: (v2 == null ? void 0 : v2.lido_em) ?? null });
+  if (erro) a.push({ id: "leitura", tom: "failed", area: "Forgejo", texto: v2 ? `${erro}. Os números abaixo são da última leitura` : `${erro}. Ainda não há leitura para mostrar`, desde: (v2 == null ? void 0 : v2.lido_em) ?? null });
+  if (v2 == null ? void 0 : v2.acao_falhou) a.push({ id: "acao", tom: "failed", area: `#${v2.acao_falhou.numero}`, texto: `O último pedido feito aqui falhou: ${v2.acao_falhou.erro}`, desde: v2.acao_falhou.em });
   for (const r of (v2 == null ? void 0 : v2.repos) || []) {
     if (falhou(r.main.ci.estado)) a.push({ id: `main-${r.repo}`, tom: "failed", area: "main", texto: `${nomeCurto(r.repo)}: a main está vermelha e nenhum PR entra`, desde: ((_a = r.main.historico[0]) == null ? void 0 : _a.em) ?? null, url: (_b = r.main.ci.checks.find((c) => falhou(c.estado))) == null ? void 0 : _b.url });
     for (const pr of r.abertos) {
@@ -74014,7 +74015,7 @@ const PINNED_PLUGIN_COMMANDS = Object.freeze([
   {
     id: "orgfy-forgejo",
     pluginScriptPath: "scripts/forgejo_painel.py",
-    sha256: "bb153ae6cf200522d0b410bd5b56ce7d5919f69f4161ce45a3aa769faebc1376"
+    sha256: "527cf15b199d7a5e7d2154e1f8e03d31c7ea55be8d728671432aa039a4ef83d6"
   }
 ]);
 const SHA256_K = new Uint32Array([
@@ -75255,14 +75256,18 @@ function createFactoryAppComponent(ctx, opts = {}) {
     const forgejoErroRef = React.useRef(null);
     const esperaForgejoRef = React.useRef(0);
     const ultimaLeituraRef = React.useRef(0);
+    const releituraRef = React.useRef(void 0);
     const lerForgejo = React.useCallback(async () => {
       if (lendoForgejoRef.current) return;
       lendoForgejoRef.current = true;
       ultimaLeituraRef.current = Date.now();
       void lerBoletins(ctx).then(setBoletins);
       try {
-        setForgejoVivo(await pedirAoForgejo(ctx, { acao: "ler" }));
-        setForgejoErro(null);
+        const lido = await pedirAoForgejo(ctx, { acao: "ler" });
+        setForgejoVivo(lido.lido_em ? lido : null);
+        setForgejoErro(lido.erro_leitura || null);
+        clearTimeout(releituraRef.current);
+        if (lido.coletando) releituraRef.current = setTimeout(() => void lerForgejo(), 6e3);
         forgejoErroRef.current = null;
         esperaForgejoRef.current = 0;
       } catch (err) {
@@ -75281,7 +75286,10 @@ function createFactoryAppComponent(ctx, opts = {}) {
       const t = setInterval(() => {
         if ((typeof document === "undefined" || !document.hidden) && Date.now() - ultimaLeituraRef.current >= esperaForgejoRef.current) void lerForgejo();
       }, 3e4);
-      return () => clearInterval(t);
+      return () => {
+        clearInterval(t);
+        clearTimeout(releituraRef.current);
+      };
     }, [tab, lerForgejo]);
     const refreshInFlightRef = React.useRef(false);
     const lastHoldingFetchRef = React.useRef(0);
