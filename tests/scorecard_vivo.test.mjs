@@ -37,7 +37,7 @@ describe("Scorecard vivo", () => {
     const h = (tipo, props, ...filhos) => (typeof tipo === "function" ? tipo({ ...props, children: filhos }) : { tipo, props: props || {}, filhos: filhos.flat(9) });
     const texto = (n) => (n == null || typeof n === "boolean" ? "" : typeof n === "object" ? (n.filhos || []).map(texto).join(" ") : String(n));
     const agente = (name) => ({ name, agentKey: name, pubkey: null, papel: "backend", funcao: "f", categoria: "execucao", model: "velho-1", provider: "p", parallelism: 1, inBuzz: true });
-    const status = { ...buildEmptyFactoryStatus("orgfy"), tenantAgents: [agente("OrgFy Atlas"), agente("OrgFy Otto")], orgfyVision: { papeis: { a: "Iris", b: "Iris" }, invariantes: [], regrasProbatorias: ["REVERTIDA", "proposta", "ATIVA"].map((e) => ({ id: `R-${e}`, descricao: "d", status: e, cardsAvaliados: 0, janelaAlvo: 10 })) } };
+    const status = { ...buildEmptyFactoryStatus("orgfy"), tenantManifest: { agentes: [agente("OrgFy Atlas"), agente("OrgFy Otto")] }, orgfyVision: { papeis: { a: "Iris", b: "Iris" }, invariantes: [], regrasProbatorias: ["REVERTIDA", "proposta", "ATIVA"].map((e) => ({ id: `R-${e}`, descricao: "d", status: e, cardsAvaliados: 0, janelaAlvo: 10 })) } };
     const n = () => {};
     const t = texto(renderFactoryOverviewPanel({ h, tenant: "orgfy", status, liveCrew: [{ key: "OrgFy Atlas", name: "OrgFy Atlas", model: "tier/code", provider: "r" }], workingNowCount: 0, automations: [], loading: false, scorecardView: "builders", scorecardDays: 7, setScorecardView: n, setScorecardDays: n, onSelectItem: n, scorecard: sc(d(b("OrgFy Otto"), b("opencode-04"))) }));
     const tabela = t.slice(t.indexOf("PR→main"));
