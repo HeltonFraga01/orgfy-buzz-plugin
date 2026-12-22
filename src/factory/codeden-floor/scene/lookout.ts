@@ -23,25 +23,13 @@ export const POD_LABEL: Record<DiscoveryArea, string> = {
   docs: "Docs",
 };
 
-/** Mapeamento dos 8 pods do Lookout para os estágios/comitês Specsfy/2.0 (Ato I & II). */
-export const SPECSFY_POD_LABELS: Record<DiscoveryArea, string> = {
-  features: "Inbox / Backlog",
-  ux: "Specify (Ato I)",
-  performance: "Gate I · Definição",
-  tech_debt: "Gate II · Tasks",
-  test_gaps: "Specsfy Watch",
-  security: "Segurança / CRO",
-  bugs: "CFO / EVM",
-  docs: "CPO / Produto",
-};
-
 export const AREAS: readonly DiscoveryArea[] = Areas;
 
 /** Pods sit this far apart along x. */
 export const POD_PITCH = 1.2;
 /** A pod's console in front of its reviewer. */
 export const POD = { w: 0.8, d: 0.36, h: 0.32 } as const;
-export const TABLE = { w: 1.8, d: 0.9, h: 0.3 } as const;
+export const TABLE = { w: 3.2, d: 0.9, h: 0.3 } as const;
 /** The Lookout's depth: pods along the back, the map table in front of them. */
 export const LOOKOUT_DEPTH = 2.9;
 /** Room at its left end for the chute's hopper. */
@@ -88,10 +76,8 @@ export function lookoutLayout(
   const x0 = w.bounds.x0 + 0.3;
   const z0 = w.bounds.z0;
   const podsX0 = x0 + MARGIN + HOPPER_W;
-  const specs: readonly LookoutPodSpec[] =
-    customPods && customPods.length > 0
-      ? customPods
-      : AREAS.map((area) => ({ area, label: SPECSFY_POD_LABELS[area] ?? POD_LABEL[area] }));
+  // Um posto por agente de verdade; empresa sem revisor nem conselho fica sem posto.
+  const specs: readonly LookoutPodSpec[] = customPods ?? AREAS.map((area) => ({ area, label: POD_LABEL[area] }));
   const podsSpan = Math.max(specs.length * POD_PITCH, TABLE.w + 1.2);
   const startX = podsX0 + (podsSpan - specs.length * POD_PITCH) / 2;
   const pods = specs.map((spec, i) => {
