@@ -12,6 +12,9 @@ import { readPalette, type FloorPalette } from "./codeden-floor/floor/palette";
 import { Lights } from "./codeden-floor/floor/lights";
 import { Kit, colour, canvasOf } from "./codeden-floor/floor/kit";
 import type { Rgb } from "./codeden-floor/oklch";
+import { type Esteira, NOME_LUGAR, numerosDaLinha } from "./codeden-floor/scene/esteira";
+import { LinhaDoAndar, TOPO, xDaEstacao } from "./torre/linha-do-andar";
+import { MODOS, cartoes, prsNaLinha } from "./torre/telao";
 import type { HoldingControlPlaneSnapshot } from "../services/holding-service";
 import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
@@ -23,6 +26,8 @@ export interface TowerLivePacket {
   label: string;
   stage: "building" | "verifying" | "failed" | "intake" | "merged" | "turn";
   detail: string;
+  /** Onde o item está na linha, em palavras. */
+  estado?: string;
   floorSlug: string;
   workItem?: FactoryWorkItem;
   turn?: LiveAgentTurn;
@@ -38,12 +43,8 @@ export interface HoldingTowerFloorInfo {
   agentesCount: number;
   workingCount: number;
   errorCount: number;
-  openPrsCount: number;
-  openIssuesCount: number;
-  specsfyHealth?: {
-    specsfyComplete: number;
-    specsfyTotal: number;
-  };
+  /** A linha desta empresa no Forgejo; `null` quando ela não tem repositório lido. */
+  linha: Esteira | null;
   packets: TowerLivePacket[];
   agents: Array<{
     key?: string;
@@ -61,6 +62,8 @@ export interface HoldingTower3DProps {
   boardroomSeats?: Array<{ id?: string; displayName?: string; name?: string; role?: string; agentKey?: string; pubkey?: string; picture?: string }>;
   holding?: HoldingControlPlaneSnapshot | null;
   status?: FactoryStatusPayload;
+  /** A linha de uma empresa, pela mesma regra da fábrica. */
+  linhaDe?: (slug: string) => Esteira | null;
   liveCrew: LiveCrewAgent[];
   telemetry?: BuzzLiveTelemetrySnapshot;
   activeTenant: string;
@@ -85,9 +88,9 @@ type WallScreenSlideMode = 0 | 1 | 2 | 3;
 
 function towerDemoLabel(phase: number, floorName: string, topFloorNum = 5): string {
   if (phase === 1) return `1/5 · Diretriz descendo do ${topFloorNum}F Conselho pelo elevador para ${floorName}`;
-  if (phase === 2) return `2/5 · Equipe de ${floorName} recebendo a tarefa e levando para a esteira`;
-  if (phase === 3) return `3/5 · CI rodando (semáforo âmbar) e revisão L-01 em andamento`;
-  if (phase === 4) return `4/5 · Aprovado! Pacote entregue no portal SHIP com comemoração`;
+  if (phase === 2) return `2/5 · Um agente de ${floorName} programa e o braço põe o PR na esteira`;
+  if (phase === 3) return `3/5 · O CI roda os testes, com o semáforo em âmbar`;
+  if (phase === 4) return `4/5 · Revisado e aprovado: o PR entra na main`;
   if (phase === 5) return `5/5 · Telemetria de entrega subindo ao ${topFloorNum}F Conselho da Holding`;
   return "";
 }
@@ -169,14 +172,7 @@ function makeFloorWallScreenTexture(
   g.fillStyle = accCss;
   g.fillRect(10, 54, logicalW - 10, 3);
 
-  const modeTag =
-    slideMode === 0
-      ? "1/4 EXECUTIVO ▸"
-      : slideMode === 1
-      ? "2/4 MÔNACO · P0 ▸"
-      : slideMode === 2
-      ? "3/4 NIPs & A2A ▸"
-      : "4/4 MRR & ECONOMIA ▸";
+  const modeTag = `${slideMode + 1}/4 ${MODOS[slideMode]} ▸`;
 
   g.fillStyle = "#f8fafc";
   g.font = "700 24px -apple-system, BlinkMacSystemFont, sans-serif";
@@ -210,117 +206,7 @@ function makeFloorWallScreenTexture(
   g.fillText(pillText.slice(0, 12), logicalW - 81, 32);
   g.textAlign = "left";
 
-  const spendUsd = status?.spendToday?.usd ?? 0;
-  const merged7d = status?.stats?.merged7d ?? 0;
-  const proto = holding?.protocolSummary;
-  const nip99Total = proto?.nip99Total ?? 14;
-  const nip89Total = proto?.nip89Total ?? 5;
-  const unitKey = floor.isBoard ? "board" : floor.slug.toLowerCase();
-  const unitNip99 = proto?.servicesByUnit?.[unitKey] ?? (floor.isBoard ? 3 : 2);
-  const icActive = proto?.intercompanyActive ?? 0;
-  const icTotal = proto?.intercompanyTotal ?? 0;
-
-  let cards: Array<{ k: string; v: string; sub: string }>;
-
-  if (slideMode === 1) {
-    // SLIDE 2: MISSÃO MÔNACO · FOCO P0 LUMEN 100%
-    if (floor.isBoard) {
-      cards = [
-        { k: "FOCO P0 AGORA", v: "LUMEN", sub: "100% live · PAUTA-0002" },
-        { k: "ROTA MÔNACO", v: "ATO 1/3", sub: "Lumen -> Agências" },
-        { k: "FINOPS HOJE", v: `$${spendUsd.toFixed(2)}`, sub: "Pix/BRL · margem alta" },
-      ];
-    } else if (unitKey === "orgfy") {
-      cards = [
-        { k: "PAPEL P0 AGORA", v: "SUPORTE", sub: "esteira 100% autônoma" },
-        { k: "ENTREGAS (7D)", v: String(merged7d), sub: "auditoria L-01 / L-22" },
-        { k: "META MÔNACO", v: "AGÊNCIAS", sub: "Service as Software" },
-      ];
-    } else if (unitKey === "growth-studio") {
-      cards = [
-        { k: "PAPEL NO ATO 1", v: "AQUISIÇÃO", sub: "Redes · Ads HITL · CRM" },
-        { k: "CATÁLOGO 3F", v: `${unitNip99} SERV.`, sub: "criativos & funil" },
-        { k: "META MÔNACO", v: "D+1 / D+7", sub: "métricas reais de venda" },
-      ];
-    } else if (unitKey.includes("lumen")) {
-      cards = [
-        { k: "PRIORIDADE #1", v: "100% LIVE", sub: "PAUTA-0002 · Foco Total" },
-        {
-          k: "SPECSFY 2.0",
-          v: floor.specsfyHealth
-            ? `${floor.specsfyHealth.specsfyComplete}/${floor.specsfyHealth.specsfyTotal}`
-            : `${floor.packets.length}/${floor.openPrsCount}`,
-          sub: floor.specsfyHealth ? "specs completas · L-01" : "cards · PRs na esteira",
-        },
-        { k: "SERVIDOR SWARM", v: "VERIFICAR", sub: "código + infra autônoma" },
-      ];
-    } else {
-      cards = [
-        { k: "PAPEL NO ATO 1", v: "CONGELADO", sub: "aguardando Lumen 100%" },
-        { k: "TIME PRONTO", v: String(floor.agentesCount), sub: "manifesto mapeado" },
-        { k: "META MÔNACO", v: "ATO 2/3", sub: "descongela pós-Ato 1" },
-      ];
-    }
-  } else if (slideMode === 2) {
-    // SLIDE 3: PROTOCOLO NIPs & INTERCOMPANY
-    cards = floor.isBoard
-      ? [
-          { k: "NIP-99 (30402)", v: String(nip99Total), sub: "serviços catalogados" },
-          { k: "NIP-89 (31990)", v: String(nip89Total), sub: "unidades / handlers" },
-          { k: "INTERCOMPANY", v: `${icActive}/${icTotal}`, sub: "Pix/BRL + NWC/Cashu" },
-        ]
-      : [
-          { k: "NIP-99 (30402)", v: String(unitNip99), sub: "serviços deste andar" },
-          { k: "CAMADA A2A", v: "DUAL", sub: "Pix/BRL + NWC/Cashu" },
-          { k: "INTERCOMPANY", v: `${icActive}/${icTotal}`, sub: "porta PO/COO · Semáforo" },
-        ];
-  } else if (slideMode === 3) {
-    // SLIDE 4: MRR, CAIXA & ECONOMIA (ESPECÍFICO POR TIPO DE EMPRESA)
-    if (floor.isBoard) {
-      cards = [
-        { k: "MRR META ATO 1", v: "PIX BRL", sub: "Lumen + Agências" },
-        { k: "CUSTO IA HOJE", v: `$${spendUsd.toFixed(2)}`, sub: "EVM · Escudo VIP" },
-        { k: "MARGEM ALVO", v: ">75%", sub: "Holding autossustentável" },
-      ];
-    } else if (unitKey === "orgfy") {
-      cards = [
-        { k: "QUALIDADE FPY", v: "96%+", sub: "gates L-01 / L-22" },
-        { k: "SLA PLATAFORMA", v: "8H-24H", sub: "Semáforo Verde Core" },
-        { k: "OFERTA AGÊNCIA", v: "R$ 990", sub: "Gateway + Fábrica/mês" },
-      ];
-    } else if (unitKey === "growth-studio") {
-      cards = [
-        { k: "FUNIL ATIVO", v: "WA + ADS", sub: "aquisição p/ Lumen" },
-        { k: "CONVERSÃO ALVO", v: "TRIAL->$", sub: "copy + criativos L-01" },
-        { k: "RELATÓRIO", v: "D+1 / D+7", sub: "CAC & ROI determinístico" },
-      ];
-    } else if (unitKey.includes("lumen")) {
-      cards = [
-        { k: "MOTOR DE CAIXA", v: "MRR PIX", sub: "recorrência BRL" },
-        { k: "FUNIL WHATSAPP", v: "TRIAL->$", sub: "opt-out + anti-fraude" },
-        { k: "SLA PRODUÇÃO", v: "99.9%", sub: "Swarm + webhook HMAC" },
-      ];
-    } else {
-      cards = [
-        { k: "TESE RECEITA", v: "SAAS B2B", sub: "assinatura fiscal mensal" },
-        { k: "STATUS CAIXA", v: "PAUSADO", sub: "zero queima de tokens" },
-        { k: "RETOMADA", v: "BOARD", sub: "após Lumen 100% live" },
-      ];
-    }
-  } else {
-    // SLIDE 1: EXECUTIVO AO VIVO
-    cards = floor.isBoard
-      ? [
-          { k: "CONSELHEIROS", v: String(floor.agentesCount), sub: `${floor.workingCount} em turno` },
-          { k: "MERGES (7D)", v: String(merged7d), sub: "holding cortexx" },
-          { k: "GASTO HOJE", v: `$${spendUsd.toFixed(2)}`, sub: "finops ao vivo" },
-        ]
-      : [
-          { k: "AGENTES", v: String(floor.agentesCount), sub: `${floor.workingCount} ativos agora` },
-          { k: "ESTEIRA", v: String(floor.packets.length), sub: floor.packets.length > 0 ? "itens circulando" : "fila livre" },
-          { k: "PRS / ISSUES", v: `${floor.openPrsCount}/${floor.openIssuesCount}`, sub: floor.estagio },
-        ];
-  }
+  const cards = cartoes(floor, slideMode, status?.spendToday?.usd, holding);
 
   cards.forEach((card, idx) => {
     const bx = 26 + idx * 242;
@@ -357,7 +243,7 @@ function makeFloorWallScreenTexture(
   // Rodapé discreto indicando interatividade do telão (4 modos por tipo de empresa)
   g.fillStyle = "rgba(148,163,184,0.65)";
   g.font = "600 10.5px ui-monospace, Menlo, monospace";
-  g.fillText("CLIQUE NO TELÃO: 1 EXECUTIVO · 2 MÔNACO/P0 · 3 PROTOCOLO NIPs · 4 MRR/ECONOMIA", 26, 212);
+  g.fillText(`CLIQUE NO TELÃO: ${MODOS.map((m, i) => `${i + 1} ${m}`).join(" · ")}`, 26, 212);
 
   return sharpenCanvasTexture(kit.canvasTexture(c), maxAnisotropy);
 }
@@ -752,7 +638,7 @@ function buildMonacoDisplayTable(
   yacht.add(radar);
   g.add(yacht);
 
-  // Hitbox invisível para clicar na Mesa Mônaco e abrir o painel "Missão Mônaco" no telão 5F
+  // Hitbox invisível para clicar na Mesa Mônaco e abrir a linha da Holding no telão 5F
   const hitMesh = new THREE.Mesh(
     kit.own(new THREE.BoxGeometry(1.05, 1.05, 2.55)),
     kit.own(new THREE.MeshBasicMaterial({ visible: false }))
@@ -768,7 +654,7 @@ function buildCiSignalTower(
   kit: Kit,
   p: FloorPalette,
   matSteel: THREE.Material,
-  state: "green" | "amber" | "red"
+  state: "green" | "amber" | "red" | "off"
 ): { group: THREE.Group; amberMat: THREE.MeshStandardMaterial; greenMat: THREE.MeshStandardMaterial } {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(kit.own(new THREE.CylinderGeometry(0.032, 0.04, 1.02, 10)), matSteel);
@@ -827,7 +713,9 @@ export function createHoldingTower3DComponent(ctx: Context) {
     const [demoPhase, setDemoPhase] = React.useState<number | null>(null);
     const [screenSlideTick, setScreenSlideTick] = React.useState(0);
 
-    // Controle dos 3 modos de tela do telão por andar (0=Executivo, 1=Missão Mônaco, 2=Protocolo NIPs)
+    // Controle dos 3 modos de tela do telão por andar (ver MODOS em torre/telao.ts)
+    /** Em que estação cada caixa estava na última cena, por andar. */
+    const estacoesRef = React.useRef<Record<string, Map<string, number>>>({});
     const screenModesRef = React.useRef<Record<string, WallScreenSlideMode>>({});
     const screenSwitchersRef = React.useRef<Record<string, (nextMode?: WallScreenSlideMode) => WallScreenSlideMode>>({});
 
@@ -871,18 +759,13 @@ export function createHoldingTower3DComponent(ctx: Context) {
     const floors = React.useMemo<HoldingTowerFloorInfo[]>(() => {
       const byPk = props.telemetry?.byPubkey || {};
       const crew = props.liveCrew || [];
-      // Apenas tarefas ativas (em progresso ou backlog), sem misturar cards antigos já concluídos de recent
-      const activeItems = props.status
-        ? [...(props.status.inProgress || []), ...(props.status.backlog || [])]
-        : [];
-
       const empresas =
         props.holding?.empresas && props.holding.empresas.length > 0
           ? props.holding.empresas
           : [
-              { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", agentesTotal: 16, agentesProntos: 16 },
-              { slug: "lumen-iptv", nome: "Lumen IPTV", estagio: "operacional", agentesTotal: 6, agentesProntos: 6 },
-              { slug: "saas-tributario", nome: "SaaS Tributário", estagio: "planejado", agentesTotal: 0, agentesProntos: 0 },
+              { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional" },
+              { slug: "lumen-iptv", nome: "Lumen IPTV", estagio: "operacional" },
+              { slug: "saas-tributario", nome: "SaaS Tributário", estagio: "planejado" },
             ];
 
       const subsidiaryFloors: HoldingTowerFloorInfo[] = empresas.map((emp: any) => {
@@ -958,62 +841,16 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
         const agents = resolvedAgents;
 
-        const packets: TowerLivePacket[] = [];
-        if (slugLower === String(props.activeTenant || "").toLowerCase()) {
-          for (const it of activeItems.slice(0, 6)) {
-            const st: TowerLivePacket["stage"] =
-              it.stage === "failed" || it.stage === "reverted"
-                ? "failed"
-                : it.stage === "verifying" || it.stage === "watching"
-                ? "verifying"
-                : it.stage === "building"
-                ? "building"
-                : it.stage === "merged"
-                ? "merged"
-                : "intake";
-            packets.push({
-              id: it.id,
-              label: it.title,
-              stage: st,
-              detail: it.note || it.reason || it.step || it.stage,
-              floorSlug: emp.slug,
-              workItem: it,
-            });
-          }
-        } else {
-          // Também reflete PRs/cards abertos nos demais andares da Holding sem precisar trocar de empresa
-          const otherPrs = Math.min(3, Number(emp.prsAbertos ?? emp.emRevisao ?? 0));
-          for (let i = 0; i < otherPrs; i += 1) {
-            packets.push({
-              id: `${emp.slug}-pr-${i + 1}`,
-              label: `PR #${i + 1} em revisão (${emp.nome || emp.slug})`,
-              stage: "verifying",
-              detail: "Revisão L-01 / CI na esteira",
-              floorSlug: emp.slug,
-            });
-          }
-        }
-        for (const ag of agents) {
-          if (ag.turn && packets.length < 6) {
-            packets.push({
-              id: `turn-${ag.pubkey || ag.name}`,
-              label: `${ag.name}: ${ag.turn.stepLabel || "executando"}`,
-              stage: ag.turn.state === "error" ? "failed" : "turn",
-              detail: ag.turn.toolName ? `Tool: ${ag.turn.toolName}` : "Turno ao vivo no Buzz",
-              floorSlug: emp.slug,
-              turn: ag.turn,
-            });
-          }
-        }
-
-        const openPrsCount =
-          slugLower === String(props.activeTenant || "").toLowerCase()
-            ? props.status?.wip?.openPrs ?? 0
-            : Number(emp.prsAbertos ?? emp.emRevisao ?? 0);
-        const openIssuesCount =
-          slugLower === String(props.activeTenant || "").toLowerCase()
-            ? props.status?.backlog?.length ?? 0
-            : Number(emp.abertas ?? 0);
+        const linha = props.linhaDe?.(slugLower) ?? null;
+        const packets = (linha?.caixas || []).map((c): TowerLivePacket => ({
+          id: c.id,
+          label: `${c.rotulo ?? `#${c.numero}`} ${c.titulo}`,
+          stage: c.lugar === "conserto" ? "failed" : c.lugar === "main" ? "merged" : c.lugar === "ideia" || c.lugar === "pronto" ? "intake" : "verifying",
+          estado: NOME_LUGAR[c.lugar],
+          detail: c.motivo,
+          floorSlug: emp.slug,
+          workItem: c.numero ? ({ id: c.id, title: c.titulo, workKey: `pr:${c.id}`, stage: c.lugar === "main" ? "merged" : "verifying", step: "review", type: null, attempts: 1, sessionId: null, activeSessionId: null, reason: null, note: c.motivo, updatedAt: Date.now() } as unknown as FactoryWorkItem) : undefined,
+        }));
 
         return {
           slug: emp.slug,
@@ -1024,19 +861,9 @@ export function createHoldingTower3DComponent(ctx: Context) {
           agentesCount: agents.length || emp.agentesTotal || 0,
           workingCount,
           errorCount,
-          openPrsCount,
-          openIssuesCount,
-          specsfyHealth: {
-            specsfyComplete: Number(emp.specsCompletas ?? emp.specs_complete ?? (slugLower === "orgfy" ? 11 : 0)),
-            specsfyTotal: Number(emp.specsTotal ?? emp.specs_total ?? (slugLower === "orgfy" ? 22 : 0)),
-          },
+          linha,
           packets,
-          agents:
-            agents.length > 0
-              ? agents
-              : emp.estagio === "planejado"
-              ? [{ name: `${emp.nome} PO`, status: "planned" as const }]
-              : [{ name: `${emp.nome} Dev`, status: "active" as const }],
+          agents,
         };
       });
 
@@ -1092,14 +919,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
                 status: (isErr ? "error" : isWork ? "working" : "active") as "active" | "working" | "planned" | "error",
               };
             })
-          : [
-              { name: "OrgFy Iris", role: "CEO Master", status: "active" as const },
-              { name: "Conselho CTO", role: "CTO", status: "active" as const },
-              { name: "Conselho CRO", role: "CRO", status: "active" as const },
-              { name: "Conselho CPO", role: "CPO", status: "active" as const },
-              { name: "Conselho COO", role: "COO", status: "active" as const },
-              { name: "Conselho CGO", role: "CGO", status: "active" as const },
-            ];
+          : [];
 
       const penthouse: HoldingTowerFloorInfo = {
         slug: "board",
@@ -1109,8 +929,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         agentesCount: boardAgents.length,
         workingCount: boardWork,
         errorCount: boardErr,
-        openPrsCount: 0,
-        openIssuesCount: 0,
+        linha: props.linhaDe?.("board") ?? null,
         packets: [],
         agents: boardAgents,
       };
@@ -1126,7 +945,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
       const orderedSubsidiaries = [...subsidiaryFloors].sort((a, b) => floorPriority(a) - floorPriority(b));
 
       return [...orderedSubsidiaries, penthouse];
-    }, [props.holding, props.status, props.liveCrew, props.telemetry, props.activeTenant]);
+    }, [props.holding, props.status, props.liveCrew, props.telemetry, props.linhaDe]);
 
     const demoTargetFloorIdx = React.useMemo(() => {
       const byActive = floors.findIndex((f) => !f.isBoard && f.slug.toLowerCase() === String(props.activeTenant || "").toLowerCase());
@@ -1140,7 +959,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
       ? `${props.holding.protocolSummary.nip99Total}:${props.holding.protocolSummary.nip89Total}:${props.holding.protocolSummary.intercompanyActive}/${props.holding.protocolSummary.intercompanyTotal}`
       : "0";
     const floorsSignature = `${floors
-      .map((f) => `${f.slug}:${f.workingCount}:${f.errorCount}:${f.agentesCount}:${f.packets.map((p) => `${p.id}:${p.stage}`).join(",")}`)
+      .map((f) => `${f.slug}:${f.workingCount}:${f.errorCount}:${f.agentesCount}:${f.linha ? `${f.linha.main}:${numerosDaLinha(f.linha, 0).map((n) => n.total).join(".")}:${f.linha.caixas.map((c) => `${c.id}:${c.lugar}:${c.cor}:${c.tipo}`).join(",")}` : "-"}`)
       .join("|")}||${protoSig}`;
 
     // ── PICTURE-IN-PICTURE (TELINHA FLUTUANTE ESTILO YOUTUBE FORA DO BUZZ) ──
@@ -1514,14 +1333,14 @@ export function createHoldingTower3DComponent(ctx: Context) {
         parent.add(sprite);
         thinkingSprites.push({ sprite, baseY: y, phase });
       };
-      const conveyorPackets: Array<{ mesh: THREE.Group; y: number; z: number; speed: number; offset: number }> = [];
+      const linhas: LinhaDoAndar[] = [], semMovimento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      const alvoGeo = kit.own(new THREE.BoxGeometry(0.36, 0.34, 0.36)), alvoMat = kit.own(new THREE.MeshBasicMaterial({ visible: false }));
       const warningBeacons: Array<{ mesh: THREE.Mesh; phase: number }> = [];
       const rackLeds: THREE.Mesh[] = [];
       const holoCores: THREE.Object3D[] = [];
 
       // Pacote + boneco mensageiro + confete (InstancedMesh = 1 draw call) para o modo Simulação no andar alvo
       let demoBeltPacket: THREE.Group | null = null;
-      let demoCourier: { root: THREE.Group; handle: Avatar3DHandle; crate: THREE.Mesh } | null = null;
       let demoConfetti: { mesh: THREE.InstancedMesh; baseX: number; baseY: number; baseZ: number } | null = null;
       const CONFETTI_COUNT = 16;
 
@@ -1900,10 +1719,10 @@ export function createHoldingTower3DComponent(ctx: Context) {
           }
 
           // Semáforo de CI + Portal de Entrega (SHIP) na ponta direita da esteira (unificado com a Fábrica 3D)
-          const ciState: "green" | "amber" | "red" =
-            floor.errorCount > 0 ? "red" : floor.packets.length > 0 || floor.workingCount > 0 ? "amber" : "green";
+          const ciState: "green" | "amber" | "red" | "off" =
+            ({ vermelha: "red", rodando: "amber", verde: "green" } as const)[floor.linha?.main as "verde"] ?? "off";
           const ciTower = buildCiSignalTower(kit, palette, matSteel, ciState);
-          ciTower.group.position.set(-3.45, 0, 1.9);
+          ciTower.group.position.set(5.05, 0, 1.05);
           floorGroup.add(ciTower.group);
           floorEntry.ciAmberMat = ciTower.amberMat;
           floorEntry.ciGreenMat = ciTower.greenMat;
@@ -1920,7 +1739,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
             new THREE.MeshStandardMaterial({
               color: colour(palette.lamp.green),
               emissive: colour(palette.lamp.green),
-              emissiveIntensity: floor.packets.length > 0 ? 0.9 : 0.25,
+              emissiveIntensity: floor.linha?.naMainHoje ? 0.9 : 0.25,
               roughness: 0.25,
             })
           );
@@ -1930,41 +1749,21 @@ export function createHoldingTower3DComponent(ctx: Context) {
           floorGroup.add(portalFrame);
           floorEntry.portalMat = portalMat;
 
-          const pktTotal = floor.packets.length;
-          floor.packets.forEach((pktData, pIdx) => {
-            const pktRgb = stageColorRgb(pktData.stage, palette);
-            const pktGroup = new THREE.Group();
-            const crate = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.56, 0.28, 0.48)),
-              kit.matte(darkFactoryMode ? [0.18, 0.2, 0.26] : [0.3, 0.34, 0.4], { roughness: 0.45 })
-            );
-            crate.castShadow = true;
-            pktGroup.add(crate);
-
-            const capStripe = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.58, 0.06, 0.5)),
-              kit.matte(pktRgb, { roughness: 0.25, emissive: colour(pktRgb), emissiveIntensity: 0.78 })
-            );
-            capStripe.position.y = 0.14;
-            pktGroup.add(capStripe);
-
-            pktGroup.position.set(-2.8, 0.41, 1.9);
-            floorGroup.add(pktGroup);
-
-            hitTargets.push(crate);
-            selectionByHit.set(crate, {
-              sel: { kind: "packet", packet: pktData, floor },
-              focusPos: new THREE.Vector3(0.8, y0 + 0.7, 1.9),
-            });
-
-            conveyorPackets.push({
-              mesh: pktGroup,
-              y: 0.41,
-              z: 1.9,
-              speed: pktData.stage === "building" || pktData.stage === "turn" ? 1.35 : 0.72,
-              offset: pIdx / Math.max(1, pktTotal),
-            });
-          });
+          // A mesma linha da fábrica, em miniatura. Quem mudou de estação desde a última cena anda até a nova.
+          const vistas = estacoesRef.current[floor.slug];
+          const mini = new LinhaDoAndar(floorGroup, floor.linha, floor.workingCount, palette, vistas);
+          estacoesRef.current[floor.slug] = new Map(mini.itens.map((c) => [c.caixa.id, c.estacao]));
+          linhas.push(mini);
+          const pacotePorId = new Map(floor.packets.map((q) => [q.id, q]));
+          for (const { caixa, pos } of mini.itens) {
+            const pacote = pacotePorId.get(caixa.id);
+            if (!pacote) continue;
+            const alvo = new THREE.Mesh(alvoGeo, alvoMat);
+            alvo.position.set(pos.x, pos.y + 0.15, pos.z);
+            floorGroup.add(alvo);
+            hitTargets.push(alvo);
+            selectionByHit.set(alvo, { sel: { kind: "packet", packet: pacote, floor }, focusPos: new THREE.Vector3(pos.x, y0 + 0.7, 1.9) });
+          }
 
           // Elementos do modo "▶ Simular" montados no andar alvo (invisíveis fora da simulação)
           if (fIdx === demoTargetFloorIdx) {
@@ -1983,24 +1782,6 @@ export function createHoldingTower3DComponent(ctx: Context) {
             dPkt.visible = false;
             floorGroup.add(dPkt);
             demoBeltPacket = dPkt;
-
-            // Boneco mensageiro andando da bancada até a esteira carregando a caixa
-            const courierRoot = new THREE.Group();
-            const courierAg = floor.agents.find((a) => /dev|exec/i.test(`${a.name} ${a.role || ""}`)) || floor.agents[0];
-            const courierHandle = buildCustomAvatar3D(kit, palette, courierAg || { name: "Dev", status: "working" }, {
-              seatHeight: 0.02,
-              scale: 0.9,
-              showPortraitMedallion: false,
-            });
-            const carriedCrate = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.32, 0.22, 0.28)),
-              kit.matte(palette.accent.reviewer, { roughness: 0.3, emissive: colour(palette.accent.reviewer), emissiveIntensity: 0.55 })
-            );
-            carriedCrate.position.set(0, 0.48, 0.26);
-            courierRoot.add(courierHandle.root, carriedCrate);
-            courierRoot.visible = false;
-            floorGroup.add(courierRoot);
-            demoCourier = { root: courierRoot, handle: courierHandle, crate: carriedCrate };
 
             // Confete minimalista em InstancedMesh (1 único draw call) na saída SHIP
             const confGeo = kit.own(new THREE.BoxGeometry(0.08, 0.08, 0.02));
@@ -2300,26 +2081,13 @@ export function createHoldingTower3DComponent(ctx: Context) {
           demoElevGroup.visible = false;
         }
 
-        if (demoCourier) {
-          if (dPhase === 2) {
-            demoCourier.root.visible = true;
-            // Vai da bancada (-2.6, -0.3) até a entrada da esteira (-2.9, 1.25) carregando a caixa e volta
-            const leg = dFrac < 0.65 ? dFrac / 0.65 : 1 - (dFrac - 0.65) / 0.35;
-            demoCourier.root.position.set(-2.6 - 0.25 * leg, 0, -0.25 + 1.45 * leg);
-            demoCourier.root.rotation.y = dFrac < 0.65 ? 0 : Math.PI;
-            demoCourier.crate.visible = dFrac < 0.65;
-            demoCourier.handle.animate(t, 0.5, { working: true });
-          } else {
-            demoCourier.root.visible = false;
-          }
-        }
-
         if (demoBeltPacket) {
-          if (dPhase === 3 || dPhase === 4) {
+          if (dPhase === 2 || dPhase === 3 || dPhase === 4) {
             demoBeltPacket.visible = true;
-            const xStart = dPhase === 3 ? -2.9 : 1.0;
-            const xEnd = dPhase === 3 ? 1.0 : 5.05;
-            demoBeltPacket.position.set(xStart + (xEnd - xStart) * dFrac, 0.41 + Math.sin(t * 5) * 0.014, 1.9);
+            // Sai da mesa pelo braço, para no CI e segue até a main.
+            const mesa = xDaEstacao(3), ci = xDaEstacao(5), main = xDaEstacao(8), corre = Math.min(1, dFrac * 1.6);
+            if (dPhase === 2) demoBeltPacket.position.set(mesa, TOPO + 0.15 + Math.sin(Math.PI * dFrac) * 0.5 + (1 - dFrac) * 0.45, 0.5 + 1.4 * dFrac);
+            else demoBeltPacket.position.set(dPhase === 3 ? mesa + (ci - mesa) * corre : ci + (main - ci) * corre, TOPO + 0.15, 1.9);
             const scaleOut = dPhase === 4 && dFrac > 0.85 ? Math.max(0.05, (1 - dFrac) / 0.15) : 1;
             demoBeltPacket.scale.setScalar(scaleOut);
           } else {
@@ -2384,11 +2152,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
           cap.mesh.rotation.y = t * 1.1;
         }
 
-        for (const pkt of conveyorPackets) {
-          const frac = (t * pkt.speed * 0.14 + pkt.offset) % 1;
-          pkt.mesh.position.x = -2.9 + frac * 7.4;
-          pkt.mesh.position.y = pkt.y + Math.sin(t * 3.8 + pkt.offset * 6) * 0.015;
-        }
+        for (const l of linhas) l.desenhar(t, semMovimento);
 
         for (let i = 0; i < rackLeds.length; i += 1) {
           rackLeds[i].visible = Math.sin(t * 3.4 + i * 1.5) > -0.65;
@@ -2438,6 +2202,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         envRT.dispose();
         pmremGenerator.dispose();
         lights.dispose();
+        for (const l of linhas) l.dispose();
         kit.dispose();
         renderer.dispose();
       };
@@ -2481,7 +2246,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
       });
     };
 
-    const totalLivePackets = floors.reduce((sum, f) => sum + f.packets.length, 0);
+    const totalLivePackets = floors.reduce((sum, f) => sum + (f.isBoard || !f.linha ? 0 : prsNaLinha(f.linha)), 0);
     const dockDivider = h("span", {
       style: { width: "1px", height: "16px", background: "var(--border)", opacity: 0.7, margin: "0 2px" },
     });
@@ -2588,7 +2353,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
               h(
                 "span",
                 { className: "of-mono", style: { fontSize: "10px", opacity: 0.85, flexShrink: 0 } },
-                f.errorCount > 0 ? `!${f.errorCount}` : f.workingCount > 0 ? `⚡${f.workingCount}` : f.packets.length > 0 ? `📦${f.packets.length}` : `${f.agentesCount}`
+                f.errorCount > 0 ? `!${f.errorCount}` : f.workingCount > 0 ? `⚡${f.workingCount}` : f.linha && prsNaLinha(f.linha) > 0 ? `📦${prsNaLinha(f.linha)}` : `${f.agentesCount}`
               )
             );
           })
@@ -2624,7 +2389,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
                     "div",
                     { key: "h", style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" } },
                     h("strong", { style: { fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, selection.packet.label),
-                    h("span", { className: "of-pill", "data-tone": selection.packet.stage === "failed" ? "failed" : "running", style: { fontSize: "10px" } }, selection.packet.stage)
+                    h("span", { className: "of-pill", "data-tone": selection.packet.stage === "failed" ? "failed" : "running", style: { fontSize: "10px" } }, selection.packet.estado || selection.packet.stage)
                   ),
                   h("div", { key: "d", className: "of-muted", style: { fontSize: "11px" } }, `${selection.floor.nome} · ${selection.packet.detail}`),
                   h(
@@ -2714,7 +2479,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
                   h(
                     "div",
                     { key: "d", className: "of-muted", style: { fontSize: "11px" } },
-                    `${activeFloorCard.agentesCount} agentes · ${activeFloorCard.workingCount} em turno · ${activeFloorCard.packets.length} item(ns) na esteira`
+                    `${activeFloorCard.agentesCount} agentes · ${activeFloorCard.workingCount} em turno · ${activeFloorCard.linha ? numerosDaLinha(activeFloorCard.linha, activeFloorCard.workingCount).filter((n) => n.total > 0 && n.id !== "bench").map((n) => `${n.nome} ${n.total}`).join(" · ") || "linha vazia" : "sem repositório no Forgejo"}`
                   ),
                   h(
                     "div",
@@ -2737,7 +2502,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
                         className: "of-btn",
                         "data-tower-screen-cycle-btn": "true",
                         style: { fontSize: "11px" },
-                        title: "Alternar painel do telão (Executivo · Missão Mônaco · Protocolo NIPs · MRR/Economia)",
+                        title: "Alternar painel do telão (resumo, linha, entregas, protocolo)",
                         onClick: () => screenSwitchersRef.current[activeFloorCard.slug]?.(),
                       },
                       `Telão ${((screenModesRef.current[activeFloorCard.slug] ?? 0) + 1)}/4 ↻`
@@ -2960,9 +2725,9 @@ export function createHoldingTower3DComponent(ctx: Context) {
             overflow: "hidden",
             textOverflow: "ellipsis",
           },
-          title: `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom · W/A/S/D/Q/E`,
+          title: `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} PRs na linha · Arraste: girar · Botão direito/Shift: mover · Scroll: zoom · W/A/S/D/Q/E`,
         },
-        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} pacote(s) ativos · Arraste: girar · Shift: mover · Scroll: zoom`
+        `Torre Cortexx · ${floors.length} andares · ${totalLivePackets} PRs na linha · Arraste: girar · Shift: mover · Scroll: zoom`
       )
     );
   };
