@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, transformWithEsbuild } from "vite";
 
 export default defineConfig({
   publicDir: false,
@@ -27,6 +27,23 @@ export default defineConfig({
         if (outputs.length !== 1 || module?.type !== "chunk" || module.imports.length)
           throw new Error("A Buzz plugin is one self-contained plugin.js module");
         if (!module.exports.includes("apply")) throw new Error("plugin.js must export apply(ctx)");
+      },
+    },
+    {
+      // Em lib ES o vite não tira espaços nem renomeia tudo; o esbuild compacta o plugin.js inteiro.
+      name: "plugin-minify",
+      apply: "build",
+      async generateBundle(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue;
+          const out = await transformWithEsbuild(chunk.code, chunk.fileName, {
+            minify: true,
+            format: "esm",
+            charset: "utf8",
+            legalComments: "inline",
+          });
+          chunk.code = out.code;
+        }
       },
     },
   ],
