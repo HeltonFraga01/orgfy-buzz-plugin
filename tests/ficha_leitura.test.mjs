@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { abrirLista, lerFluxo, lerMedidas, lerPassos, lerSecoes, percurso, situacao, tempoPorFase } from "../plugin.js";
+import { FLUXO_PADRAO, abrirLista, blocos, lerFluxo, lerMedidas, lerPassos, lerSecoes, noAtual, percurso, situacao, tempoPorFase } from "../plugin.js";
 
 const T = 1_797_900_000, base = { repo: "orgfy/orgfy", numero: 481, titulo: "FM6-X — pasta por card", fechado: false, etiquetas: ["andamento", "p0"], url: "u", corpo: "", autor: "agentes", criado: T, terminou: null, historico: [{ etapa: "ideia", em: T }], conversa: [], antes: [], mae: null, filhas: [], prs: [], pasta: null, sessao: null };
 const pr = (x = {}) => ({ repo: "orgfy/orgfy", numero: 492, titulo: "FM6-X: pasta", ramo: "ponte/orgfy-orgfy-481", sha: "a", autor: "agentes", url: "u", criado: T + 100, mesclado: null, rotulos: [], aberto: true, corpo: "", conflito: false, ci: { estado: "success", checks: [{ nome: "orgfy/ci", estado: "success", duracao_s: 68, url: "u" }] }, revisoes: [], arquivos: [{ nome: "a/b.py", mais: 3, menos: 1, estado: "changed", trecho: "@@ -1 +1 @@\n-velho\n+novo" }], commits: [], ...x });
@@ -64,4 +64,25 @@ test("a situação diz o que falta em cada momento", () => {
 test("laudo numa linha só volta a ser lista; texto comum fica igual", () => {
   assert.equal(abrirLista("Faltam: 1. um ponto. 2. outro 3. fim"), "Faltam:\n1. um ponto.\n2. outro\n3. fim");
   assert.equal(abrirLista("versão 1.2 de 3 itens"), "versão 1.2 de 3 itens");
+});
+
+test("Mermaid vira desenho também no corpo do card; o que não dá para ler continua como texto", () => {
+  const tags = (md) => { const t = []; blocos((n, p, ...f) => { t.push(n); return { n, f }; }, md, "orgfy/orgfy"); return t; };
+  assert.ok(tags("```mermaid\nflowchart TD\n A[Um] --> B[Dois]\n```").includes("svg"));
+  assert.deepEqual(tags("```mermaid\nsequenceDiagram\nA->>B: x\n```"), ["pre", "div"].filter((x) => tags("```\nx\n```").includes(x)));
+});
+
+test("o fluxo acende o passo em que o card está", () => {
+  const f = lerFluxo(FLUXO_PADRAO), T = 1000;
+  const pr = (estado, x = {}) => ({ aberto: true, mesclado: null, ci: { estado, checks: [], ...x.ci }, revisoes: x.rev ? [{ estado: x.rev, vale: true, em: T }] : [] });
+  const em = (x) => { const a = noAtual({ fechado: false, etiquetas: [], prs: [], ...x }, f); return a && [f.nos.find((n) => n.id === a.id).texto, a.tom]; };
+  assert.deepEqual(em({ etiquetas: ["pronto"] }), ["Card pronto, espera agente", "waiting"]);
+  assert.deepEqual(em({ etiquetas: ["andamento"] }), ["GREEN: menor mudança", "running"]);
+  assert.deepEqual(em({ prs: [pr("pending", { ci: { fase: "fila" } })] }), ["CI do Forgejo", "waiting"]);
+  assert.deepEqual(em({ prs: [pr("pending", { ci: { fase: "rodando" } })] }), ["CI do Forgejo", "running"]);
+  assert.deepEqual(em({ prs: [pr("failure")] }), ["CI do Forgejo", "failed"]);
+  assert.deepEqual(em({ prs: [pr("success")] }), ["Robô revisor", "running"]);
+  assert.deepEqual(em({ prs: [pr("success", { rev: "REQUEST_CHANGES" })] }), ["GREEN: menor mudança", "waiting"]);
+  assert.deepEqual(em({ prs: [pr("success", { rev: "APPROVED" })] }), ["Merge automático na main", "done"]);
+  assert.equal(em({ etiquetas: ["ideia"] }), null);
 });

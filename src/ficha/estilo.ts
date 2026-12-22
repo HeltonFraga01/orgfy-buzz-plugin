@@ -17,7 +17,12 @@ export const FICHA_CSS = `
 .fc-trilho i[data-agora="true"] { background: repeating-linear-gradient(-45deg, var(--c) 0 7px, color-mix(in srgb, var(--c) 62%, var(--background)) 7px 14px); background-size: 20px 20px; animation: fc-listra 1.1s linear infinite; }
 .fc-leg { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 9px; font-size: 12px; } .fc-leg span { display: inline-flex; gap: 7px; align-items: center; } .fc-leg b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.fc-abas { display: flex; gap: 22px; margin-top: 14px; } .fc-aba { appearance: none; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-weight: 550; padding: 9px 0 11px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; } .fc-aba:hover { color: var(--foreground); } .fc-aba[aria-selected="true"] { color: var(--foreground); border-color: var(--primary); }
+.fc-abas { display: flex; gap: 24px; margin-top: 14px; }
+.fc .fc-aba.fc-aba { appearance: none; position: relative; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; color: var(--muted-foreground); font: inherit; font-weight: 550; padding: 9px 0 12px; cursor: pointer; transition: color .15s; }
+.fc .fc-aba.fc-aba::before { content: none; } .fc .fc-aba.fc-aba::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--primary); transform: scaleX(0); transition: transform .18s ease-out; }
+.fc .fc-aba.fc-aba:hover { color: var(--foreground); } .fc .fc-aba.fc-aba[aria-selected="true"] { color: var(--foreground); font-weight: 620; } .fc .fc-aba.fc-aba[aria-selected="true"]::after { transform: scaleX(1); }
+.fc-agora { animation: fc-respira 2.2s ease-in-out infinite; } @keyframes fc-respira { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .fc-agora { animation: none; } .fc .fc-aba.fc-aba::after { transition: none; } }
 .fc-aba:focus-visible, .fc-x:focus-visible, .fc summary:focus-visible, .fc a:focus-visible, .fc button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .fc-bl { margin: 0 0 30px; } .fc-bl > h2 { margin: 0 0 10px; font-size: 14px; font-weight: 620; display: flex; gap: 10px; align-items: baseline; } .fc-bl > h2 small { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
 .fc-lead { font-size: 15.5px; line-height: 1.55; } .fc-lead > .fc-p { max-width: 72ch; } .fc-lead .fc-p { margin: 0 0 8px; }
