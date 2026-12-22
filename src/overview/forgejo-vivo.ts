@@ -6,7 +6,8 @@ import type { PlacarSnapshotV1 } from "../factory/FactoryLiquidPlacar";
 import type { ForgejoCard, ForgejoSnapshot } from "../services/kanban-forgejo";
 
 export interface CheckVivo { nome: string; estado: string; texto: string; duracao_s: number | null; url: string; em: number | null }
-export interface CiVivo { estado: string; checks: CheckVivo[] }
+/** `fase` só existe com o CI pendente: na fila do runner ou rodando. Sem ela, o Forgejo não informou. */
+export interface CiVivo { estado: string; checks: CheckVivo[]; fase?: "fila" | "rodando" | null; desde?: number | null }
 export interface PrVivo {
   repo: string; numero: number; titulo: string; ramo: string; sha: string; autor: string; url: string;
   criado: number | null; mesclado: number | null; mais?: number | null; menos?: number | null; arquivos?: number | null; rotulos: string[];
@@ -50,11 +51,20 @@ export function duracao(s: number | null | undefined): string {
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : m > 0 ? `${m}m ${String(t % 60).padStart(2, "0")}s` : `${t}s`;
 }
 
+export type EtapaPr = "fila" | "rodando" | "conserto" | "revisao" | "aprovado";
+export const ciPendente = (ci: CiVivo | undefined): string => (ci?.fase === "fila" ? "na fila do CI" : ci?.fase === "rodando" ? "CI rodando" : "CI sem terminar");
+/** Onde o PR aberto está agora. A linha de produção, a tabela e o Andar usam esta mesma regra. */
+export function etapaDoPr(pr: PrVivo): EtapaPr {
+  if (estadoPr(pr).corrigir) return "conserto";
+  if (pr.ci?.estado === "pending") return pr.ci.fase === "rodando" ? "rodando" : "fila";
+  return pr.revisao?.estado === "APPROVED" && pr.revisao.vale ? "aprovado" : "revisao";
+}
+
 export function estadoPr(pr: PrVivo): { rotulo: string; tom: "failed" | "waiting" | "running" | "done"; corrigir: boolean } {
   if (pr.conflito) return { rotulo: "conflito com a main", tom: "failed", corrigir: true };
   if (falhou(pr.ci?.estado)) return { rotulo: "CI vermelho", tom: "failed", corrigir: true };
   if (pr.revisao?.estado === "REQUEST_CHANGES" && pr.revisao.vale) return { rotulo: "mudança pedida", tom: "waiting", corrigir: true };
-  if (pr.ci?.estado === "pending") return { rotulo: "CI rodando", tom: "running", corrigir: false };
+  if (pr.ci?.estado === "pending") return { rotulo: ciPendente(pr.ci), tom: pr.ci.fase === "rodando" ? "running" : "waiting", corrigir: false };
   if (pr.revisao?.estado === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
   return { rotulo: pr.ci?.estado === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
 }
@@ -161,7 +171,7 @@ export function sorteados(v: ForgejoVivo | null): PrVivo[] {
   return (v?.repos || []).flatMap((r) => r.mesclados).filter((p) => p.numero % 10 === 0 || (p.mais || 0) + (p.menos || 0) > 800).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0));
 }
 
-export interface Etapa { id: string; nome: string; total: number; cards: Array<{ id: string; repo: string; numero: number; titulo: string; url?: string | null; prioridade?: string | null }> }
+export interface Etapa { id: string; nome: string; total: number; nota?: string; cards: Array<{ id: string; repo: string; numero: number; titulo: string; url?: string | null; prioridade?: string | null }> }
 export function linhaDeProducao(v: ForgejoVivo | null, kanban: ForgejoSnapshot | null | undefined, tenant: string, trabalhando: number, agoraMs: number): Etapa[] {
   const repos = reposDaEmpresa(tenant);
   const ficha = (c: ForgejoCard) => { const [repo, n] = c.id.split("#"); return { id: c.id, repo, numero: Number(n), titulo: tituloLimpo(c.titulo), url: c.url, prioridade: c.prioridade }; };
@@ -170,9 +180,13 @@ export function linhaDeProducao(v: ForgejoVivo | null, kanban: ForgejoSnapshot |
   const abertos = (v?.repos || []).flatMap((r) => r.abertos);
   const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
   const hoje = (v?.repos || []).flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => b.mesclado! - a.mesclado!);
-  const rodando = abertos.filter((p) => p.ci?.estado === "pending"), resto = abertos.filter((p) => p.ci?.estado !== "pending");
+  const em = (x: EtapaPr) => abertos.filter((p) => etapaDoPr(p) === x).map(doPr);
+  const motivos = new Map<string, number>();
+  for (const p of abertos) if (etapaDoPr(p) === "conserto") motivos.set(estadoPr(p).rotulo, (motivos.get(estadoPr(p).rotulo) || 0) + 1);
+  const nota = [...motivos].map(([m, n]) => `${n} com ${m}`).join(", ");
   const e = (id: string, nome: string, cards: Etapa["cards"], total = cards.length): Etapa => ({ id, nome, cards, total });
-  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), e("ci", "No CI", rodando.map(doPr)), e("revisao", "Em revisão", resto.map(doPr)), e("main", "Na main hoje", hoje.map(doPr))];
+  const semFase = abertos.filter((p) => etapaDoPr(p) === "fila" && p.ci?.fase !== "fila").length;
+  return [e("ideia", "Ideia", na("triagem")), e("pronto", "Pronto", na("despacho")), e("agente", "Com agente", [], trabalhando), { ...e("fila", "Na fila do CI", em("fila")), nota: semFase ? `${semFase} pode já estar rodando` : "" }, e("ci", "CI rodando", em("rodando")), { ...e("conserto", "No conserto", em("conserto")), nota }, e("revisao", "Em revisão", em("revisao")), e("aprovado", "Aprovado", em("aprovado")), e("main", "Na main hoje", hoje.map(doPr))];
 }
 
 export interface Evento { id: string; em: number; tom: string; texto: string; quem: string; url: string }

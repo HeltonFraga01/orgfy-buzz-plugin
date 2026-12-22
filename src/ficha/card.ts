@@ -1,5 +1,5 @@
 // FM8: transforma o corpo do card (V4 ou curto) e a leitura do Forgejo no que a ficha mostra.
-import type { CiVivo, PrVivo } from "../overview/forgejo-vivo";
+import { ciPendente, type CiVivo, type PrVivo } from "../overview/forgejo-vivo";
 
 export interface Resumo { repo: string; numero: number; titulo: string; fechado: boolean; etiquetas: string[]; url: string }
 export interface Revisao { por: string; estado: string; texto: string; em: number | null; vale: boolean }
@@ -86,7 +86,7 @@ export function situacao(f: Ficha, agoraS: number): { texto: string; fase: Fase;
     if (pr.ci.estado === "failure" || pr.ci.estado === "error") return { texto: `CI vermelho no PR #${pr.numero}${quem ? `, ${quem} está mexendo` : ""}`, fase: "devolvido", desde };
     if (rev?.estado === "REQUEST_CHANGES") return { texto: `Voltou ${vezes === 1 ? "1 vez" : `${vezes} vezes`} da revisão${quem ? `, ${quem} está corrigindo` : ", espera conserto"}`, fase: "devolvido", desde: rev.em };
     if (rev?.estado === "APPROVED") return { texto: `PR #${pr.numero} aprovado, falta entrar na main`, fase: "revisao", desde: rev.em };
-    return { texto: pr.ci.estado === "pending" ? `CI rodando no PR #${pr.numero}` : `PR #${pr.numero} espera revisão`, fase: "revisao", desde };
+    return { texto: pr.ci.estado === "pending" ? `PR #${pr.numero}: ${ciPendente(pr.ci)}` : `PR #${pr.numero} espera revisão`, fase: "revisao", desde };
   }
   if (f.etiquetas.includes("bloqueado")) return { texto: "Bloqueado, precisa de decisão", fase: "bloqueado", desde };
   if (f.etiquetas.includes("andamento")) return { texto: quem ? `${quem} está trabalhando` : "Com agente, sem atividade nos últimos 15 minutos", fase: "andamento", desde };

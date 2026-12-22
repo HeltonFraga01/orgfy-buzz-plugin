@@ -1,7 +1,7 @@
 // FM8: números do Forgejo para todas as abas, no lugar dos que a esteira antiga deixou parados.
 import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
 import type { ForgejoCard } from "../services/kanban-forgejo";
-import { duracao, estadoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
+import { ciPendente, duracao, estadoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
 
 export type RaiaQuadro = "intake" | "classify" | "building" | "reviewing" | "merge" | "merged";
 export interface CheckReal { name: string; state: "passed" | "failed" | "running" | "pending"; detail?: string }
@@ -61,7 +61,7 @@ export function checksReais(v: ForgejoVivo | null, id: string): CheckReal[] | nu
   if (!pr) return [];
   if (pr.mesclado) return [{ name: `PR #${pr.numero}`, state: "passed", detail: "Na main" }];
   return [
-    ...(pr.ci?.checks || []).map((c): CheckReal => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : "Rodando"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
+    ...(pr.ci?.checks || []).map((c): CheckReal => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : c.estado === "pending" ? ciPendente(pr.ci) : "Sem resultado"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
     pr.revisao?.vale
       ? { name: "Revisão", state: pr.revisao.estado === "APPROVED" ? "passed" : "failed", detail: pr.revisao.estado === "APPROVED" ? `Aprovado por ${pr.revisao.por}` : `${pr.revisao.por} pediu mudança` }
       : { name: "Revisão", state: "pending", detail: "Ainda não veio" },

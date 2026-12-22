@@ -236,11 +236,14 @@ def test_ficha_junta_card_pr_dependencias_e_filhas(monkeypatch):
         f"{r}/pulls/90.diff": "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\ndiff --git a/plugin.js b/plugin.js\n@@ -1 +1 @@\n+y\n",
         f"{r}/commits/{'b' * 40}/status": {"state": "pending", "statuses": []},
     }
-    monkeypatch.setattr(fp, "api", lambda c, *a: respostas[c])
+    respostas[f"{r}/commits/{'b' * 40}/status"] = {"state": "pending", "statuses": [{"context": "ci", "status": "pending", "description": "Waiting to run"}]}
+    respostas[f"{r}/actions/tasks?limit=50"] = {"workflow_runs": [{"id": 1, "head_sha": "b" * 40, "status": "running", "run_started_at": "2026-12-22T01:00:00Z"}]}
+    monkeypatch.setattr(fp, "api", lambda c, *a, **k: respostas[c])
     f = fp._montar_ficha("orgfy/orgfy", 90)
     assert f["numero"] == 10 and [p["numero"] for p in f["prs"]] == [90]
     assert [h["etapa"] for h in f["historico"]] == ["ideia", "andamento"]
     assert [c["texto"] for c in f["conversa"]] == ["oi"]
+    assert f["prs"][0]["ci"]["fase"] == "rodando", "a ficha também separa fila de execução"
     assert [(a["numero"], a["fechado"]) for a in f["antes"]] == [(7, True)] and f["mae"]["numero"] == 5 and [x["numero"] for x in f["filhas"]] == [11]
     assert [(a["nome"], a["trecho"]) for a in f["prs"][0]["arquivos"]] == [("a.py", "@@ -1 +1 @@\n+x"), ("plugin.js", "@@ -1 +1 @@\n+y")]
     assert fp._diff_por_arquivo("diff --git a/plugin.js b/plugin.js\n@@ -1 +1 @@\n+y\n", "plugin.js") == {}
@@ -282,3 +285,35 @@ def test_falha_inesperada_fica_anotada_e_a_tela_ve_o_tipo(tmp_path, monkeypatch)
     g = json.loads(fp._arquivo_ficha("orgfy/orgfy", 3).read_text())
     assert g["erro"] == "A leitura do card falhou (KeyError)" and "sumiu" in (tmp_path / "forgejo_painel.erros.log").read_text()
     assert fp._arquivo_ficha("orgfy/orgfy", 3).stat().st_mode & 0o777 == 0o600
+
+
+def _pendente():
+    return {"estado": "pending", "checks": []}
+
+
+def test_fase_do_ci_vem_da_execucao_mais_nova(monkeypatch):
+    cis = {"a" * 40: _pendente(), "b" * 40: _pendente(), "c" * 8: _pendente(), "d" * 40: {"estado": "success", "checks": []}}
+    hora = "2026-12-22T10:00:00Z"
+    lista = [{"id": 9, "head_sha": "a" * 40, "status": "running", "run_started_at": hora}, {"id": 3, "head_sha": "a" * 40, "status": "waiting", "created_at": hora},
+             {"id": 8, "head_sha": "b" * 40, "status": "waiting", "created_at": hora}, {"id": 7, "head_sha": "c" * 40, "status": "success"}, {"id": 6, "head_sha": "d" * 40, "status": "running"}]
+    usados = []
+    monkeypatch.setattr(fp, "api", lambda c, *a, token=None: usados.append(token) or {"workflow_runs": lista})
+    fp._marcar_fase("orgfy/orgfy", cis)
+    assert [c.get("fase") for c in cis.values()] == ["rodando", "fila", None, None]
+    assert usados == [fp.TOKEN_FILA]
+
+
+def test_sem_acesso_a_fila_o_painel_nao_inventa(tmp_path, monkeypatch):
+    def cai(*a, **k):
+        raise fp.ErroPainel("Forgejo respondeu 403")
+
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    monkeypatch.setattr(fp, "api", cai)
+    cis = {"a" * 40: _pendente()}
+    fp._marcar_fase("orgfy/orgfy", cis)
+    assert "fase" not in cis["a" * 40] and "403" in (tmp_path / "forgejo_painel.erros.log").read_text()
+
+
+def test_sem_ci_pendente_nao_consulta_a_fila(monkeypatch):
+    monkeypatch.setattr(fp, "api", lambda *a, **k: pytest.fail("consulta desnecessária"))
+    fp._marcar_fase("orgfy/orgfy", {"a" * 40: {"estado": "success", "checks": []}})

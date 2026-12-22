@@ -33,7 +33,9 @@ describe("Visão geral viva", () => {
   });
 
   it("diz o estado de cada PR e se dá para mandar corrigir", () => {
-    assert.deepEqual([pr(1, { conflito: true }), pr(1, { ci: ci("failure") }), pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(1, { revisao: revisao("APPROVED") }), pr(1, { ci: ci("pending") }), pr(1)].map((p) => [estadoPr(p).tom, estadoPr(p).corrigir]), [["failed", true], ["failed", true], ["waiting", true], ["done", false], ["running", false], ["running", false]]);
+    assert.deepEqual([pr(1, { conflito: true }), pr(1, { ci: ci("failure") }), pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(1, { revisao: revisao("APPROVED") }), pr(1, { ci: ci("pending") }), pr(1)].map((p) => [estadoPr(p).tom, estadoPr(p).corrigir]), [["failed", true], ["failed", true], ["waiting", true], ["done", false], ["waiting", false], ["running", false]]);
+    const rodando = (fase) => estadoPr(pr(1, { ci: { ...ci("pending"), fase } })).rotulo;
+    assert.deepEqual([rodando("fila"), rodando("rodando"), rodando(null)], ["na fila do CI", "CI rodando", "CI sem terminar"]);
     assert.equal(estadoPr(pr(1, { revisao: { ...revisao("APPROVED"), vale: false } })).rotulo, "espera revisão");
   });
 
@@ -67,9 +69,10 @@ describe("Visão geral viva", () => {
 
   it("põe cada coisa na etapa certa da linha e oferece liberar a ideia", () => {
     const kanban = { cards: [{ id: "orgfy/orgfy#1", titulo: "A", etapa: "triagem", prioridade: "p2" }, { id: "orgfy/orgfy#2", titulo: "B", etapa: "triagem", prioridade: "p0" }, { id: "orgfy/lumen-iptv#3", titulo: "C", etapa: "triagem" }] };
-    const v = vivo(repo("orgfy/orgfy", { abertos: [pr(5, { ci: ci("pending") }), pr(6)], mesclados: [pr(8, { mesclado: S - 60 })] }));
+    const v = vivo(repo("orgfy/orgfy", { abertos: [pr(5, { ci: { ...ci("pending"), fase: "rodando" } }), pr(6), pr(7, { ci: { ...ci("pending"), fase: "fila" } }), pr(9, { ci: ci("pending") }), pr(10, { ci: ci("failure") }), pr(11, { conflito: true }), pr(12, { revisao: revisao("APPROVED") })], mesclados: [pr(8, { mesclado: S - 60 })] }));
     const l = linhaDeProducao(v, kanban, "orgfy", 2, AGORA);
-    assert.deepEqual(l.map((e) => e.total), [2, 0, 2, 1, 1, 1]);
+    assert.deepEqual(l.map((e) => e.total), [2, 0, 2, 2, 1, 2, 1, 1, 1]);
+    assert.deepEqual([l[3].nota, l[5].nota], ["1 pode já estar rodando", "1 com CI vermelho, 1 com conflito com a main"]);
     assert.equal(l[0].cards[0].numero, 2);
     assert.match(JSON.stringify(renderLinha((t, p, ...f) => ({ t, p, f }), v, kanban, "orgfy", [], { ocupado: null, agir() {}, livres: [] }, AGORA)), /Liberar para agente/);
   });

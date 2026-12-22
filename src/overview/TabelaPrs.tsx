@@ -1,21 +1,23 @@
 // FM8-VISAO-GERAL-VIVA: tabela de PRs do Forgejo com busca, filtros e ações. Substitui a do placar em HTML.
-import { duracao, estadoPr, nomeCurto, tituloLimpo, type PrVivo } from "./forgejo-vivo";
+import { ciPendente, duracao, estadoPr, nomeCurto, tituloLimpo, type PrVivo } from "./forgejo-vivo";
 import type { Boletins } from "./qualidade";
 import { renderSelo } from "./BlocoQualidade";
 import { Corrigir, RefazerCi, type AcoesVivas } from "./BlocosVivos";
 
-export type FiltroPr = "abertos" | "aprovados" | "verde" | "vermelho" | "conflito" | "mesclados" | "todos";
+export type FiltroPr = "abertos" | "aprovados" | "fila" | "rodando" | "verde" | "vermelho" | "conflito" | "mesclados" | "todos";
 const prComCiVermelho = (p: PrVivo) => p.ci?.estado === "failure" || p.ci?.estado === "error";
 const REGRA_DO_FILTRO: Record<FiltroPr, (p: PrVivo) => boolean> = {
   abertos: (p) => !p.mesclado,
   aprovados: (p) => !p.mesclado && Boolean(p.revisao?.vale) && p.revisao?.estado === "APPROVED",
+  fila: (p) => !p.mesclado && p.ci?.estado === "pending" && p.ci.fase !== "rodando",
+  rodando: (p) => !p.mesclado && p.ci?.fase === "rodando",
   verde: (p) => !p.mesclado && p.ci?.estado === "success",
   vermelho: (p) => !p.mesclado && prComCiVermelho(p),
   conflito: (p) => !p.mesclado && Boolean(p.conflito),
   mesclados: (p) => Boolean(p.mesclado),
   todos: () => true,
 };
-const FILTROS_PR: Array<[FiltroPr, string]> = [["abertos", "Abertos"], ["aprovados", "Aprovados"], ["verde", "CI verde"], ["vermelho", "CI vermelho"], ["conflito", "Conflito"], ["mesclados", "Mesclados em 7 dias"], ["todos", "Todos"]];
+const FILTROS_PR: Array<[FiltroPr, string]> = [["abertos", "Abertos"], ["aprovados", "Aprovados"], ["fila", "Na fila do CI"], ["rodando", "CI rodando"], ["verde", "CI verde"], ["vermelho", "CI vermelho"], ["conflito", "Conflito"], ["mesclados", "Mesclados em 7 dias"], ["todos", "Todos"]];
 
 export function filtrarPrs(prs: PrVivo[], filtro: FiltroPr, busca: string): PrVivo[] {
   const termos = busca.toLowerCase().split(/\s+/).filter(Boolean);
@@ -60,7 +62,7 @@ export function renderTabelaPrs(h: any, p: { prs: PrVivo[]; filtro: FiltroPr; bu
               h("td", { style: { minWidth: "220px" }, title: pr.titulo }, tituloLimpo(pr.titulo), h("span", { className: "ov-mudo", style: { display: "block", fontSize: "11px" } }, pr.autor)),
               h("td", { style: { whiteSpace: "nowrap" } }, h("span", { className: "of-pill", "data-tone": e.tom }, e.rotulo)),
               h("td", null, renderSelo(h, p.boletins?.prs[`${pr.repo}#${pr.numero}`])),
-              h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? "rodando" : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
+              h("td", { style: { whiteSpace: "nowrap" } }, c ? h("a", { className: "ov-lk", href: c.url, target: "_blank", rel: "noopener noreferrer", title: c.texto }, c.estado === "success" ? "passou" : c.estado === "pending" ? ciPendente(pr.ci) : "falhou", c.duracao_s != null && h("span", { className: "ov-mudo" }, ` em ${duracao(c.duracao_s)}`)) : h("span", { className: "ov-mudo" }, pr.mesclado ? "—" : "sem CI")),
               h("td", { style: { whiteSpace: "nowrap" } }, pr.mais == null ? "—" : h("span", null, h("span", { style: { color: "var(--status-done)" } }, `+${pr.mais}`), " ", h("span", { style: { color: "var(--status-failed)" } }, `−${pr.menos ?? 0}`))),
               h("td", { style: { whiteSpace: "nowrap" }, title: pr.mesclado ? "Da abertura até a main" : "Aberto há" }, pr.criado ? duracao((pr.mesclado || Date.now() / 1000) - pr.criado) : "—"),
               h("td", { className: "ov-mudo", style: { whiteSpace: "nowrap" } }, dataCurta(pr.criado)),
