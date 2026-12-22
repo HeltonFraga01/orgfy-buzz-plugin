@@ -1,4 +1,6 @@
 // FM8: desenha em SVG o fluxo que o card traz em Mermaid (`flowchart`). Só o subconjunto que os cards usam.
+import type { Ficha } from "./card";
+
 export interface NoFluxo { id: string; texto: string; decisao: boolean; x: number; y: number; w: number; h: number; linhas: string[] }
 export interface LigaFluxo { de: string; para: string; rotulo: string; volta: boolean }
 export interface Fluxo { nos: NoFluxo[]; ligas: LigaFluxo[]; largura: number; altura: number }
@@ -70,4 +72,45 @@ export function tracado(f: Fluxo, l: LigaFluxo): { d: string; x: number; y: numb
   if (!pula) return { d: `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`, x: x1 + (x2 - x1) * 0.5, y: m };
   const lado = Math.min(...f.nos.filter((n) => n.y > a.y && n.y < b.y).map((n) => n.x)) - 9, sx = Math.max(3, lado);
   return { d: `M${x1},${y1} C${x1},${y1 + 24} ${sx},${y1 + 10} ${sx},${y1 + 40} V${y2 - 34} C${sx},${y2 - 6} ${x2},${y2 - 24} ${x2},${y2}`, x: sx, y: (y1 + y2) / 2 };
+}
+
+/** O ciclo que todo card percorre, para o card que não trouxe o próprio desenho. */
+export const FLUXO_PADRAO = `flowchart TD
+  A["Card pronto, espera agente"] --> B["Agente lê o card e prepara a pasta"]
+  B --> C["RED: teste falha pelo motivo certo"]
+  C --> D["GREEN: menor mudança"]
+  D --> F["PR no Forgejo"]
+  F --> G{"CI do Forgejo"}
+  G -- "vermelho" --> D
+  G -- "verde" --> R{"Robô revisor"}
+  R -- "reprovado" --> D
+  R -- "aprovado" --> H["Merge automático na main"]`;
+
+export interface PassoAgora { id: string; tom: "running" | "waiting" | "failed" | "done" }
+/** O passo em que o card está agora, pelo estado no Forgejo. Sem passo que corresponda, nenhum é marcado. */
+export function noAtual(f: Pick<Ficha, "fechado" | "etiquetas" | "prs">, fluxo: Fluxo): PassoAgora | null {
+  const acha = (tom: PassoAgora["tom"], ...res: RegExp[]) => { for (const r of res) { const n = fluxo.nos.find((x) => r.test(x.texto)); if (n) return { id: n.id, tom }; } return null; };
+  const CI = /\bCI\b/, REVISAO = /revis(or|ão)/i, FAZER = /\bGREEN\b/, ENTRAR = /merge/i;
+  const pr = [...f.prs].reverse().find((p) => p.aberto);
+  if (f.fechado) return f.prs.some((p) => p.mesclado) ? acha("done", ENTRAR) : null;
+  if (pr) {
+    const rev = [...pr.revisoes].reverse().find((r) => r.estado !== "COMMENT" && r.vale);
+    if (pr.ci.estado === "failure" || pr.ci.estado === "error") return acha("failed", CI);
+    if (rev?.estado === "REQUEST_CHANGES") return acha("waiting", FAZER);
+    if (pr.ci.estado === "pending") return acha(pr.ci.fase === "rodando" ? "running" : "waiting", CI);
+    return rev?.estado === "APPROVED" ? acha("done", ENTRAR) : acha("running", REVISAO);
+  }
+  if (f.etiquetas.includes("devolvido") || f.etiquetas.includes("andamento")) return acha("running", FAZER);
+  return f.etiquetas.includes("pronto") ? acha("waiting", /espera agente/) : null;
+}
+
+export function renderFluxo(h: any, f: Fluxo, agora: PassoAgora | null = null) {
+  return h("div", { className: "fc-fluxo" }, h("svg", { width: f.largura, height: f.altura, viewBox: `0 0 ${f.largura} ${f.altura}`, role: "img", "aria-label": `Fluxo com ${f.nos.length} passos`, "data-fluxo": f.nos.length },
+    h("defs", null, h("marker", { id: "fc-seta", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, h("path", { d: "M0,0.5 L7,4 L0,7.5 z", fill: "var(--muted-foreground)" }))),
+    f.ligas.map((l, i) => { const t = tracado(f, l); return h("path", { key: `l${i}`, d: t.d, fill: "none", stroke: l.volta ? "var(--status-waiting)" : "var(--muted-foreground)", strokeWidth: 1.4, strokeDasharray: l.volta ? "5 4" : undefined, opacity: 0.8, markerEnd: "url(#fc-seta)" }); }),
+    f.nos.map((n) => h("g", { key: n.id, transform: `translate(${n.x},${n.y})`, "data-agora": agora?.id === n.id ? agora.tom : undefined },
+      agora?.id === n.id && h("rect", { className: "fc-agora", x: -5, y: -5, width: n.w + 10, height: n.h + 10, rx: 13, fill: `color-mix(in srgb, var(--status-${agora.tom}) 18%, transparent)`, stroke: `var(--status-${agora.tom})`, strokeWidth: 2 }),
+      n.decisao ? h("path", { d: `M12,0 H${n.w - 12} L${n.w},${n.h / 2} L${n.w - 12},${n.h} H12 L0,${n.h / 2} z`, fill: "color-mix(in srgb, var(--status-running) 16%, var(--background))", stroke: "var(--status-running)", strokeWidth: 1.4 }) : h("rect", { width: n.w, height: n.h, rx: 9, fill: "var(--background)", stroke: "var(--border-strong)", strokeWidth: 1.4 }),
+      n.linhas.map((t, i) => h("text", { key: i, x: n.w / 2, y: n.h / 2 + 4 + (i - (n.linhas.length - 1) / 2) * 15, textAnchor: "middle", fontSize: 12, fill: "var(--foreground)" }, t)))),
+    f.ligas.map((l, i) => { if (!l.rotulo) return null; const t = tracado(f, l), w = l.rotulo.length * 6.1 + 12, x = l.volta ? t.x + w / 2 + 5 + (f.ligas.filter((z) => z.volta).length - 1 - f.ligas.filter((z) => z.volta).indexOf(l)) * 12 : Math.min(Math.max(t.x, w / 2 + 2), f.largura - w / 2 - 2); return h("g", { key: `r${i}` }, h("rect", { x: x - w / 2, y: t.y - 9, width: w, height: 18, rx: 6, fill: "var(--card)", stroke: "var(--border)" }), h("text", { x, y: t.y + 4, textAnchor: "middle", fontSize: 11, fill: "var(--muted-foreground)" }, l.rotulo)); })));
 }

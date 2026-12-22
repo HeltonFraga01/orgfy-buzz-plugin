@@ -1,4 +1,6 @@
 // FM8: Markdown dos cards e comentários do Forgejo, sem HTML cru.
+import { lerFluxo, renderFluxo } from "./fluxo";
+
 const NO_TEXTO = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)<>`]+)|(?<![\w/])#(\d{1,5})\b/g;
 export function emLinha(h: any, texto: string, repo: string): any[] {
   const saida: any[] = []; let fim = 0, k = 0;
@@ -23,7 +25,7 @@ export function blocos(h: any, md: string, repo: string): any {
   while (i < linhas.length) {
     const l = linhas[i];
     if (!l.trim()) { i++; continue; }
-    if (/^\s*```/.test(l)) { const c: string[] = []; i++; while (i < linhas.length && !/^\s*```/.test(linhas[i])) c.push(linhas[i++]); i++; saida.push(h("pre", { key: k++, className: "fc-pre" }, c.join("\n"))); continue; }
+    if (/^\s*```/.test(l)) { const c: string[] = []; i++; while (i < linhas.length && !/^\s*```/.test(linhas[i])) c.push(linhas[i++]); i++; const desenho = /^\s*```\s*mermaid/.test(l) ? lerFluxo(c.join("\n")) : null; saida.push(desenho ? h("div", { key: k++, style: { margin: "0 0 12px" } }, renderFluxo(h, desenho)) : h("pre", { key: k++, className: "fc-pre" }, c.join("\n"))); continue; }
     const t = /^#{1,6}\s+(.*)$/.exec(l); if (t) { saida.push(h("h4", { key: k++, className: "fc-h4" }, ...emLinha(h, t[1], repo))); i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) {
       const tab: string[][] = []; while (i < linhas.length && /^\s*\|.*\|\s*$/.test(linhas[i])) { const cel = linhas[i++].trim().slice(1, -1).split("|").map((c) => c.trim()); if (!cel.every((c) => /^:?-+:?$/.test(c))) tab.push(cel); }

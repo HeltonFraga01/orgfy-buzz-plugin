@@ -3,7 +3,7 @@ import { Corrigir, RefazerCi, type AcoesVivas } from "../overview/BlocosVivos";
 import { duracao, nomeCurto, pedirAoForgejo, tituloLimpo } from "../overview/forgejo-vivo";
 import { NOME_FASE, campo, lerMedidas, lerPassos, lerSecoes, percurso, semCampos, situacao, tempoPorFase, type Fase, type Ficha, type PrFicha, type Resumo, type Secao } from "./card";
 import { FICHA_CSS } from "./estilo";
-import { lerFluxo, tracado, type Fluxo } from "./fluxo";
+import { FLUXO_PADRAO, lerFluxo, noAtual, renderFluxo } from "./fluxo";
 import { blocos, emLinha } from "./texto";
 
 const COR: Record<Fase, string> = { ideia: "var(--muted-foreground)", pronto: "var(--foreground)", andamento: "var(--primary)", revisao: "var(--status-running)", devolvido: "var(--status-waiting)", bloqueado: "var(--status-failed)", main: "var(--status-done)" };
@@ -20,16 +20,6 @@ export function renderPercurso(h: any, f: Ficha, agoraS: number) {
     h("div", { className: "fc-trilho", role: "img", "aria-label": tempoPorFase(t).map((x) => `${NOME_FASE[x.fase]}: ${longo(x.s)}`).join(", ") },
       t.map((x, i) => h("i", { key: i, "data-agora": String(!f.fechado && i === t.length - 1), title: `${NOME_FASE[x.fase]}: ${longo(x.ate - x.de)}, de ${hora(x.de)} a ${hora(x.ate)}`, style: { "--c": COR[x.fase], flex: `${Math.max(x.ate - x.de, total * 0.004)} 1 0` } }))),
     h("div", { className: "fc-leg" }, tempoPorFase(t).map((x) => h("span", { key: x.fase }, h("i", { className: "fc-ponto", style: { "--c": COR[x.fase] } }), NOME_FASE[x.fase], h("b", null, longo(x.s)), x.vezes > 1 && h("span", { className: "fc-mudo" }, `${x.vezes} vezes`)))));
-}
-
-export function renderFluxo(h: any, f: Fluxo) {
-  return h("div", { className: "fc-fluxo" }, h("svg", { width: f.largura, height: f.altura, viewBox: `0 0 ${f.largura} ${f.altura}`, role: "img", "aria-label": `Fluxo com ${f.nos.length} passos`, "data-fluxo": f.nos.length },
-    h("defs", null, h("marker", { id: "fc-seta", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, h("path", { d: "M0,0.5 L7,4 L0,7.5 z", fill: "var(--muted-foreground)" }))),
-    f.ligas.map((l, i) => { const t = tracado(f, l); return h("path", { key: `l${i}`, d: t.d, fill: "none", stroke: l.volta ? "var(--status-waiting)" : "var(--muted-foreground)", strokeWidth: 1.4, strokeDasharray: l.volta ? "5 4" : undefined, opacity: 0.8, markerEnd: "url(#fc-seta)" }); }),
-    f.nos.map((n) => h("g", { key: n.id, transform: `translate(${n.x},${n.y})` },
-      n.decisao ? h("path", { d: `M12,0 H${n.w - 12} L${n.w},${n.h / 2} L${n.w - 12},${n.h} H12 L0,${n.h / 2} z`, fill: "color-mix(in srgb, var(--status-running) 16%, var(--background))", stroke: "var(--status-running)", strokeWidth: 1.4 }) : h("rect", { width: n.w, height: n.h, rx: 9, fill: "var(--background)", stroke: "var(--border-strong)", strokeWidth: 1.4 }),
-      n.linhas.map((t, i) => h("text", { key: i, x: n.w / 2, y: n.h / 2 + 4 + (i - (n.linhas.length - 1) / 2) * 15, textAnchor: "middle", fontSize: 12, fill: "var(--foreground)" }, t)))),
-    f.ligas.map((l, i) => { if (!l.rotulo) return null; const t = tracado(f, l), w = l.rotulo.length * 6.1 + 12, x = l.volta ? t.x + w / 2 + 5 + (f.ligas.filter((z) => z.volta).length - 1 - f.ligas.filter((z) => z.volta).indexOf(l)) * 12 : Math.min(Math.max(t.x, w / 2 + 2), f.largura - w / 2 - 2); return h("g", { key: `r${i}` }, h("rect", { x: x - w / 2, y: t.y - 9, width: w, height: 18, rx: 6, fill: "var(--card)", stroke: "var(--border)" }), h("text", { x, y: t.y + 4, textAnchor: "middle", fontSize: 11, fill: "var(--muted-foreground)" }, l.rotulo)); })));
 }
 
 export function renderDiff(h: any, trecho: string) {
@@ -68,7 +58,7 @@ function abaResumo(c: Ctx, s: Secao[]) {
   const intro = s[0] && !s[0].nome ? s[0].texto.split("\n").filter((l) => !/^SÓ COMEÇAR/.test(l)).join("\n").trim() : "";
   const passos = lerPassos(pega("o que fazer", "o ciclo", "proposta de entregas")?.texto || ""), fazer = pega("o que fazer", "o ciclo", "proposta de entregas");
   const aceite = pega("aceite", "criterios de aceite", "meta e prova"), cmd = aceite && (campo(aceite.texto, "Comando") || /`([^`]*(?:pytest|pnpm|node |bash|\.sh)[^`]*)`/.exec(aceite.texto)?.[1] || ""), comando = String(cmd || "").replace(/^`([^`]+)`[\s\S]*$/, "$1");
-  const quando = aceite && campo(aceite.texto, "Feito quando"), fonte = s.map((x) => /```mermaid\s*\n([\s\S]*?)```/.exec(x.texto)?.[1]).find(Boolean), fluxo = fonte ? lerFluxo(fonte) : null;
+  const quando = aceite && campo(aceite.texto, "Feito quando"), fonte = s.map((x) => /```mermaid\s*\n([\s\S]*?)```/.exec(x.texto)?.[1]).find(Boolean), mae = f.filhas.length > 0 || /\*\*Issue-mãe/.test(f.corpo), fluxo = fonte ? lerFluxo(fonte) : mae ? null : lerFluxo(FLUXO_PADRAO);
   const medidas = lerMedidas(objetivo ? campo(objetivo.texto, "Medida") : ""), vivo = f.sessao && !f.fechado && agoraS - f.sessao.visto < 900 ? f.sessao : null, mexidos = f.pasta?.mexidos || [], prontas = f.filhas.filter((x) => x.fechado).length;
   const risco = pega("risco", "risco a tratar antes"), fora = pega("anti-escopo", "nao fazer", "fora");
   return h("div", null,
@@ -86,7 +76,7 @@ function abaResumo(c: Ctx, s: Secao[]) {
     problema && problema !== fazer && bloco(h, problema.nome, blocos(h, problema.texto, f.repo)),
     aceite && bloco(h, "Como saber que ficou pronto", h("div", null, quando ? h("p", { className: "fc-p" }, ...emLinha(h, quando, f.repo)) : !comando || aceite.texto.length < 900 ? blocos(h, aceite.texto, f.repo) : null, comando && h("div", { className: "fc-cmd" }, h("code", null, comando), h("button", { type: "button", className: "fc-bt", style: { padding: 0 }, onClick: () => c.copiar(comando) }, "Copiar")))),
     passos.length > 0 && bloco(h, fazer!.nome, longoTexto(c, "passos", h("ol", { className: "fc-passos" }, passos.map((p, i) => h("li", { key: i, "data-feito": String(p.feito === true) }, ...emLinha(h, p.texto, f.repo)))), passos.length > 5), `${passos.length} passos`),
-    fluxo ? bloco(h, "Fluxo", renderFluxo(h, fluxo), "o pontilhado é o que volta") : fonte && bloco(h, "Fluxo", h("pre", { className: "fc-pre" }, fonte)),
+    fluxo ? bloco(h, "Fluxo", renderFluxo(h, fluxo, noAtual(f, fluxo)), `${fonte ? "desenhado no card" : "ciclo padrão da fábrica, o card não trouxe o dele"}; o pontilhado é o que volta`) : fonte && bloco(h, "Fluxo", h("pre", { className: "fc-pre" }, fonte)),
     risco && bloco(h, "Risco", h("p", { className: "fc-p" }, ...emLinha(h, campo(risco.texto, "Risco principal") || risco.texto, f.repo))),
     fora && bloco(h, fora.nome, blocos(h, fora.texto, f.repo)),
     (() => { const usadas = new Set([objetivo, problema, fazer, aceite, risco, fora].filter(Boolean)), sobra = s.filter((x, i) => x.nome && x.texto && !usadas.has(x) && !(i === 0 && !x.nome) && !/^```mermaid[\s\S]*```$/.test(x.texto.replace(/<[^>]+>/g, "").trim()));

@@ -75150,7 +75150,12 @@ const FICHA_CSS = `
 .fc-trilho i[data-agora="true"] { background: repeating-linear-gradient(-45deg, var(--c) 0 7px, color-mix(in srgb, var(--c) 62%, var(--background)) 7px 14px); background-size: 20px 20px; animation: fc-listra 1.1s linear infinite; }
 .fc-leg { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 9px; font-size: 12px; } .fc-leg span { display: inline-flex; gap: 7px; align-items: center; } .fc-leg b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.fc-abas { display: flex; gap: 22px; margin-top: 14px; } .fc-aba { appearance: none; border: 0; background: transparent; color: var(--muted-foreground); font: inherit; font-weight: 550; padding: 9px 0 11px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; } .fc-aba:hover { color: var(--foreground); } .fc-aba[aria-selected="true"] { color: var(--foreground); border-color: var(--primary); }
+.fc-abas { display: flex; gap: 24px; margin-top: 14px; }
+.fc .fc-aba.fc-aba { appearance: none; position: relative; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; color: var(--muted-foreground); font: inherit; font-weight: 550; padding: 9px 0 12px; cursor: pointer; transition: color .15s; }
+.fc .fc-aba.fc-aba::before { content: none; } .fc .fc-aba.fc-aba::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--primary); transform: scaleX(0); transition: transform .18s ease-out; }
+.fc .fc-aba.fc-aba:hover { color: var(--foreground); } .fc .fc-aba.fc-aba[aria-selected="true"] { color: var(--foreground); font-weight: 620; } .fc .fc-aba.fc-aba[aria-selected="true"]::after { transform: scaleX(1); }
+.fc-agora { animation: fc-respira 2.2s ease-in-out infinite; } @keyframes fc-respira { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .fc-agora { animation: none; } .fc .fc-aba.fc-aba::after { transition: none; } }
 .fc-aba:focus-visible, .fc-x:focus-visible, .fc summary:focus-visible, .fc a:focus-visible, .fc button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .fc-bl { margin: 0 0 30px; } .fc-bl > h2 { margin: 0 0 10px; font-size: 14px; font-weight: 620; display: flex; gap: 10px; align-items: baseline; } .fc-bl > h2 small { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
 .fc-lead { font-size: 15.5px; line-height: 1.55; } .fc-lead > .fc-p { max-width: 72ch; } .fc-lead .fc-p { margin: 0 0 8px; }
@@ -75276,6 +75281,60 @@ function tracado(f, l) {
   const lado = Math.min(...f.nos.filter((n) => n.y > a.y && n.y < b.y).map((n) => n.x)) - 9, sx = Math.max(3, lado);
   return { d: `M${x1},${y1} C${x1},${y1 + 24} ${sx},${y1 + 10} ${sx},${y1 + 40} V${y2 - 34} C${sx},${y2 - 6} ${x2},${y2 - 24} ${x2},${y2}`, x: sx, y: (y1 + y2) / 2 };
 }
+const FLUXO_PADRAO = `flowchart TD
+  A["Card pronto, espera agente"] --> B["Agente lê o card e prepara a pasta"]
+  B --> C["RED: teste falha pelo motivo certo"]
+  C --> D["GREEN: menor mudança"]
+  D --> F["PR no Forgejo"]
+  F --> G{"CI do Forgejo"}
+  G -- "vermelho" --> D
+  G -- "verde" --> R{"Robô revisor"}
+  R -- "reprovado" --> D
+  R -- "aprovado" --> H["Merge automático na main"]`;
+function noAtual(f, fluxo) {
+  const acha = (tom, ...res) => {
+    for (const r of res) {
+      const n = fluxo.nos.find((x) => r.test(x.texto));
+      if (n) return { id: n.id, tom };
+    }
+    return null;
+  };
+  const CI = /\bCI\b/, REVISAO = /revis(or|ão)/i, FAZER = /\bGREEN\b/, ENTRAR = /merge/i;
+  const pr = [...f.prs].reverse().find((p) => p.aberto);
+  if (f.fechado) return f.prs.some((p) => p.mesclado) ? acha("done", ENTRAR) : null;
+  if (pr) {
+    const rev = [...pr.revisoes].reverse().find((r) => r.estado !== "COMMENT" && r.vale);
+    if (pr.ci.estado === "failure" || pr.ci.estado === "error") return acha("failed", CI);
+    if ((rev == null ? void 0 : rev.estado) === "REQUEST_CHANGES") return acha("waiting", FAZER);
+    if (pr.ci.estado === "pending") return acha(pr.ci.fase === "rodando" ? "running" : "waiting", CI);
+    return (rev == null ? void 0 : rev.estado) === "APPROVED" ? acha("done", ENTRAR) : acha("running", REVISAO);
+  }
+  if (f.etiquetas.includes("devolvido") || f.etiquetas.includes("andamento")) return acha("running", FAZER);
+  return f.etiquetas.includes("pronto") ? acha("waiting", /espera agente/) : null;
+}
+function renderFluxo(h, f, agora = null) {
+  return h("div", { className: "fc-fluxo" }, h(
+    "svg",
+    { width: f.largura, height: f.altura, viewBox: `0 0 ${f.largura} ${f.altura}`, role: "img", "aria-label": `Fluxo com ${f.nos.length} passos`, "data-fluxo": f.nos.length },
+    h("defs", null, h("marker", { id: "fc-seta", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, h("path", { d: "M0,0.5 L7,4 L0,7.5 z", fill: "var(--muted-foreground)" }))),
+    f.ligas.map((l, i) => {
+      const t = tracado(f, l);
+      return h("path", { key: `l${i}`, d: t.d, fill: "none", stroke: l.volta ? "var(--status-waiting)" : "var(--muted-foreground)", strokeWidth: 1.4, strokeDasharray: l.volta ? "5 4" : void 0, opacity: 0.8, markerEnd: "url(#fc-seta)" });
+    }),
+    f.nos.map((n) => h(
+      "g",
+      { key: n.id, transform: `translate(${n.x},${n.y})`, "data-agora": (agora == null ? void 0 : agora.id) === n.id ? agora.tom : void 0 },
+      (agora == null ? void 0 : agora.id) === n.id && h("rect", { className: "fc-agora", x: -5, y: -5, width: n.w + 10, height: n.h + 10, rx: 13, fill: `color-mix(in srgb, var(--status-${agora.tom}) 18%, transparent)`, stroke: `var(--status-${agora.tom})`, strokeWidth: 2 }),
+      n.decisao ? h("path", { d: `M12,0 H${n.w - 12} L${n.w},${n.h / 2} L${n.w - 12},${n.h} H12 L0,${n.h / 2} z`, fill: "color-mix(in srgb, var(--status-running) 16%, var(--background))", stroke: "var(--status-running)", strokeWidth: 1.4 }) : h("rect", { width: n.w, height: n.h, rx: 9, fill: "var(--background)", stroke: "var(--border-strong)", strokeWidth: 1.4 }),
+      n.linhas.map((t, i) => h("text", { key: i, x: n.w / 2, y: n.h / 2 + 4 + (i - (n.linhas.length - 1) / 2) * 15, textAnchor: "middle", fontSize: 12, fill: "var(--foreground)" }, t))
+    )),
+    f.ligas.map((l, i) => {
+      if (!l.rotulo) return null;
+      const t = tracado(f, l), w = l.rotulo.length * 6.1 + 12, x = l.volta ? t.x + w / 2 + 5 + (f.ligas.filter((z) => z.volta).length - 1 - f.ligas.filter((z) => z.volta).indexOf(l)) * 12 : Math.min(Math.max(t.x, w / 2 + 2), f.largura - w / 2 - 2);
+      return h("g", { key: `r${i}` }, h("rect", { x: x - w / 2, y: t.y - 9, width: w, height: 18, rx: 6, fill: "var(--card)", stroke: "var(--border)" }), h("text", { x, y: t.y + 4, textAnchor: "middle", fontSize: 11, fill: "var(--muted-foreground)" }, l.rotulo));
+    })
+  ));
+}
 const NO_TEXTO = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)|(https?:\\/\\/[^\\s)<>`]+)|(?<![\\w/])#(\\d{1,5})\\b", "g");
 function emLinha(h, texto, repo) {
   const saida = [];
@@ -75317,7 +75376,8 @@ function blocos(h, md, repo) {
       i++;
       while (i < linhas.length && !/^\s*```/.test(linhas[i])) c.push(linhas[i++]);
       i++;
-      saida.push(h("pre", { key: k++, className: "fc-pre" }, c.join("\n")));
+      const desenho = /^\s*```\s*mermaid/.test(l) ? lerFluxo(c.join("\n")) : null;
+      saida.push(desenho ? h("div", { key: k++, style: { margin: "0 0 12px" } }, renderFluxo(h, desenho)) : h("pre", { key: k++, className: "fc-pre" }, c.join("\n")));
       continue;
     }
     const t = /^#{1,6}\s+(.*)$/.exec(l);
@@ -75382,28 +75442,6 @@ function renderPercurso(h, f, agoraS) {
     h("div", { className: "fc-leg" }, tempoPorFase(t).map((x) => h("span", { key: x.fase }, h("i", { className: "fc-ponto", style: { "--c": COR[x.fase] } }), NOME_FASE[x.fase], h("b", null, longo(x.s)), x.vezes > 1 && h("span", { className: "fc-mudo" }, `${x.vezes} vezes`))))
   );
 }
-function renderFluxo(h, f) {
-  return h("div", { className: "fc-fluxo" }, h(
-    "svg",
-    { width: f.largura, height: f.altura, viewBox: `0 0 ${f.largura} ${f.altura}`, role: "img", "aria-label": `Fluxo com ${f.nos.length} passos`, "data-fluxo": f.nos.length },
-    h("defs", null, h("marker", { id: "fc-seta", viewBox: "0 0 8 8", refX: 6, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, h("path", { d: "M0,0.5 L7,4 L0,7.5 z", fill: "var(--muted-foreground)" }))),
-    f.ligas.map((l, i) => {
-      const t = tracado(f, l);
-      return h("path", { key: `l${i}`, d: t.d, fill: "none", stroke: l.volta ? "var(--status-waiting)" : "var(--muted-foreground)", strokeWidth: 1.4, strokeDasharray: l.volta ? "5 4" : void 0, opacity: 0.8, markerEnd: "url(#fc-seta)" });
-    }),
-    f.nos.map((n) => h(
-      "g",
-      { key: n.id, transform: `translate(${n.x},${n.y})` },
-      n.decisao ? h("path", { d: `M12,0 H${n.w - 12} L${n.w},${n.h / 2} L${n.w - 12},${n.h} H12 L0,${n.h / 2} z`, fill: "color-mix(in srgb, var(--status-running) 16%, var(--background))", stroke: "var(--status-running)", strokeWidth: 1.4 }) : h("rect", { width: n.w, height: n.h, rx: 9, fill: "var(--background)", stroke: "var(--border-strong)", strokeWidth: 1.4 }),
-      n.linhas.map((t, i) => h("text", { key: i, x: n.w / 2, y: n.h / 2 + 4 + (i - (n.linhas.length - 1) / 2) * 15, textAnchor: "middle", fontSize: 12, fill: "var(--foreground)" }, t))
-    )),
-    f.ligas.map((l, i) => {
-      if (!l.rotulo) return null;
-      const t = tracado(f, l), w = l.rotulo.length * 6.1 + 12, x = l.volta ? t.x + w / 2 + 5 + (f.ligas.filter((z) => z.volta).length - 1 - f.ligas.filter((z) => z.volta).indexOf(l)) * 12 : Math.min(Math.max(t.x, w / 2 + 2), f.largura - w / 2 - 2);
-      return h("g", { key: `r${i}` }, h("rect", { x: x - w / 2, y: t.y - 9, width: w, height: 18, rx: 6, fill: "var(--card)", stroke: "var(--border)" }), h("text", { x, y: t.y + 4, textAnchor: "middle", fontSize: 11, fill: "var(--muted-foreground)" }, l.rotulo));
-    })
-  ));
-}
 function renderDiff(h, trecho) {
   return h("div", { className: "fc-diff" }, trecho.split("\n").map((l, i) => h("div", { key: i, "data-t": /^[-+@]/.test(l) ? l[0] : " " }, l.startsWith("@@") ? l.replace(/^@@ -(\d+)[^+]*\+(\d+)\S* @@ ?/, "linha $2  ") : l || " ")));
 }
@@ -75453,7 +75491,7 @@ function abaResumo(c, s) {
   const quando = aceite && campo(aceite.texto, "Feito quando"), fonte = s.map((x) => {
     var _a2;
     return (_a2 = /```mermaid\s*\n([\s\S]*?)```/.exec(x.texto)) == null ? void 0 : _a2[1];
-  }).find(Boolean), fluxo = fonte ? lerFluxo(fonte) : null;
+  }).find(Boolean), mae = f.filhas.length > 0 || /\*\*Issue-mãe/.test(f.corpo), fluxo = fonte ? lerFluxo(fonte) : mae ? null : lerFluxo(FLUXO_PADRAO);
   const medidas = lerMedidas(objetivo ? campo(objetivo.texto, "Medida") : ""), vivo = f.sessao && !f.fechado && agoraS - f.sessao.visto < 900 ? f.sessao : null, mexidos = ((_c = f.pasta) == null ? void 0 : _c.mexidos) || [], prontas = f.filhas.filter((x) => x.fechado).length;
   const risco = pega("risco", "risco a tratar antes"), fora = pega("anti-escopo", "nao fazer", "fora");
   return h(
@@ -75484,7 +75522,7 @@ function abaResumo(c, s) {
     problema && problema !== fazer && bloco(h, problema.nome, blocos(h, problema.texto, f.repo)),
     aceite && bloco(h, "Como saber que ficou pronto", h("div", null, quando ? h("p", { className: "fc-p" }, ...emLinha(h, quando, f.repo)) : !comando || aceite.texto.length < 900 ? blocos(h, aceite.texto, f.repo) : null, comando && h("div", { className: "fc-cmd" }, h("code", null, comando), h("button", { type: "button", className: "fc-bt", style: { padding: 0 }, onClick: () => c.copiar(comando) }, "Copiar")))),
     passos.length > 0 && bloco(h, fazer.nome, longoTexto(c, "passos", h("ol", { className: "fc-passos" }, passos.map((p, i) => h("li", { key: i, "data-feito": String(p.feito === true) }, ...emLinha(h, p.texto, f.repo)))), passos.length > 5), `${passos.length} passos`),
-    fluxo ? bloco(h, "Fluxo", renderFluxo(h, fluxo), "o pontilhado é o que volta") : fonte && bloco(h, "Fluxo", h("pre", { className: "fc-pre" }, fonte)),
+    fluxo ? bloco(h, "Fluxo", renderFluxo(h, fluxo, noAtual(f, fluxo)), `${fonte ? "desenhado no card" : "ciclo padrão da fábrica, o card não trouxe o dele"}; o pontilhado é o que volta`) : fonte && bloco(h, "Fluxo", h("pre", { className: "fc-pre" }, fonte)),
     risco && bloco(h, "Risco", h("p", { className: "fc-p" }, ...emLinha(h, campo(risco.texto, "Risco principal") || risco.texto, f.repo))),
     fora && bloco(h, fora.nome, blocos(h, fora.texto, f.repo)),
     (() => {
@@ -79497,6 +79535,7 @@ export {
   Carregadores,
   FACTORY_SHADOW_CSS,
   FICHA_CSS,
+  FLUXO_PADRAO,
   INITIAL_PIPELINE_CARDS,
   INITIAL_REGRAS_PROBATORIAS,
   KANBAN_FORGEJO_MAX_AGE_MS,
@@ -79620,6 +79659,7 @@ export {
   mapaDeRitmo,
   montarAlertas,
   montarCartoesMetricasForgejo,
+  noAtual,
   normalizarListaRevisores,
   normalizeMcpHeaders,
   notifyRespectingFocus,

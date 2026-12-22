@@ -338,10 +338,10 @@ export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddres
 export { evaluateHoldingSystemHealth } from "./services/system-health";
 export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos, filtrarOpenIssuesLegados } from "./factory/factory-adapter";
 export { FICHA_CSS } from "./ficha/estilo";
-export { linhaDoTempo, renderFicha, renderFluxo } from "./ficha/Ficha";
+export { linhaDoTempo, renderFicha } from "./ficha/Ficha";
 export { abrirLista, blocos } from "./ficha/texto";
 export { lerMedidas, lerPassos, lerSecoes, percurso, situacao, tempoPorFase } from "./ficha/card";
-export { lerFluxo } from "./ficha/fluxo";
+export { FLUXO_PADRAO, lerFluxo, noAtual, renderFluxo } from "./ficha/fluxo";
 export { checksReais, ehDoForgejo, idCurto, kpisVivos, quadroVivo, statusEmTodasAsAbas } from "./overview/verdade";
 export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, sorteados } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
