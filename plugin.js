@@ -20857,8 +20857,6 @@ function renderFactoryOverviewPanel(props) {
         )
       )
     ) : null,
-    // ── BLOCO 0: PLACAR LIQUID GLASS (Holding · OrgFy · NexusMind · Lumen) ──
-    props.placarSlot || null,
     // ── BLOCO 1: AGORA (esquerda) + PRÓXIMOS (direita) — 1:1 CodeDen NowNext ──
     h(
       "section",
@@ -21586,6 +21584,8 @@ function renderFactoryOverviewPanel(props) {
                 )
               )
             ),
+            // 0. Complemento Liquid Glass (Fases, Donut PRs, Cadência 7d, Router, Agentes Buzz, Próximas Tarefas)
+            props.placarSlot || null,
             // 1. Acordeão Spot-checks (1:1 CodeDen)
             (() => {
               var _a3;
@@ -22278,7 +22278,30 @@ function renderFactoryOverviewPanel(props) {
 const PLACAR_SCHEMA_VERSION = "1.0";
 const CATEGORIAS_PLACAR = ["holding", "orgfy", "nexusmind", "lumen"];
 function getPlacarJsonPath() {
+  return joinHome(".local", "state", "orgfy", "estado", "orgfy", "placar-holding-v1.json");
+}
+function getPlacarJsonFallbackPath() {
   return joinHome(".local", "state", "orgfy", "placar-holding-v1.json");
+}
+function decodePlacarBytes(raw) {
+  if (raw == null) return null;
+  if (typeof raw === "string") return raw;
+  try {
+    if (ArrayBuffer.isView(raw)) {
+      const view = raw;
+      return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+    }
+    if (raw instanceof ArrayBuffer) return new TextDecoder().decode(new Uint8Array(raw));
+    if (typeof (raw == null ? void 0 : raw.text) === "string") return raw.text;
+    if (typeof (raw == null ? void 0 : raw.content) === "string") return raw.content;
+    if (Array.isArray(raw)) return new TextDecoder().decode(Uint8Array.from(raw));
+    if (typeof (raw == null ? void 0 : raw.byteLength) === "number" && (raw == null ? void 0 : raw.buffer)) {
+      return new TextDecoder().decode(new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength));
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 function tenantParaCategoriaPlacar(tenant) {
   const s = String(tenant || "").trim().toLowerCase();
@@ -22316,17 +22339,29 @@ function formatarDuracaoPlacar(sec) {
 async function readPlacarSnapshotV1(ctx) {
   var _a;
   const readFile = (_a = ctx == null ? void 0 : ctx.host) == null ? void 0 : _a.readFile;
-  if (typeof readFile !== "function") return null;
-  try {
-    const raw = await readFile(getPlacarJsonPath());
-    if (!raw) return null;
-    const text = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : String(raw);
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || !parsed.categorias) return null;
-    return parsed;
-  } catch {
-    return null;
+  if (typeof readFile !== "function") {
+    return { snapshot: null, error: "ctx.host.readFile indisponível" };
   }
+  let lastErr = "placar-holding-v1.json não encontrado";
+  for (const path of [getPlacarJsonPath(), getPlacarJsonFallbackPath()]) {
+    try {
+      const raw = await readFile(path);
+      const text = decodePlacarBytes(raw);
+      if (!text) {
+        lastErr = `resposta vazia ou formato inesperado em ${path}`;
+        continue;
+      }
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || !parsed.categorias) {
+        lastErr = `schema inválido em ${path}`;
+        continue;
+      }
+      return { snapshot: parsed, error: null };
+    } catch (err) {
+      lastErr = `${path}: ${String((err == null ? void 0 : err.message) || err)}`;
+    }
+  }
+  return { snapshot: null, error: lastErr };
 }
 const PLACAR_LIQUID_CSS = `
 .nm-placar-wrap { display: flex; flex-direction: column; gap: 12px; color: #f1f5f9; }
@@ -22444,7 +22479,7 @@ const FASE_CORES = {
 };
 function renderFactoryLiquidPlacar(props) {
   var _a;
-  const { h, snapshot, categoria, modo, donutModo, filtroFase } = props;
+  const { h, snapshot, loadError, categoria, modo, donutModo, filtroFase } = props;
   const cat = selecionarCategoriaPlacar(snapshot, categoria);
   if (!snapshot || !cat) {
     return h(
@@ -22454,7 +22489,11 @@ function renderFactoryLiquidPlacar(props) {
       h(
         "div",
         { className: "nm-placar-bar" },
-        h("div", { style: { fontSize: "12px", color: "#94a3b8" } }, "Carregando placar versionado (placar-holding-v1.json)…"),
+        h(
+          "div",
+          { style: { fontSize: "11.5px", color: loadError ? "#fda4af" : "#94a3b8" } },
+          loadError ? `Placar v1.0 indisponível: ${loadError}` : "Carregando placar versionado (placar-holding-v1.json)…"
+        ),
         props.onRefresh && h(
           "button",
           { type: "button", className: "nm-placar-tab", onClick: props.onRefresh },
@@ -22523,14 +22562,14 @@ function renderFactoryLiquidPlacar(props) {
     "section",
     { className: "nm-placar-wrap", "data-placar-liquid": modo, "data-placar-cat": cat.id },
     h("style", null, PLACAR_LIQUID_CSS),
-    // Top bar: brand + category tabs + version + live router badge
+    // Top bar: compacto no modo complemento (sem duplicar cabeçalho da empresa)
     h(
       "div",
       { className: "nm-placar-bar" },
       h(
         "div",
         { className: "nm-placar-brand" },
-        h(
+        modo !== "complemento" && h(
           "div",
           { className: "nm-placar-mark" },
           h(
@@ -22547,11 +22586,11 @@ function renderFactoryLiquidPlacar(props) {
           h(
             "div",
             { style: { display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" } },
-            h("span", { style: { fontSize: "13.5px", fontWeight: 700, color: "#f8fafc" } }, `Placar · ${cat.label}`),
-            h("span", { className: "nm-placar-pill", "data-tone": "ok" }, `schema v${snapshot.schema_version}`),
+            h("span", { style: { fontSize: "12.5px", fontWeight: 700, color: "#f8fafc" } }, modo === "complemento" ? `Roadmap & Telemetria · ${cat.label}` : `Placar · ${cat.label}`),
+            h("span", { className: "nm-placar-pill", "data-tone": "ok" }, `v${snapshot.schema_version}`),
             h("span", { className: "nm-placar-pill" }, `${f.main.sha} · ${f.main.ci === "success" ? "verde" : f.main.ci}`)
           ),
-          h("div", { style: { fontSize: "10.5px", color: "#94a3b8", marginTop: "2px" } }, `${cat.subtitulo} · atualizado ${snapshot.gerado_em} (SP)`)
+          h("div", { style: { fontSize: "10px", color: "#94a3b8", marginTop: "2px" } }, `${cat.subtitulo} · ${snapshot.gerado_em} (SP)`)
         )
       ),
       h(
@@ -22929,19 +22968,22 @@ function renderFactoryLiquidPlacar(props) {
         )
       )
     ),
-    // Modo completo: tabelas de Próximas Tarefas e PRs
-    modo === "completo" && h(
-      "div",
-      { className: "nm-placar-card", style: { "--nm-glow": "rgba(245,158,11,.08)", "--nm-acc": "#f59e0b" } },
+    // Modo complemento ou completo: Próximas Tarefas (colapsável se > 6 no dashboard)
+    (modo === "completo" || modo === "complemento") && h(
+      "details",
+      { className: "nm-placar-card", open: modo === "completo" || filtroFase !== "todas" || void 0, style: { "--nm-glow": "rgba(245,158,11,.08)", "--nm-acc": "#f59e0b" } },
       h(
-        "div",
-        { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" } },
+        "summary",
+        { style: { cursor: "pointer", listStyle: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
         h("div", { className: "nm-placar-eye", style: { marginBottom: 0 } }, h("span", { className: "nm-placar-dot" }), `Próximas Tarefas · ${cat.label} (${tasksFiltradas.length})`),
-        filtroFase !== "todas" && h("button", { type: "button", className: "nm-placar-tab", "data-active": "true", onClick: () => props.onSetFiltroFase("todas") }, `Limpar filtro (${filtroFase})`)
+        filtroFase !== "todas" ? h("button", { type: "button", className: "nm-placar-tab", "data-active": "true", onClick: (ev) => {
+          ev.preventDefault();
+          props.onSetFiltroFase("todas");
+        } }, `Limpar filtro (${filtroFase})`) : h("span", { style: { fontSize: "10.5px", color: "#94a3b8" } }, "clique para expandir ▾")
       ),
       h(
         "table",
-        { className: "nm-placar-table" },
+        { className: "nm-placar-table", style: { marginTop: "8px" } },
         h("thead", null, h("tr", null, h("th", null, "Item"), h("th", null, "Fase"), h("th", null, "Estado"), h("th", null, "Dono"), h("th", null, "Nota"))),
         h(
           "tbody",
@@ -72227,7 +72269,6 @@ const ICONS = {
   inbox: (h, s = 14) => svgIcon(h, ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"], s),
   chart: (h, s = 14) => svgIcon(h, ["M3 3v18h18", "M7 16v-4", "M12 16V8", "M17 16v-6"], s),
   board: (h, s = 14) => svgIcon(h, ["M12 2 3 7l9 5 9-5-9-5z", "M3 17l9 5 9-5", "M3 12l9 5 9-5"], s),
-  gauge: (h, s = 14) => svgIcon(h, ["M12 14l4-4", "M3.34 19a10 10 0 1 1 17.32 0"], s),
   chevron: (h, s = 12) => svgIcon(h, ["M9 18l6-6-6-6"], s),
   home: (h, s = 12) => svgIcon(h, ["M3 10.5 12 3l9 7.5", "M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"], s),
   external: (h, s = 12) => svgIcon(h, ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"], s),
@@ -72271,7 +72312,7 @@ function runnerStatusMeta(status) {
 function renderFactorySidebar(props, showAllByProject, onToggleShowAll) {
   const { h, collapsed } = props;
   const runner = runnerStatusMeta(props.status);
-  const globalTabs = /* @__PURE__ */ new Set(["placar", "inbox", "costs", "automations"]);
+  const globalTabs = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
   const renderFooter = (compact) => h(
     "div",
     { className: "of-sb-footer", "data-compact": compact ? "true" : "false" },
@@ -72384,18 +72425,6 @@ function renderFactorySidebar(props, showAllByProject, onToggleShowAll) {
           },
           ICONS.board(h, 15),
           props.pendingApprovals > 0 && h("span", { className: "of-rail-badge" }, String(props.pendingApprovals))
-        ),
-        h(
-          "button",
-          {
-            type: "button",
-            className: "of-rail-btn",
-            "data-active": props.tab === "placar" ? "true" : "false",
-            title: "Placar Holding (v1.0)",
-            "aria-label": "Placar Holding",
-            onClick: () => props.onSelectTab("placar")
-          },
-          ICONS.gauge(h, 15)
         ),
         h(
           "button",
@@ -72537,22 +72566,6 @@ function renderFactorySidebar(props, showAllByProject, onToggleShowAll) {
           h("span", null, "Conselho (Board)")
         ),
         props.pendingApprovals > 0 && h("span", { className: "of-nav-badge", "data-tone": "warn" }, String(props.pendingApprovals))
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          className: "of-nav-btn",
-          "data-active": props.tab === "placar" ? "true" : "false",
-          onClick: () => props.onSelectTab("placar")
-        },
-        h(
-          "span",
-          { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-          ICONS.gauge(h, 14),
-          h("span", null, "Placar Holding")
-        ),
-        h("span", { className: "of-nav-badge", style: { fontSize: "9px", opacity: 0.8 } }, "v1.0")
       ),
       h(
         "button",
@@ -72804,7 +72817,6 @@ function renderCommandPalette(props, query, onQueryChange) {
     { id: "act-drain", group: "Controles", label: props.status.drain ? "Cancelar modo Dreno" : "Ativar modo Dreno", hint: "Drain", run: props.onToggleDrain },
     { id: "act-kill", group: "Controles", label: props.status.killSwitch ? "Liberar Kill Switch" : "Acionar Kill Switch imediatamente", hint: "P0", run: () => props.onToggleKillSwitch(!props.status.killSwitch) },
     { id: "nav-holding", group: "Navegação", label: "Conselho (Board da Holding)", run: () => props.onSelectTenant("board", "overview") },
-    { id: "nav-placar", group: "Navegação", label: "Placar Holding Liquid Glass (v1.0)", run: () => props.onSelectTab("placar") },
     { id: "nav-inbox", group: "Navegação", label: "Inbox de alertas e aprovações", run: () => props.onSelectTab("inbox") },
     { id: "nav-costs", group: "Navegação", label: "Uso & Custos", run: () => props.onSelectTab("costs") },
     { id: "nav-board", group: "Navegação", label: "Fábrica · Board", run: () => props.onSelectTab("board") },
@@ -74151,7 +74163,7 @@ function evaluateHoldingSystemHealth(input) {
     evaluatedAt: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
-const GLOBAL_TABS = /* @__PURE__ */ new Set(["placar", "inbox", "costs", "automations"]);
+const GLOBAL_TABS = /* @__PURE__ */ new Set(["inbox", "costs", "automations"]);
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
   { slug: "lumen-iptv", nome: "Lumen IPTV", estagio: "operacional", canal: "" },
@@ -74559,6 +74571,7 @@ function createFactoryAppComponent(ctx, opts = {}) {
     }, []);
     const [costRange, setCostRange] = React.useState("30d");
     const [placarSnapshot, setPlacarSnapshot] = React.useState(null);
+    const [placarError, setPlacarError] = React.useState(null);
     const [placarCategoria, setPlacarCategoria] = React.useState("holding");
     const [placarDonutModo, setPlacarDonutModo] = React.useState("abertos");
     const [placarFiltroFase, setPlacarFiltroFase] = React.useState("todas");
@@ -74612,14 +74625,21 @@ function createFactoryAppComponent(ctx, opts = {}) {
         try {
           const now = Date.now();
           const shouldFetchHolding = !silent || now - lastHoldingFetchRef.current > 3e4;
-          const [res, holdSnap, placarSnap] = await Promise.all([
+          const [res, holdSnap, placarRes] = await Promise.all([
             fetchFactoryStatus(ctx, targetTenant),
             shouldFetchHolding ? fetchHoldingControlPlane(ctx).catch(() => null) : Promise.resolve(null),
-            readPlacarSnapshotV1(ctx).catch(() => null)
+            readPlacarSnapshotV1(ctx).catch((err) => ({ snapshot: null, error: String((err == null ? void 0 : err.message) || err) }))
           ]);
           setStatus(res.status);
           setError(res.error);
-          if (placarSnap) setPlacarSnapshot(placarSnap);
+          if (placarRes && "snapshot" in placarRes) {
+            if (placarRes.snapshot) {
+              setPlacarSnapshot(placarRes.snapshot);
+              setPlacarError(null);
+            } else if (placarRes.error) {
+              setPlacarError(placarRes.error);
+            }
+          }
           if (holdSnap) {
             lastHoldingFetchRef.current = Date.now();
             setHolding(holdSnap);
@@ -76606,7 +76626,7 @@ Nota: ${evidence.note}`
             isGlobalView ? h(
               "div",
               { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-              h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "placar" ? "Placar Holding · Liquid Glass (v1.0)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
+              h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
               h("span", { className: "of-mono of-muted" }, "· NexusMind")
             ) : h(
               "div",
@@ -76739,24 +76759,7 @@ Nota: ${evidence.note}`
                 className: "of-main",
                 style: tab === "floor" ? { padding: "10px 12px", overflow: "hidden" } : void 0
               },
-              tab === "placar" ? renderFactoryLiquidPlacar({
-                h,
-                snapshot: placarSnapshot,
-                categoria: placarCategoria,
-                onSelectCategoria: (c) => {
-                  setPlacarCategoria(c);
-                  setPlacarFiltroFase("todas");
-                },
-                modo: "completo",
-                donutModo: placarDonutModo,
-                onSetDonutModo: setPlacarDonutModo,
-                filtroFase: placarFiltroFase,
-                onSetFiltroFase: setPlacarFiltroFase,
-                liveCrew,
-                telemetry,
-                onOpenAgentDm: handleOpenAgentDmInBuzz,
-                onRefresh: () => void refresh(tenant)
-              }) : tab === "overview" ? renderFactoryOverviewPanel({
+              tab === "overview" ? renderFactoryOverviewPanel({
                 h,
                 tenant,
                 isBoardTenant,
@@ -76764,12 +76767,13 @@ Nota: ${evidence.note}`
                 placarSlot: renderFactoryLiquidPlacar({
                   h,
                   snapshot: placarSnapshot,
+                  loadError: placarError,
                   categoria: placarCategoria,
                   onSelectCategoria: (c) => {
                     setPlacarCategoria(c);
                     setPlacarFiltroFase("todas");
                   },
-                  modo: "compacto",
+                  modo: "complemento",
                   donutModo: placarDonutModo,
                   onSetDonutModo: setPlacarDonutModo,
                   filtroFase: placarFiltroFase,
@@ -76777,7 +76781,6 @@ Nota: ${evidence.note}`
                   liveCrew,
                   telemetry,
                   onOpenAgentDm: handleOpenAgentDmInBuzz,
-                  onOpenFullPlacar: () => setTab("placar"),
                   onRefresh: () => void refresh(tenant)
                 }),
                 liveCrew,
@@ -77977,6 +77980,7 @@ export {
   createOrgfyPipelineAttentionSource,
   createQuestionCardsPanel,
   createTabErrorBoundary,
+  decodePlacarBytes,
   decodeReadFileResult,
   deveExibirRotuloEixoX,
   dispatchOrgFyQuickNavigate,

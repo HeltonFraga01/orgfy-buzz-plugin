@@ -8,6 +8,7 @@ import {
   selecionarCategoriaPlacar,
   particionarFasesPlacar,
   formatarDuracaoPlacar,
+  decodePlacarBytes,
 } from "../plugin.js";
 
 describe("FM8-PLACAR-LIQUID-HOLDING", () => {
@@ -54,5 +55,15 @@ describe("FM8-PLACAR-LIQUID-HOLDING", () => {
     assert.equal(formatarDuracaoPlacar(125), "2m 05s");
     assert.equal(formatarDuracaoPlacar(3720), "1h 02m");
     assert.equal(formatarDuracaoPlacar(90000), "1d 1h");
+  });
+
+  it("decodifica Uint8Array, ArrayBuffer, string e objeto {text} do host.readFile", () => {
+    const sample = '{"ok":true}';
+    const bytes = new TextEncoder().encode(sample);
+    assert.equal(decodePlacarBytes(sample), sample);
+    assert.equal(decodePlacarBytes(bytes), sample);
+    assert.equal(decodePlacarBytes(bytes.buffer), sample);
+    assert.equal(decodePlacarBytes({ text: sample }), sample);
+    assert.equal(decodePlacarBytes(null), null);
   });
 });

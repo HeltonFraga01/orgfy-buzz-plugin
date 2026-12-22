@@ -99,7 +99,6 @@ import { getBuzzNativeState } from "../services/buzz-native";
 
 type FactoryTab =
   | "holding"
-  | "placar"
   | "inbox"
   | "costs"
   | "automations"
@@ -110,7 +109,7 @@ type FactoryTab =
   | "vision"
   | "settings";
 
-const GLOBAL_TABS = new Set<FactoryTab>(["placar", "inbox", "costs", "automations"]);
+const GLOBAL_TABS = new Set<FactoryTab>(["inbox", "costs", "automations"]);
 
 const DEFAULT_WORKSPACES = [
   { slug: "orgfy", nome: "OrgFy Core", estagio: "operacional", canal: "" },
@@ -550,6 +549,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     }, []);
     const [costRange, setCostRange] = React.useState<"7d" | "30d" | "90d">("30d");
     const [placarSnapshot, setPlacarSnapshot] = React.useState<PlacarSnapshotV1 | null>(null);
+    const [placarError, setPlacarError] = React.useState<string | null>(null);
     const [placarCategoria, setPlacarCategoria] = React.useState<CategoriaPlacar>("holding");
     const [placarDonutModo, setPlacarDonutModo] = React.useState<"abertos" | "7d">("abertos");
     const [placarFiltroFase, setPlacarFiltroFase] = React.useState<string>("todas");
@@ -619,16 +619,23 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
         try {
           const now = Date.now();
           const shouldFetchHolding = !silent || now - lastHoldingFetchRef.current > 30000;
-          const [res, holdSnap, placarSnap] = await Promise.all([
+          const [res, holdSnap, placarRes] = await Promise.all([
             fetchFactoryStatus(ctx, targetTenant),
             shouldFetchHolding
               ? fetchHoldingControlPlane(ctx).catch(() => null)
               : Promise.resolve(null),
-            readPlacarSnapshotV1(ctx).catch(() => null),
+            readPlacarSnapshotV1(ctx).catch((err) => ({ snapshot: null, error: String(err?.message || err) })),
           ]);
           setStatus(res.status);
           setError(res.error);
-          if (placarSnap) setPlacarSnapshot(placarSnap);
+          if (placarRes && "snapshot" in placarRes) {
+            if (placarRes.snapshot) {
+              setPlacarSnapshot(placarRes.snapshot);
+              setPlacarError(null);
+            } else if (placarRes.error) {
+              setPlacarError(placarRes.error);
+            }
+          }
           if (holdSnap) {
             lastHoldingFetchRef.current = Date.now();
             setHolding(holdSnap);
@@ -2877,7 +2884,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
               ? h(
                   "div",
                   { style: { display: "inline-flex", alignItems: "center", gap: "8px" } },
-                  h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "placar" ? "Placar Holding · Liquid Glass (v1.0)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
+                  h("strong", { style: { fontSize: "14px" } }, tab === "holding" ? "Conselho da Holding (Board)" : tab === "costs" ? "Uso & Custos · Holding" : PT_BR.nav[tab] || PT_BR.appTitle),
                   h("span", { className: "of-mono of-muted" }, "· NexusMind")
                 )
               : h(
@@ -3018,26 +3025,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                 className: "of-main",
                 style: tab === "floor" ? { padding: "10px 12px", overflow: "hidden" } : undefined,
               },
-              tab === "placar"
-                ? renderFactoryLiquidPlacar({
-                    h,
-                    snapshot: placarSnapshot,
-                    categoria: placarCategoria,
-                    onSelectCategoria: (c) => {
-                      setPlacarCategoria(c);
-                      setPlacarFiltroFase("todas");
-                    },
-                    modo: "completo",
-                    donutModo: placarDonutModo,
-                    onSetDonutModo: setPlacarDonutModo,
-                    filtroFase: placarFiltroFase,
-                    onSetFiltroFase: setPlacarFiltroFase,
-                    liveCrew,
-                    telemetry,
-                    onOpenAgentDm: handleOpenAgentDmInBuzz,
-                    onRefresh: () => void refresh(tenant),
-                  })
-                : tab === "overview"
+              tab === "overview"
                 ? renderFactoryOverviewPanel({
                     h,
                     tenant,
@@ -3046,12 +3034,13 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     placarSlot: renderFactoryLiquidPlacar({
                       h,
                       snapshot: placarSnapshot,
+                      loadError: placarError,
                       categoria: placarCategoria,
                       onSelectCategoria: (c) => {
                         setPlacarCategoria(c);
                         setPlacarFiltroFase("todas");
                       },
-                      modo: "compacto",
+                      modo: "complemento",
                       donutModo: placarDonutModo,
                       onSetDonutModo: setPlacarDonutModo,
                       filtroFase: placarFiltroFase,
@@ -3059,7 +3048,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                       liveCrew,
                       telemetry,
                       onOpenAgentDm: handleOpenAgentDmInBuzz,
-                      onOpenFullPlacar: () => setTab("placar"),
                       onRefresh: () => void refresh(tenant),
                     }),
                     liveCrew,
