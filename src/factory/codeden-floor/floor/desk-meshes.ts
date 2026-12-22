@@ -214,7 +214,7 @@ export function buildDeskProps(
 ): Group {
   const group = new Group();
   const parts = new Parts();
-  for (const seat of [...layout.seats.prep, ...layout.seats.bench, ...layout.seats.review]) {
+  for (const seat of [...layout.seats.bench, ...layout.seats.review]) {
     if (!seat.desk) continue;
     const top = { x: seat.desk.x, y: seat.floorY + DESK.h, z: seat.desk.z };
     const deskRgb = seat.station === "bench" ? p.bench : p.desk;

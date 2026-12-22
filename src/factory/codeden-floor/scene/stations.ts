@@ -8,7 +8,7 @@ import type { SceneAgent } from "./agents";
  */
 
 /** Where an agent sits: one station per step zone, and single posts in the control room. */
-export type StationId = "prep" | "bench" | "review" | "merge" | "ship" | "pm" | "scout" | "area";
+export type StationId = "bench" | "review" | "merge" | "ship" | "pm" | "scout" | "area";
 
 /** A cell of a floor's grid: column and row. */
 export interface Tile {
@@ -45,7 +45,6 @@ export function stationOf(a: Pick<SceneAgent, "role" | "step" | "card">): Statio
   switch (a.step) {
     case "reproducing":
     case "analyzing":
-      return "prep";
     case "implementing":
     case "revising":
     case "rebasing":

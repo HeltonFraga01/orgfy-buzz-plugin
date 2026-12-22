@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { aplicarForgejo, buildEmptyFactoryStatus, statusEmTodasAsAbas } from "../plugin.js";
+import { CABEM, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, placas, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -23,5 +23,17 @@ describe("Andar 3D com a linha do Forgejo", () => {
     const ids = new Set(Object.values(st.quadro).flat().map((i) => i.id));
     assert.deepEqual(st.andar.caixas.filter((c) => !ids.has(c.id)), [], "sem o mesmo id do quadro, o clique não abre nada");
     assert.deepEqual([st.andar.ideias, st.andar.naMainHoje, st.andar.esperandoVoce, st.andar.main, st.andar.parada], [1, 1, 1, "verde", false]);
+  });
+
+  it("caixas não se sobrepõem, ficam dentro do galpão e o excesso só conta na placa", () => {
+    const layout = workshopLayout(4, {}, null);
+    const muitas = Object.keys(CABEM).flatMap((lugar) => Array.from({ length: 9 }, (_, i) => ({ id: `${lugar}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "" })));
+    const postas = caixasNoLugar(layout, muitas), b = layout.bounds;
+    assert.equal(postas.length, Object.values(CABEM).reduce((a, n) => a + n, 0));
+    for (const [i, p] of postas.entries()) {
+      assert.ok(p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, `${p.caixa.id} fora do galpão`);
+      for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 0.45, `${p.caixa.id} em cima de ${q.caixa.id}`);
+    }
+    assert.equal(placas(layout, { ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
   });
 });

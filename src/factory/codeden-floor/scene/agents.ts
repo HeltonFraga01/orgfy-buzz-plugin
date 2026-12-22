@@ -1,5 +1,6 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/scene/agents.ts
 import type { DiscoveryArea, FactoryStatus, ScoutStatus } from "../contracts-shim";
+import type { Esteira } from "./esteira";
 import { AREA_LABEL } from "../contracts-shim";
 import type { SessionInfo, ViewCard, ViewPipeline } from "../contracts-shim";
 
@@ -182,6 +183,7 @@ export interface WorkshopRosterAgent {
 export interface AgentInputs {
   f: FactoryStatus;
   pipeline: ViewPipeline;
+  esteira: Esteira;
   sessions: ReadonlyMap<string, SessionInfo>;
   /** The project's PM session, when there is one. */
   pmSessionId: string | null;

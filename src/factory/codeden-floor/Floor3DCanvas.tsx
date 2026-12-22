@@ -18,6 +18,7 @@ import {
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
+import { ESTEIRA_VAZIA } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -521,6 +522,7 @@ export function createFloor3DComponent(ctx: Context) {
         {
           f: adapted.f,
           pipeline: adapted.pipeline,
+          esteira: status.andar ?? ESTEIRA_VAZIA,
           sessions: adapted.sessions,
           pmSessionId: adapted.pmSessionId,
           workshopRoster: adapted.workshopRoster,

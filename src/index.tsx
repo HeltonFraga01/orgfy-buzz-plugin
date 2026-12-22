@@ -2478,3 +2478,5 @@ REGRAS POR PAPEL (APLIQUE APENAS O SEU):
   }
 }
 export { andarVivo } from "./overview/verdade";
+export { CABEM, caixasNoLugar, placas } from "./factory/codeden-floor/scene/esteira";
+export { workshopLayout } from "./factory/codeden-floor/scene/layout";

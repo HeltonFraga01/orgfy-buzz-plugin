@@ -22,6 +22,7 @@ import {
   WALL_H,
   type WorkshopLayout,
 } from "../scene/layout";
+import { maquinas, zona } from "../scene/esteira";
 import { hasLaptop } from "./desk-props";
 import { at, type Kit, setColour } from "./kit";
 import type { FloorPalette } from "./palette";
@@ -64,7 +65,7 @@ export function boxes(
 
 /** The sign labels, in atlas order: the zones, then the PM's booth. */
 function signLabels(layout: WorkshopLayout): string[] {
-  return [...layout.zones.map((z) => z.label), "PM BOOTH"];
+  return [...layout.zones.map((z) => z.label), "COORDENAÇÃO"];
 }
 
 /** Planes that each show one row of a vertical atlas, merged into one geometry. */
@@ -164,7 +165,6 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   const legs: BoxSpec[] = [];
   const laptops: BoxSpec[] = [];
   const desks: LayoutSeat[] = [
-    ...layout.seats.prep,
     ...layout.seats.bench,
     ...layout.seats.review,
     ...layout.seats.pm,
@@ -238,6 +238,19 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), belts),
     boxes(kit, unit, kit.matte(p.paper), marks),
   );
+
+  // Prontos: prateleira baixa. Fila do CI: esteira parada. CI rodando: um portal por máquina, com esteira por dentro.
+  const pronto = zona(layout, "pronto"), fila = zona(layout, "fila");
+  woodParts.push({ x: (pronto.x0 + pronto.x1) / 2, y: 0.045, z: -2.2, w: 1.5, h: 0.09, d: 2.4 });
+  for (const x of [fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: -2.2, w: 0.48, h: 0.22, d: 2.4 });
+  const correias: BoxSpec[] = [fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: -2.2, w: 0.4, h: 0.02, d: 2.36 }));
+  for (const m of maquinas(layout)) {
+    steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.5 });
+    correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.42 });
+    for (const s of [-1, 1]) steelParts.push({ x: m.x + s * 0.42, y: 0.5, z: m.z - 0.24, w: 0.07, h: 0.78, d: 0.07 }, { x: m.x + s * 0.42, y: 0.5, z: m.z + 0.24, w: 0.07, h: 0.78, d: 0.07 });
+    darkParts.push({ x: m.x, y: 0.86, z: m.z, w: 0.94, h: 0.07, d: 0.58 });
+  }
+  add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));
 
   // The repair bay's fence: short posts along its back and right edges, a gap to walk in.
   const bay = layout.bay;
