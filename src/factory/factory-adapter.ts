@@ -810,6 +810,11 @@ function describeOrgfyRole(papelRaw: string | null | undefined): {
  * Funciona sempre dentro do Buzz Desktop, lendo kpis-esteira.json, controle-<tenant>.json,
  * empresas/<tenant>.json, docs/eval-modelos-onda5.md e cards reais do Kanban.
  */
+export function filtrarOpenIssuesLegados(openIssuesRaw: unknown, forgejoAuthoritative: boolean): any[] {
+  if (forgejoAuthoritative) return [];
+  return Array.isArray(openIssuesRaw) ? openIssuesRaw : [];
+}
+
 async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promise<FactoryStatusPayload> {
   const base = buildEmptyFactoryStatus(slug);
   const host = (ctx as any)?.host;
@@ -1195,10 +1200,12 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
     return false;
   };
 
-  // Mescla snapshot real do coordenador (esteira-minima-state.json) para refletir open_prs e open_issues reais no 3D e no WIP
+  // Mescla snapshot real do coordenador (esteira-minima-state.json) para refletir open_prs e open_issues reais no 3D e no WIP.
+  // Quando o Forgejo (kanban-forgejo.json) já está carregado e é autoritativo, não injeta open_issues NIP-34 legadas.
   const boardSnap = esteiraState?.board_snapshot && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
   const openPrsRaw: any[] = Array.isArray(boardSnap?.open_prs) ? boardSnap.open_prs : [];
-  const openIssuesRaw: any[] = Array.isArray(boardSnap?.open_issues) ? boardSnap.open_issues : [];
+  const openIssuesRaw = filtrarOpenIssuesLegados(boardSnap?.open_issues, Boolean(forgejoSnapshot));
+
   const despachosMap: Record<string, any> = esteiraState?.despachos && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
   const openPrIssueIds = new Set(
     openPrsRaw.map((p) => String(p?.issue_id || "").toLowerCase()).filter(Boolean)

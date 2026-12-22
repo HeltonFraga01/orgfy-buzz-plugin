@@ -336,7 +336,7 @@ export { readBuzzLiveTelemetry } from "./factory/buzz-live-telemetry";
 export { createTabErrorBoundary } from "./components/TabErrorBoundary";
 export { BUZZ_DOC_KIND, BUZZ_DOCS_PLUGIN_ID, parseBuzzDocEvent, extractDocAddressesFromMetadata, filterBuzzDocsForTenant, listBuzzDocs, openBuzzDoc, openBuzzDocsBrowser, openNewBuzzDoc, openBuzzBundledPage } from "./services/buzz-docs-live";
 export { evaluateHoldingSystemHealth } from "./services/system-health";
-export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos } from "./factory/factory-adapter";
+export { readPainelOrgfy, PAINEL_AUSENTE_MOTIVO, formatarDataPainel, formatarDuracaoMinutos, filtrarOpenIssuesLegados } from "./factory/factory-adapter";
 export { renderFactoryOverviewPanel } from "./factory/FactoryOverviewPanel";
 export { buildLiveCrewPonte, fetchLiveKanbanForgejo, getKanbanForgejoPath, KANBAN_FORGEJO_MAX_AGE_MS, montarCartoesMetricasForgejo, CARTAO_SEM_DADOS } from "./services/kanban-forgejo";
 export { deveExibirRotuloEixoX } from "./factory/FactoryUsageAndCostPage";

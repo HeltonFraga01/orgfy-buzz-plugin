@@ -10135,6 +10135,10 @@ function describeOrgfyRole(papelRaw) {
   };
   return map[p] || { funcao: p ? `Agente · ${p}` : "Agente da Esteira", categoria: "execucao" };
 }
+function filtrarOpenIssuesLegados(openIssuesRaw, forgejoAuthoritative) {
+  if (forgejoAuthoritative) return [];
+  return Array.isArray(openIssuesRaw) ? openIssuesRaw : [];
+}
 async function hydrateFactoryStatusFromFiles(ctx, slug) {
   var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m2, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x2, _y2, _z2, _A, _B, _C, _D, _E, _F, _G, _H, _I, _J, _K, _L;
   const base = buildEmptyFactoryStatus(slug);
@@ -10444,7 +10448,7 @@ async function hydrateFactoryStatusFromFiles(ctx, slug) {
   };
   const boardSnap = (esteiraState == null ? void 0 : esteiraState.board_snapshot) && typeof esteiraState.board_snapshot === "object" ? esteiraState.board_snapshot : null;
   const openPrsRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_prs) ? boardSnap.open_prs : [];
-  const openIssuesRaw = Array.isArray(boardSnap == null ? void 0 : boardSnap.open_issues) ? boardSnap.open_issues : [];
+  const openIssuesRaw = filtrarOpenIssuesLegados(boardSnap == null ? void 0 : boardSnap.open_issues, Boolean(forgejoSnapshot));
   const despachosMap = (esteiraState == null ? void 0 : esteiraState.despachos) && typeof esteiraState.despachos === "object" ? esteiraState.despachos : {};
   const openPrIssueIds = new Set(
     openPrsRaw.map((p) => String((p == null ? void 0 : p.issue_id) || "").toLowerCase()).filter(Boolean)
@@ -77194,6 +77198,7 @@ export {
   fetchLiveKanbanSnapshot,
   filterBuzzDocsForTenant,
   filterQuickViewItems,
+  filtrarOpenIssuesLegados,
   findBroadWriteSetPaths,
   formatFullDateTime,
   formatOrgfyAttentionText,
