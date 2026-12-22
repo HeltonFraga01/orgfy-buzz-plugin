@@ -115,4 +115,9 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual(giroflex([c("conserto", "espera"), c("aprovado", "verde")], "vermelha"), { conserto: null, semaforo: "vermelho" });
     assert.deepEqual(giroflex([], "verde"), { conserto: null, semaforo: null });
   });
+
+  it("processo ligado não é trabalho: nenhum rótulo de agente depende só de `running`", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["codeden-floor/Floor3DCanvas.tsx", "Boardroom3DCanvas.tsx"]) assert.ok(!readFileSync(new URL(`../src/factory/${f}`, import.meta.url), "utf8").includes("Em execução"), f);
+  });
 });

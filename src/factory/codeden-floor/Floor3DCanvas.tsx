@@ -765,9 +765,7 @@ export function createFloor3DComponent(ctx: Context) {
         ? liveTurn.state === "error"
           ? "Erro"
           : "Respondendo"
-        : ag.running
-        ? "Em execução"
-        : ag.inBuzz
+        : ag.running || ag.inBuzz
         ? "Disponível"
         : "Pendente";
       const stepLine = liveTurn?.stepLabel || assignedItem?.step || ag.funcao;
@@ -897,7 +895,7 @@ export function createFloor3DComponent(ctx: Context) {
     };
 
     const filterRows = (list: typeof tenantAgents) =>
-      rosterFilter === "active" ? list.filter((a) => Boolean(turnOf(a) || a.running)) : list;
+      rosterFilter === "active" ? list.filter((a) => Boolean(turnOf(a))) : list;
     const workshopRows = filterRows(leadershipAndExec);
     const lookoutRows = filterRows(reviewAndOps);
 
@@ -1569,9 +1567,9 @@ export function createFloor3DComponent(ctx: Context) {
               : sceneAg?.card?.item.title || areaTag || focusKey);
           const statusText = liveTurn
             ? "Respondendo"
-            : matchedTenantAg?.running || sceneAg?.status === "working"
-            ? "Em execução"
-            : matchedTenantAg?.inBuzz
+            : sceneAg?.status === "working"
+            ? "Trabalhando"
+            : matchedTenantAg?.running || matchedTenantAg?.inBuzz
             ? "Disponível"
             : "Ocioso";
           const statusTone = liveTurn

@@ -60586,7 +60586,7 @@ function createFloor3DComponent(ctx) {
       });
       const assignedItem = findAssignedWork(ag);
       const isSelected = selectedKey === ag.agentKey;
-      const statusLabel = liveTurn ? liveTurn.state === "error" ? "Erro" : "Respondendo" : ag.running ? "Em execução" : ag.inBuzz ? "Disponível" : "Pendente";
+      const statusLabel = liveTurn ? liveTurn.state === "error" ? "Erro" : "Respondendo" : ag.running || ag.inBuzz ? "Disponível" : "Pendente";
       const stepLine = (liveTurn == null ? void 0 : liveTurn.stepLabel) || (assignedItem == null ? void 0 : assignedItem.step) || ag.funcao;
       return h(
         "div",
@@ -60704,7 +60704,7 @@ function createFloor3DComponent(ctx) {
         )
       );
     };
-    const filterRows = (list) => rosterFilter === "active" ? list.filter((a) => Boolean(turnOf(a) || a.running)) : list;
+    const filterRows = (list) => rosterFilter === "active" ? list.filter((a) => Boolean(turnOf(a))) : list;
     const workshopRows = filterRows(leadershipAndExec);
     const lookoutRows = filterRows(reviewAndOps);
     return h(
@@ -61355,7 +61355,7 @@ function createFloor3DComponent(ctx) {
           const customPod = (sceneAg == null ? void 0 : sceneAg.area) ? adapted.lookoutPods.find((p) => p.area === sceneAg.area) : null;
           const areaTag = (sceneAg == null ? void 0 : sceneAg.area) ? `Mirante · ${(customPod == null ? void 0 : customPod.label) || AREA_LABEL[sceneAg.area]}` : null;
           const displayTitle = (matchedTenantAg == null ? void 0 : matchedTenantAg.name) || ((sceneAg == null ? void 0 : sceneAg.role) === "pm" ? `${((_a2 = status.tenantManifest) == null ? void 0 : _a2.coo) || "COO"} (${empresaNome})` : (sceneAg == null ? void 0 : sceneAg.role) === "scout" ? "PO · Discovery" : ((_b2 = sceneAg == null ? void 0 : sceneAg.card) == null ? void 0 : _b2.item.title) || areaTag || focusKey);
-          const statusText = liveTurn ? "Respondendo" : (matchedTenantAg == null ? void 0 : matchedTenantAg.running) || (sceneAg == null ? void 0 : sceneAg.status) === "working" ? "Em execução" : (matchedTenantAg == null ? void 0 : matchedTenantAg.inBuzz) ? "Disponível" : "Ocioso";
+          const statusText = liveTurn ? "Respondendo" : (sceneAg == null ? void 0 : sceneAg.status) === "working" ? "Trabalhando" : (matchedTenantAg == null ? void 0 : matchedTenantAg.running) || (matchedTenantAg == null ? void 0 : matchedTenantAg.inBuzz) ? "Disponível" : "Ocioso";
           const statusTone = liveTurn ? liveTurn.state === "error" ? "failed" : "running" : (matchedTenantAg == null ? void 0 : matchedTenantAg.inBuzz) ? "done" : "idle";
           const stepLabel = (liveTurn == null ? void 0 : liveTurn.stepLabel) || ((_c2 = sceneAg == null ? void 0 : sceneAg.card) == null ? void 0 : _c2.item.title) || (areaTag && (matchedTenantAg == null ? void 0 : matchedTenantAg.funcao) ? `${areaTag} — ${matchedTenantAg.funcao}` : areaTag) || (matchedTenantAg == null ? void 0 : matchedTenantAg.funcao) || (sceneAg == null ? void 0 : sceneAg.progress) || "Aguardando tarefa";
           const modelLabel = `${(matchedLive == null ? void 0 : matchedLive.provider) || (matchedTenantAg == null ? void 0 : matchedTenantAg.provider) || "buzz"} · ${(matchedLive == null ? void 0 : matchedLive.model) || (matchedTenantAg == null ? void 0 : matchedTenantAg.model) || (sceneAg == null ? void 0 : sceneAg.model) || "padrão"}`;
@@ -62679,7 +62679,7 @@ function createBoardroom3DComponent(ctx) {
     const renderRosterRow = (e) => {
       var _a2;
       const isSelected = selectedSeatId === e.seat.id;
-      const statusLabel = e.liveTurn ? e.liveTurn.state === "error" ? "Erro" : "Respondendo" : e.running ? "Em execução" : e.inBuzz ? "Disponível" : "Pendente";
+      const statusLabel = e.liveTurn ? e.liveTurn.state === "error" ? "Erro" : "Respondendo" : e.running || e.inBuzz ? "Disponível" : "Pendente";
       const stepLine = ((_a2 = e.liveTurn) == null ? void 0 : _a2.stepLabel) || e.committee;
       return h(
         "div",
@@ -63208,7 +63208,7 @@ function createBoardroom3DComponent(ctx) {
                   "data-tone": focusedMeta.liveTurn ? focusedMeta.liveTurn.state === "error" ? "failed" : "running" : focusedMeta.inBuzz ? "done" : "idle",
                   style: { fontSize: "10px", padding: "1px 6px" }
                 },
-                focusedMeta.liveTurn ? "Respondendo" : focusedMeta.running ? "Em execução" : focusedMeta.inBuzz ? "Disponível" : "Pendente"
+                focusedMeta.liveTurn ? "Respondendo" : focusedMeta.running || focusedMeta.inBuzz ? "Disponível" : "Pendente"
               ),
               selectedSeatId && h(
                 "button",
