@@ -1,0 +1,80 @@
+// FM8: números do Forgejo para todas as abas, no lugar dos que a esteira antiga deixou parados.
+import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
+import type { ForgejoCard } from "../services/kanban-forgejo";
+import { duracao, estadoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
+
+export type RaiaQuadro = "intake" | "classify" | "building" | "reviewing" | "merge" | "merged";
+export interface CheckReal { name: string; state: "passed" | "failed" | "running" | "pending"; detail?: string }
+
+const ID_FORGEJO = /^(?:[\w.-]+\/)?[\w.-]+#(\d+)$/;
+export const ehDoForgejo = (id: unknown): boolean => ID_FORGEJO.test(String(id || ""));
+/** `orgfy/orgfy#481` vira `#481`; id hexadecimal antigo fica com 8 letras. */
+export const idCurto = (id: unknown): string => { const m = ID_FORGEJO.exec(String(id || "")); return `#${m ? m[1] : String(id || "").slice(0, 8)}`; };
+
+const RAIA_DO_CARD: Record<string, RaiaQuadro> = { triagem: "intake", entrada: "intake", despacho: "classify", executando: "building", devolvido: "building", bloqueado: "building" };
+
+/** Card e PR do mesmo trabalho: ramo `ponte/<dono>-<repo>-N`. */
+export const prDoCard = (v: ForgejoVivo | null, id: string): PrVivo | null => {
+  const [repo, n] = String(id).split("#");
+  const prs = (v?.repos || []).filter((r) => r.repo === repo || nomeCurto(r.repo) === repo).flatMap((r) => [...r.abertos, ...r.mesclados]);
+  const ramo = new RegExp(`(?:^|[/-])${nomeCurto(repo)}-${n}(?:-|$)`, "i");
+  return prs.find((p) => ramo.test(p.ramo)) || null;
+};
+
+export function quadroVivo(v: ForgejoVivo, cards: ForgejoCard[], itens: FactoryWorkItem[]): Record<RaiaQuadro, FactoryWorkItem[]> {
+  const q: Record<RaiaQuadro, FactoryWorkItem[]> = { intake: [], classify: [], building: [], reviewing: [], merge: [], merged: [] };
+  const porId = new Map(itens.map((i) => [String(i.id), i]));
+  const repos = new Set(v.repos.map((r) => r.repo));
+  for (const c of cards) {
+    const raia = RAIA_DO_CARD[String(c.etapa || "")];
+    const item = porId.get(String(c.id));
+    if (!raia || !item || !repos.has(String(c.id).split("#")[0]) || v.repos.some((r) => r.abertos.some((p) => p === prDoCard(v, c.id)))) continue;
+    const nota = c.etapa === "bloqueado" ? `Bloqueado: ${c.motivo_bloqueio || "sem motivo registrado"}` : raia === "intake" ? "Ideia, ainda não liberada" : raia === "classify" ? "Pronto, espera agente livre" : c.executor || "Com agente";
+    q[raia].push({ ...item, note: nota, stage: raia === "building" ? (c.etapa === "bloqueado" ? "escalated" : "building") : item.stage });
+  }
+  const dePr = (p: PrVivo, stage: FactoryWorkItem["stage"], step: string, nota: string) => ({ id: `${p.repo}#${p.numero}`, title: tituloLimpo(p.titulo), workKey: `pr:${p.repo}#${p.numero}`, stage, step, type: null, attempts: Math.max(1, p.tentativas || 1), sessionId: null, activeSessionId: null, reason: null, note: nota, updatedAt: (p.mesclado || p.criado || 0) * 1000 }) as unknown as FactoryWorkItem;
+  for (const p of v.repos.flatMap((r) => r.abertos)) {
+    const e = estadoPr(p);
+    q[e.tom === "done" ? "merge" : "reviewing"].push(dePr(p, e.tom === "failed" ? "failed" : "verifying", "review", `PR · ${e.rotulo}`));
+  }
+  q.merged = v.repos.flatMap((r) => r.mesclados).sort((a, b) => (b.mesclado || 0) - (a.mesclado || 0)).slice(0, 20).map((p) => dePr(p, "merged", "done", `PR em ${nomeCurto(p.repo)}`));
+  return q;
+}
+
+export function kpisVivos(v: ForgejoVivo, cards: ForgejoCard[], agoraMs: number): Record<string, number> {
+  const abertos = v.repos.flatMap((r) => r.abertos), inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
+  const repos = new Set(v.repos.map((r) => r.repo));
+  const ruim = (e?: string) => e === "failure" || e === "error";
+  return {
+    merges_hoje: v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).length,
+    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0])).length,
+    prs_parados_2h: abertos.filter((p) => agoraMs / 1000 - (p.revisao?.em || p.criado || agoraMs / 1000) > 7200).length,
+    falhas: abertos.filter((p) => ruim(p.ci?.estado) || p.conflito).length + v.repos.filter((r) => ruim(r.main.ci.estado)).length,
+  };
+}
+
+/** Checks de verdade para a gaveta. `null` = item da esteira antiga, sem dado no Forgejo. */
+export function checksReais(v: ForgejoVivo | null, id: string): CheckReal[] | null {
+  if (!ehDoForgejo(id)) return null;
+  const todos = (v?.repos || []).flatMap((r) => [...r.abertos, ...r.mesclados]);
+  const pr = todos.find((p) => `${p.repo}#${p.numero}` === id || `${nomeCurto(p.repo)}#${p.numero}` === id) || prDoCard(v, id);
+  if (!pr) return [];
+  if (pr.mesclado) return [{ name: `PR #${pr.numero}`, state: "passed", detail: "Na main" }];
+  return [
+    ...(pr.ci?.checks || []).map((c): CheckReal => ({ name: c.nome, state: c.estado === "success" ? "passed" : c.estado === "failure" || c.estado === "error" ? "failed" : "running", detail: `${c.estado === "success" ? "Passou" : c.estado === "failure" || c.estado === "error" ? "Falhou" : "Rodando"}${c.duracao_s != null ? ` em ${duracao(c.duracao_s)}` : ""}` })),
+    pr.revisao?.vale
+      ? { name: "Revisão", state: pr.revisao.estado === "APPROVED" ? "passed" : "failed", detail: pr.revisao.estado === "APPROVED" ? `Aprovado por ${pr.revisao.por}` : `${pr.revisao.por} pediu mudança` }
+      : { name: "Revisão", state: "pending", detail: "Ainda não veio" },
+    { name: "Conflito com a main", state: pr.conflito ? "failed" : "passed", detail: pr.conflito ? "Tem conflito" : "Sem conflito" },
+  ];
+}
+
+export function statusEmTodasAsAbas(s: FactoryStatusPayload, v: ForgejoVivo | null, agoraMs: number): FactoryStatusPayload {
+  if (!v?.repos.length || !s.forgejoSnapshot) return s;
+  const cards = s.forgejoSnapshot.cards || [];
+  return {
+    ...s,
+    forgejoSnapshot: { ...s.forgejoSnapshot, kpis: { ...(s.forgejoSnapshot.kpis as any), ...kpisVivos(v, cards, agoraMs), fpy_real_pct: (s.kpis as any)?.qualidade?.fpy_real_pct ?? null } },
+    quadro: quadroVivo(v, cards, [...s.backlog, ...s.inProgress]),
+  };
+}

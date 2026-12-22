@@ -916,8 +916,8 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
         h(
           "div",
           { style: { display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "11px" } },
-          h("span", { className: "of-muted" }, `Coordenador: ${status.launchAgent || "xyz.orgfy.esteira-minima"}`),
-          h("span", { className: "of-pill", "data-tone": status.coordenador === "ativo" ? "done" : "waiting" }, status.coordenador)
+          h("span", { className: "of-muted" }, "Quem executava estas rotinas era a esteira antiga, desligada em 16/12. Só rodam pelo botão Rodar"),
+          h("span", { className: "of-pill", "data-tone": "waiting" }, "agenda parada")
         )
       ),
       props.automations && props.onSelectAutomationId && props.onUpdateAutomation && props.onCreateAutomation && props.onDeleteAutomation && props.onSaveAutomations && props.onRunAutomationNow && props.onExportAutomationYaml &&
@@ -2414,7 +2414,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
       "div",
       { className: "of-settings-strip" },
       [
-        { label: "Modo ativo", val: PT_BR.modes[settingsForm.mode] || settingsForm.mode, tone: "done", sub: settingsForm.autoMerge ? "Auto-merge LIGADO" : "Merge com aprovação" },
+        { label: "Modo ativo", val: PT_BR.modes[settingsForm.mode] || settingsForm.mode, tone: "done", sub: status.limits.autoMerge ? "Aprovado e verde entra sozinho" : "Merge automático parado" },
         { label: "Teto diário", val: `$${settingsForm.gastoDiaUsd}/dia`, tone: "idle", sub: `~ $${(settingsForm.gastoDiaUsd * 30).toLocaleString("pt-BR")}/mês máx.` },
         { label: "Capacidade WIP", val: `${settingsForm.agentesMax} ag · ${settingsForm.prsAbertos} PRs`, tone: "running", sub: `${settingsForm.mergesDia} merges/dia · ${settingsForm.mergePolicy}` },
         { label: "Time & Canal", val: chInfo?.name ? `#${chInfo.name}` : tenant, tone: props.tenantAgentsSource === "buzz_channel_live" ? "done" : "waiting", sub: `${agentMembers.length || settingsTenantAgents.length} agentes · ${humanMembers.length} humano(s)` },
@@ -2908,7 +2908,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
       h(
         "div",
         { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingTop: "6px", borderTop: "1px solid var(--border)" } },
-        h("span", { className: "of-muted" }, `Persistido diretamente em estado/controle-${tenant}.json e lido pelo coordenador.`),
+        h("span", { className: "of-muted" }, `Gravado em controle-${tenant}.json. O despachante e o merge ainda não leem estes limites (card #466).`),
         h("button", { type: "button", className: "of-btn", "data-variant": "primary", onClick: onSaveSettings }, "Salvar configurações")
       )
     ),

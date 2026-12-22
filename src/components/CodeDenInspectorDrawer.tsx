@@ -49,6 +49,8 @@ export interface CodeDenInspectorDrawerProps {
   linkedPr?: LiveRepoItemSummary | null;
   liveCrew?: LiveCrewAgent[];
   liveTurnsByPubkey?: Record<string, LiveAgentTurn>;
+  /** Checks do Forgejo; lista vazia = card ainda sem PR; null = item da esteira antiga. */
+  checksForgejo?: Array<{ name: string; state: string; detail?: string }> | null;
   ciBySha?: Record<string, { status: "ok" | "falha"; exitCode?: number; durationSeconds?: number; finishedAt?: number; log?: string }>;
   resolveAuthor?: (pubkey: string) => string;
   EmbeddedThread?: any;
@@ -925,7 +927,7 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
         ? `Falhou${typeof ciEntry.exitCode === "number" ? ` (exit ${ciEntry.exitCode})` : ""}${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}`
         : `Aprovado${typeof ciEntry.durationSeconds === "number" ? ` · ${Math.round(ciEntry.durationSeconds)}s` : ""}`
       : undefined;
-    const checksList: Array<{ name: string; state: string; detail?: string }> = [
+    const checksList: Array<{ name: string; state: string; detail?: string }> = props.checksForgejo ?? [
       {
         name: "CI / Pytest da Esteira",
         state: ciCheckState,
@@ -1544,8 +1546,8 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                   ),
                   h(
                     "span",
-                    { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksPassed === checksList.length ? "done" : "waiting" },
-                    checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
+                    { className: "of-pill", "data-tone": checksFailed > 0 ? "failed" : checksList.length > 0 && checksPassed === checksList.length ? "done" : "waiting" },
+                    checksList.length === 0 ? "Sem PR ainda" : checksFailed > 0 ? `Checks ${checksPassed}/${checksList.length} · ${checksFailed} falhou` : `Checks ${checksPassed}/${checksList.length}`
                   ),
                   item.type && h("span", { className: "of-pill" }, item.type),
                   parsedDiffFiles.length > 0 &&
@@ -1725,6 +1727,7 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                 "section",
                 null,
                 renderSectionHeader(`Checks · ${checksList.length}`),
+                checksList.length === 0 && h("div", { className: "of-muted", style: { fontSize: "11.5px", padding: "2px 0 6px" } }, "Este card ainda não tem PR no Forgejo."),
                 h(
                   "div",
                   {

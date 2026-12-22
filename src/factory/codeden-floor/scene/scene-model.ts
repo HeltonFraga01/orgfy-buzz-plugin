@@ -137,9 +137,9 @@ export function sceneOf(inputs: AgentInputs, prev: Seating | null, plan: FloorPl
 }
 
 const STATION_WORDS: [StationId[], string][] = [
-  [["prep", "bench"], "building"],
-  [["review"], "in review"],
-  [["merge"], "in the merge queue"],
+  [["prep", "bench"], "com agente"],
+  [["review"], "em revisão"],
+  [["merge"], "na fila de merge"],
 ];
 
 /**
@@ -151,19 +151,17 @@ export function sceneSummary(scene: Scene): string {
   const add = (n: number, text: string) => {
     if (n > 0) parts.push(`${n} ${text}`);
   };
-  add(scene.tickets.ids.length, "in intake");
+  add(scene.tickets.ids.length, "em ideia");
   const work = scene.agents.filter((a) => a.card);
   for (const [stations, words] of STATION_WORDS)
     add(work.filter((a) => stations.includes(stationOf(a))).length, words);
-  add(scene.shipped, "merged today");
-  add(scene.agents.filter((a) => a.status === "approval").length, "waiting for approval");
-  add(bayCount(scene.bay), "in the repair bay");
-  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "The factory floor is quiet."];
-  if (scene.scout?.active && !scene.stopped)
-    lines.push(`The scout is on round ${scene.scout.round}.`);
+  add(scene.shipped, "na main hoje");
+  add(scene.agents.filter((a) => a.status === "approval").length, "esperando aprovação");
+  add(bayCount(scene.bay), "no conserto");
+  const lines = [parts.length > 0 ? `${parts.join(", ")}.` : "Ninguém trabalhando agora."];
   if (scene.draining !== null) {
-    lines.push(`${drainText(scene.draining)}; the IN door is closed until the factory resumes.`);
+    lines.push(`${drainText(scene.draining)}; a entrada está fechada até a fábrica voltar.`);
   }
-  if (scene.stopped) lines.push("The loop is stopped.");
+  if (scene.stopped) lines.push("A fábrica está parada.");
   return lines.join(" ");
 }

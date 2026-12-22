@@ -78,7 +78,7 @@ export function montarCartoesMetricasForgejo(
     prsParados2h: kpiCard("PRs parados > 2h", kpis.prs_parados_2h),
     falhas: kpiCard("Falhas", kpis.falhas),
     trabalhadoresPonte,
-    fpyReal: { label: "FPY real", valor: CARTAO_SEM_DADOS, fonte: "sem-dados" },
+    fpyReal: kpiCard("FPY real", kpis.fpy_real_pct),
   };
 }
 

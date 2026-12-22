@@ -11,6 +11,7 @@ import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdat
 
 import { foraDoApp, type ScorecardVivo } from "../overview/scorecard";
 import { nomeCurto, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
+import { idCurto } from "../overview/verdade";
 
 export interface FactoryOverviewProps {
   h: any;
@@ -153,7 +154,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const tenantNames = new Set(tenantAgents.map((a) => (a.name || "").trim().toLowerCase()).filter(Boolean));
   const tenantChannelId = (status.tenantManifest?.canal || "").trim().toLowerCase();
   const excludedChannels = new Set((props.otherTenantChannels || []).map((c) => c.trim().toLowerCase()).filter((c) => c && c !== tenantChannelId));
-  const activeTurns = rawActiveTurns.filter((t) => {
+  // O Conselho olha a Holding inteira: todo agente trabalhando aparece.
+  const activeTurns = props.isBoardTenant ? rawActiveTurns : rawActiveTurns.filter((t) => {
     const turnCh = (t.channelId || "").trim().toLowerCase();
     if (turnCh && excludedChannels.has(turnCh)) return false;
     if (tenantChannelId && turnCh === tenantChannelId) return true;
@@ -192,7 +194,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
     ...enabledTenantAutomations.slice(0, 2).map((auto) => ({
       id: `auto-${tenant}-${auto.id}`,
       title: auto.name,
-      when: auto.triggerKind === "schedule" ? (auto.timeHHMM || auto.frequency || "agendado") : "evento",
+      when: "agenda parada",
       action: () => onNavigateTab?.("automations"),
     })),
     ...status.backlog.slice(0, 3).map((b) => ({
@@ -1020,7 +1022,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   h(
                     "div",
                     { key: w.id, style: { display: "flex", alignItems: "center", gap: "6px", padding: "6px 8px", fontSize: "11.5px" } },
-                    h("span", { className: "of-mono of-muted" }, `#${w.id.slice(0, 8)}`),
+                    h("span", { className: "of-mono of-muted" }, idCurto(w.id)),
                     h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, w.title)
                   )
                 )
