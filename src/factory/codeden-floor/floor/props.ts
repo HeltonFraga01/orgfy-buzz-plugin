@@ -10,7 +10,7 @@ import {
 } from "three";
 import type { Rgb } from "../oklch";
 import type { WorkshopLayout } from "../scene/layout";
-import { CABEM, type LugarCaixa, quantas, zona } from "../scene/esteira";
+import { CABEM, type LugarCaixa, VAGAS_CI, quantas, zona } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { buildDeskProps } from "./desk-meshes";
 import { type SeatUse, seatKey } from "./desk-props";
@@ -161,14 +161,13 @@ export function buildProps(
     ),
   );
 
-  // Uma placa com o número de cada estação de caixas, sob o nome dela na parede; a do conserto fica na cerca.
+  // Uma placa com o número de cada estação de caixas, sob o nome dela na parede.
   const e = scene.esteira;
-  const placas: [string, number, string][] = [["pronto", quantas(e, "pronto"), "PRONTOS"], ["bench", scene.board.working, "TRABALHANDO"], ["fila", quantas(e, "fila"), "NA FILA"], ["ci", quantas(e, "rodando"), "RODANDO"], ["review", quantas(e, "revisao"), "PARA REVISAR"], ["merge", quantas(e, "aprovado"), "APROVADOS"], ["ship", e.naMainHoje, "HOJE"]];
+  const placas: [string, number, string][] = [["pronto", quantas(e, "pronto"), "PRONTOS"], ["conserto", quantas(e, "conserto"), "NO CONSERTO"], ["bench", scene.board.working, "TRABALHANDO"], ["fila", quantas(e, "fila"), "NA FILA"], ["ci", quantas(e, "rodando"), `DE ${VAGAS_CI} VAGAS`], ["review", quantas(e, "revisao"), "PARA REVISAR"], ["merge", quantas(e, "aprovado"), "APROVADOS"], ["ship", e.naMainHoje, "HOJE"]];
   for (const [id, total, nome] of placas) {
     const z = zona(layout, id);
     add(display(kit, displayCanvas(String(total), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
   }
-  add(display(kit, displayCanvas(String(quantas(scene.esteira, "conserto")), "NO CONSERTO", p), 1.08, 0.54, (layout.bay.x0 + layout.bay.x1) / 2, 0.62, layout.bay.z0 + 0.04, 0));
 
   // Draining: a CLOSED sign hangs on intake's roll-up door until the factory resumes.
   if (scene.draining !== null)

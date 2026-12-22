@@ -19,10 +19,12 @@ import {
   type LayoutSeat,
   type LayoutZone,
   SEAT_PITCH,
+  FRENTE,
   WALL_H,
   type WorkshopLayout,
+  faixaDaEsteira,
 } from "../scene/layout";
-import { maquinas, zona } from "../scene/esteira";
+import { TRILHO, maquinas, meio, zona } from "../scene/esteira";
 import { hasLaptop } from "./desk-props";
 import { at, type Kit, setColour } from "./kit";
 import type { FloorPalette } from "./palette";
@@ -239,16 +241,28 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     boxes(kit, unit, kit.matte(p.paper), marks),
   );
 
-  // Prontos: prateleira baixa. Fila do CI: esteira parada. CI rodando: um portal por máquina, com esteira por dentro.
-  const pronto = zona(layout, "pronto"), fila = zona(layout, "fila");
-  woodParts.push({ x: (pronto.x0 + pronto.x1) / 2, y: 0.045, z: -2.2, w: 1.5, h: 0.09, d: 2.4 });
-  for (const x of [fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: -2.2, w: 0.48, h: 0.22, d: 2.4 });
-  const correias: BoxSpec[] = [fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: -2.2, w: 0.4, h: 0.02, d: 2.36 }));
+  // Prontos: prateleira baixa. Fila do CI: duas esteiras de espera. CI: um túnel por vaga do servidor.
+  const pronto = zona(layout, "pronto"), fila = zona(layout, "fila"), zEstoque = -(FRENTE + 1.2);
+  woodParts.push({ x: (pronto.x0 + pronto.x1) / 2, y: 0.045, z: zEstoque, w: 1.5, h: 0.09, d: 2.4 });
+  for (const x of [fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: zEstoque, w: 0.48, h: 0.22, d: 2.4 });
+  const correias: BoxSpec[] = [fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: zEstoque, w: 0.4, h: 0.02, d: 2.36 }));
   for (const m of maquinas(layout)) {
-    steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.5 });
-    correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.42 });
-    for (const s of [-1, 1]) steelParts.push({ x: m.x + s * 0.42, y: 0.5, z: m.z - 0.24, w: 0.07, h: 0.78, d: 0.07 }, { x: m.x + s * 0.42, y: 0.5, z: m.z + 0.24, w: 0.07, h: 0.78, d: 0.07 });
-    darkParts.push({ x: m.x, y: 0.86, z: m.z, w: 0.94, h: 0.07, d: 0.58 });
+    steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.62 });
+    correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.46 });
+    for (const s of [-1, 1]) darkParts.push({ x: m.x + s * 0.55, y: 0.6, z: m.z, w: 0.1, h: 0.78, d: 0.7 });
+    darkParts.push({ x: m.x, y: 1.03, z: m.z, w: 1.2, h: 0.12, d: 0.7 });
+  }
+  // A esteira principal e os pés dela.
+  const faixa = faixaDaEsteira(layout), xMeio = (faixa.x0 + faixa.x1) / 2, zMeio = (faixa.z0 + faixa.z1) / 2, comprida = faixa.x1 - faixa.x0;
+  steelParts.push({ x: xMeio, y: 0.17, z: zMeio, w: comprida, h: 0.1, d: faixa.z1 - faixa.z0 });
+  for (let x = faixa.x0 + 0.3; x < faixa.x1; x += 1.6) darkParts.push({ x, y: 0.06, z: zMeio, w: 0.12, h: 0.12, d: 0.36 });
+  correias.push({ x: xMeio, y: 0.23, z: zMeio, w: comprida - 0.04, h: 0.02, d: faixa.z1 - faixa.z0 - 0.06 });
+  // O trilho do alto, por onde volta o que foi recusado, com um pórtico em cada ponta de estação.
+  const ini = meio(layout, "conserto") - 0.9, fim = meio(layout, "review") + 0.6;
+  for (const s of [-1, 1]) steelParts.push({ x: (ini + fim) / 2, y: TRILHO.y + 0.3, z: TRILHO.z + s * 0.09, w: fim - ini, h: 0.05, d: 0.035 });
+  for (const id of ["conserto", "bench", "fila", "ci"]) {
+    const x = zona(layout, id).x1 + 0.5;
+    if (x > ini && x < fim) steelParts.push({ x, y: (TRILHO.y + 0.36) / 2, z: TRILHO.z - 0.3, w: 0.07, h: TRILHO.y + 0.36, d: 0.07 }, { x, y: TRILHO.y + 0.36, z: TRILHO.z - 0.12, w: 0.07, h: 0.06, d: 0.44 });
   }
   steelParts.push({ x: layout.bay.x1, y: 0.47, z: layout.bay.z0, w: 0.06, h: 0.94, d: 0.06 });
   add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));

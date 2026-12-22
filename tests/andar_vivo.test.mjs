@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CABEM, Carregadores, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { CABEM, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -70,43 +70,73 @@ describe("Andar 3D com a linha do Forgejo", () => {
     const lugar = (n) => adaptStatusFor3D(status([]), [], undefined, n).esteira.caixas.find((c) => c.titulo === "Demonstração")?.lugar;
     assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), [undefined, "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", "main"]);
     assert.equal(adaptStatusFor3D(status([]), [], undefined, null).esteira.naMainHoje, 1);
+    const cheio = status([pr(1, { ci: ci("pending", "rodando") }), pr(2, { ci: ci("pending", "rodando") })]), noCi = adaptStatusFor3D(cheio, [], undefined, 5).esteira.caixas.filter((c) => c.lugar === "rodando");
+    assert.deepEqual([noCi.length, noCi.at(-1).titulo], [CABEM.rodando, "Demonstração"], "com o CI cheio, a demonstração ainda aparece na máquina");
   });
 
-  it("caixa só muda de estação no colo de um ajudante, sem voar nem saltar", () => {
-    const layout = workshopLayout(4, {}, null), g = new Carregadores();
-    const caixa = (id, lugar) => ({ id, numero: 1, titulo: "", lugar, cor: "verde", motivo: "" });
-    g.atualizar(layout, [caixa("a", "rodando"), caixa("b", "aprovado")], false);
-    assert.equal(g.ocupados(), false, "ao abrir, tudo já está no lugar");
-    g.atualizar(layout, [caixa("a", "conserto"), caixa("b", "main"), caixa("c", "fila")], false);
-    let t = 0, carregou = new Set();
+  const caixa = (id, lugar) => ({ id, numero: 1, titulo: "", lugar, cor: "verde", motivo: "" });
+  /** Roda a linha até parar e devolve os meios usados por caixa, conferindo que nenhuma salta. */
+  function rodar(g, ate = 60) {
+    const meios = {};
+    let t = 0;
     g.passo(t, false);
-    for (; t < 40 && g.ocupados(); t += 1 / 30) {
-      const antes = new Map([...g.cena].map(([id, c]) => [id, { ...c.pos, onde: c.onde, mao: c.mao }]));
+    for (; t < ate && g.ocupada(); t += 1 / 30) {
+      const antes = new Map([...g.cena].map(([id, c]) => [id, { ...c.pos, meio: c.rota[0]?.meio }]));
       g.passo(t, false);
       for (const [id, c] of g.cena) {
-        const a = antes.get(id), andou = Math.hypot(c.pos.x - a.x, c.pos.z - a.z);
-        if (c.mao) carregou.add(id);
-        assert.ok(c.mao || a.mao || c.onde === c.caixa.lugar || andou === 0, `${id} andou sozinha`);
-        assert.ok(andou < 1, `${id} saltou ${andou.toFixed(2)}`);
-        assert.ok(c.pos.y < 0.6, `${id} voou`);
+        const a = antes.get(id), andou = Math.hypot(c.pos.x - a.x, c.pos.y - a.y, c.pos.z - a.z);
+        assert.ok(andou < 0.35, `${id} saltou ${andou.toFixed(2)}`);
+        if (andou > 0 && !(meios[id] ||= []).includes(a.meio)) meios[id].push(a.meio);
       }
-      assert.ok(g.bonecos().filter((b) => b.carry).length <= 3);
+      const bracos = [...g.cena.values()].filter((c) => c.andou > 0 && c.rota[0]?.meio === "braco").map((c) => c.rota[0].zona);
+      assert.equal(new Set(bracos).size, bracos.length, "um braço leva uma caixa por vez");
     }
-    assert.deepEqual([...carregou].sort(), ["a", "b", "c"]);
-    assert.ok(t < 30, `demorou ${t.toFixed(0)} s`);
-    for (const c of g.cena.values()) assert.deepEqual([c.onde, c.pos], [c.caixa.lugar, c.destino]);
+    return { meios, t };
+  }
+
+  it("as estações seguem a ordem do processo, com o conserto ao lado dos agentes", () => {
+    const { layout, scene } = cena(status()), xs = placas(layout, scene.esteira, 0);
+    assert.deepEqual(xs.map((p) => p.id), ["intake", "pronto", "conserto", "bench", "fila", "ci", "review", "merge", "ship"]);
+    for (const [i, p] of xs.slice(1).entries()) assert.ok(p.x > xs[i].x, `${p.id} fora de ordem`);
   });
 
-  it("caixa que muda de rumo no caminho termina no lugar novo; com a fábrica parada, ninguém anda", () => {
-    const layout = workshopLayout(4, {}, null), g = new Carregadores(), em = (lugar) => [{ id: "a", numero: 1, titulo: "", lugar, cor: "verde", motivo: "" }];
-    g.atualizar(layout, em("fila"), false);
-    g.atualizar(layout, em("conserto"), false);
-    let t = 0; for (; t < 3; t += 1 / 30) g.passo(t, false);
-    g.atualizar(layout, em("revisao"), false);
-    for (; t < 40; t += 1 / 30) g.passo(t, false);
-    assert.deepEqual([g.cena.get("a").onde, g.ocupados()], ["revisao", false]);
-    g.atualizar(layout, em("aprovado"), true);
-    assert.deepEqual([g.cena.get("a").onde, g.ocupados()], ["aprovado", false]);
+  it("para a frente a caixa vai pela esteira; recusada, volta pelo trilho; ninguém carrega nem salta", () => {
+    const layout = workshopLayout(4, {}, null), g = new Linha();
+    g.atualizar(layout, [caixa("volta", "rodando"), caixa("entra", "aprovado")], false);
+    assert.equal(g.ocupada(), false, "ao abrir, tudo já está no lugar");
+    g.atualizar(layout, [caixa("volta", "conserto"), caixa("entra", "main"), caixa("nova", "fila"), caixa("nova2", "fila")], false);
+    const { meios, t } = rodar(g);
+    assert.deepEqual(meios.volta, ["sobe", "trilho", "desce"]);
+    for (const id of ["entra", "nova", "nova2"]) assert.deepEqual([...meios[id]].sort(), ["braco", "desliza", "esteira"], id);
+    assert.ok(t < 30, `demorou ${t.toFixed(0)} s`);
+    for (const c of g.cena.values()) assert.deepEqual(c.pos, c.destino);
+  });
+
+  it("caixa que muda de rumo no caminho termina no lugar novo; com a fábrica parada, nada anda", () => {
+    const layout = workshopLayout(4, {}, null);
+    for (const espera of [0.5, 1.5, 3, 5]) {
+      const g = new Linha();
+      g.atualizar(layout, [caixa("a", "revisao")], false);
+      g.atualizar(layout, [caixa("a", "conserto")], false);
+      let t = 0; g.passo(0, false);
+      for (; t < espera; t += 1 / 30) g.passo(t, false);
+      g.atualizar(layout, [caixa("a", "aprovado")], false);
+      for (; t < 60 && g.ocupada(); t += 1 / 30) g.passo(t, false);
+      assert.deepEqual([g.cena.get("a").onde, g.cena.get("a").pos], ["merge", g.cena.get("a").destino], `virou aos ${espera} s`);
+      g.atualizar(layout, [caixa("a", "main")], true);
+      assert.deepEqual([g.cena.get("a").onde, g.ocupada()], ["ship", false]);
+    }
+  });
+
+  it("o CI da main ocupa uma máquina, e a fila diz que as duas estão cheias", () => {
+    assert.equal(CABEM.rodando, 2);
+    const principal = (fase) => status([ABERTOS[0], ABERTOS[1]], { repos: [{ repo: "orgfy/orgfy", main: { sha: "a", ci: ci("pending", fase), historico: [{ sha: "a", titulo: "t", em: S, url: "u", ci: ci("pending", fase) }] }, abertos: [ABERTOS[0], ABERTOS[1]], mesclados: [] }] }).andar.caixas;
+    const cheia = principal("rodando"), daMain = cheia.find((c) => c.rotulo === "main");
+    assert.equal(daMain.lugar, "rodando");
+    assert.equal(cheia.find((c) => c.numero === 1).motivo, "na fila: as 2 máquinas estão ocupadas");
+    assert.equal(principal("fila").find((c) => c.rotulo === "main").lugar, "fila");
+    assert.equal(principal(undefined).find((c) => c.rotulo === "main").lugar, "fila", "fase desconhecida não vira rodando");
+    assert.equal(principal("fila").find((c) => c.numero === 1).motivo, "na fila do CI");
   });
 
   it("giroflex: vermelho com PR reprovado ou main quebrada, verde com aprovado", () => {

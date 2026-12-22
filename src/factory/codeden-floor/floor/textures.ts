@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/textures.ts
 import { providerMark } from "../provider-marks";
 import { oklchToSrgb, type Rgb, srgbToHex } from "../oklch";
-import { BOOTH, WALKWAY, type WorkshopLayout } from "../scene/layout";
+import { BOOTH, FRENTE, type WorkshopLayout } from "../scene/layout";
 import { canvasOf } from "./kit";
 import type { FloorPalette } from "./palette";
 
@@ -55,7 +55,7 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
   // front walkway.
   ctx.fillStyle = hex(p.lane);
   const line = Math.max(2, s * 0.05);
-  const front = z1 - WALKWAY;
+  const front = z1 - FRENTE;
   const zones = layout.zones;
   zones.forEach((zone, i) => {
     const next = zones[i + 1];
@@ -64,9 +64,9 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
     ctx.fillRect(px(right - 0.08) - line / 2, pz(z0 + 0.15), line, pz(front) - pz(z0 + 0.15));
   });
   ctx.fillRect(
-    px(layout.bay.x1 + 0.1),
+    px(x0 + 0.15),
     pz(front) - line / 2,
-    px(x1 - 0.15) - px(layout.bay.x1 + 0.1),
+    px(x1 - 0.15) - px(x0 + 0.15),
     line,
   );
 
@@ -76,7 +76,7 @@ export function floorCanvas(layout: WorkshopLayout, p: FloorPalette): HTMLCanvas
   ctx.textBaseline = "middle";
   for (const zone of zones) {
     const width = (zone.x1 - zone.x0 - 0.1) * s;
-    const z = zone.id === "intake" ? (layout.bay.z0 + layout.pallet.z1) / 2 : z1 - WALKWAY / 2;
+    const z = z1 - 0.34;
     let size = s * 0.42;
     ctx.font = `800 ${size}px ${FONT}`;
     const measured = ctx.measureText(zone.label).width;

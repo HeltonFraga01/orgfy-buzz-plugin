@@ -2,6 +2,7 @@
 import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
 import type { ForgejoCard } from "../services/kanban-forgejo";
 import type { Caixa, CorCaixa, Esteira } from "../factory/codeden-floor/scene/esteira";
+import { VAGAS_CI } from "../factory/codeden-floor/scene/esteira";
 import { ciPendente, duracao, estadoPr, etapaDoPr, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
 
 export type RaiaQuadro = "intake" | "classify" | "building" | "reviewing" | "merge" | "merged";
@@ -66,8 +67,12 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
   const inicio = new Date(agoraMs).setHours(0, 0, 0, 0) / 1000;
   const naMain = v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).sort((a, b) => a.mesclado! - b.mesclado!)
     .map((p): Caixa => ({ id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar: "main", cor: "verde", motivo: `às ${new Date(p.mesclado! * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }));
+  // A rodada da main também ocupa uma máquina: sem ela na tela, a fila parece parada à toa.
+  const daMain = v.repos.filter((r) => r.main.ci.estado === "pending").map((r): Caixa => ({ id: `main:${r.repo}`, numero: 0, rotulo: "main", titulo: `Main de ${nomeCurto(r.repo)}`, lugar: r.main.ci.fase === "rodando" ? "rodando" : "fila", cor: r.main.ci.fase === "rodando" ? "rodando" : "espera", motivo: "suíte completa depois do merge" }));
+  const noCi = [...daMain, ...prs], ocupadas = noCi.filter((c) => c.lugar === "rodando").length;
+  for (const c of noCi) if (c.lugar === "fila") c.motivo = ocupadas >= VAGAS_CI ? `na fila: as ${VAGAS_CI} máquinas estão ocupadas` : "na fila do CI";
   return {
-    caixas: [...prontos, ...prs, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
+    caixas: [...prontos, ...noCi, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
   };
 }

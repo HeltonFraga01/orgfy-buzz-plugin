@@ -167,7 +167,8 @@ export class FloorWorld {
     // The moments between the last scene and this one: none on the first, none with reduced
     // motion or while the factory is stopped (everyone stands still at their post).
     if (reduced || scene.stopped) this.motion.reset();
-    else this.motion.play(scene, layout, sceneEvents(this.prevScene, scene), t);
+    // Quem leva caixa são as máquinas: o agente fica na mesa e só troca de cadeira dentro da própria estação.
+    else this.motion.play(scene, layout, sceneEvents(this.prevScene, scene).filter((e) => e.kind === "celebrate" || (e.kind === "move" && e.from.station === e.to.station)), t);
     // Capsules drop for issues the scout filed into intake.
     if (this.prevScene && scene.scout?.filing && !reduced) {
       const had = new Set(this.prevScene.tickets.ids);
@@ -227,7 +228,8 @@ export class FloorWorld {
       ? seatFrames(c.scene, c.layout, c.lookout)
       : this.motion.frames(c.scene, c.layout, t, c.lookout);
     // A storey aside shows its crew as lit windows instead of figures.
-    this.frames = [...all, ...this.caixas.bonecos(t, still)]
+    this.caixas.passo(t, still);
+    this.frames = all
       .filter((f) => poses[storeyOf(f.agent)].crew)
       .map((f) => {
         const o = poses[storeyOf(f.agent)].offset;
