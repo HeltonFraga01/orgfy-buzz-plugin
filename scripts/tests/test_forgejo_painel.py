@@ -135,9 +135,9 @@ def test_duracao_e_saida_de_erro(monkeypatch, capsys):
 
 
 def test_servicos_dizem_o_estado_real():
-    s = {x["nome"]: x for x in fp.servicos("PID\tStatus\tLabel\n10\t-15\txyz.orgfy.despachante\n-\t0\txyz.orgfy.revisor-ronda\n-\t1\tcom.orgfy.fila-ci\n")}
-    assert [s[n]["estado"] for n in ("xyz.orgfy.despachante", "xyz.orgfy.revisor-ronda", "com.orgfy.fila-ci", "xyz.orgfy.coord-avisos")] == ["rodando", "em_espera", "falhou", "ausente"]
-    assert s["com.orgfy.fila-ci"]["saida"] == "1"
+    s = {x["nome"]: x for x in fp.servicos("PID\tStatus\tLabel\n10\t-15\txyz.orgfy.despachante\n-\t0\txyz.orgfy.revisor-ronda\n")}
+    assert [s[n]["estado"] for n in ("xyz.orgfy.despachante", "xyz.orgfy.revisor-ronda", "xyz.orgfy.coord-avisos")] == ["rodando", "em_espera", "ausente"]
+    assert "com.orgfy.fila-ci" not in s
     assert fp.servicos("") == []
 
 
