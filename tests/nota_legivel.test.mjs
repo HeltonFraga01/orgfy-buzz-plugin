@@ -1,20 +1,22 @@
 // FM9-12-NOTA-LEGIVEL — nota legível por item na tabela do plano.
-// TDD: RED -> GREEN. Cinco notas reais de ~/.buzz/PLANS/FABRICA_FASES.json.
-// Propriedades: a frase certa aparece; juntando as partes nada se perde; nota sem marca fica inteira.
+// TDD: RED -> GREEN. Cinco notas reais do plano, lidas de fixture versionada
+// dentro do repo (tests/fixtures/notas_plano.json) — nada de HOME nem de
+// arquivo fora do repositório, então o teste roda em qualquer CI.
+// Propriedades: a frase certa aparece; juntando as partes nada se perde;
+// nota sem marca fica inteira.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { lerNota } from "../plugin.js";
 
-const PLANO = process.env.HOME + "/.buzz/PLANS/FABRICA_FASES.json";
-const plano = JSON.parse(fs.readFileSync(PLANO, "utf8"));
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const plano = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/notas_plano.json"), "utf8"));
 const notaDe = (titulo) => {
-  for (const fase of plano.fases) {
-    for (const item of fase.itens || []) {
-      if (item.titulo === titulo) return item.nota || "";
-    }
-  }
-  throw new Error("nota do plano não encontrada: " + titulo);
+  const item = plano.find((x) => x.titulo === titulo);
+  if (!item) throw new Error("nota da fixture não encontrada: " + titulo);
+  return item.nota;
 };
 
 const notasReais = [
