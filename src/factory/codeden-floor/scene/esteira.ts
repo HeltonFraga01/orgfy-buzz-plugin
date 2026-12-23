@@ -43,7 +43,8 @@ const grade = (x0: number, z: number, colunas: number, i: number, passoX: number
 const FUNDO = -(FRENTE + 0.35);
 /** A estante das ideias, na parede da esquerda: vagas por prateleira e altura de cada uma. */
 export const ESTANTE = { porAndar: 7, andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
-export const fimDaEstante = (l: WorkshopLayout): number => Math.min(-FRENTE - 0.15, l.bounds.z0 + 0.35 + ESTANTE.porAndar * ESTANTE.passo);
+/** A estante encosta na parede da esquerda, de frente para o braço das ideias e longe da escada do Mirante. */
+export const fimDaEstante = (_l: WorkshopLayout): number => -0.16;
 
 /** Centro das placas de parede: a da main fica à direita do porta-paletes, que senão a taparia. */
 export const xDaPlaca = (l: WorkshopLayout, id: ZoneId): number => meio(l, id) + (id === "ship" ? 0.46 : 0);

@@ -39,7 +39,7 @@ export const TABLE = { w: 3.2, d: 0.9, h: 0.3 } as const;
 /** The Lookout's depth: pods along the back, the map table in front of them. */
 export const LOOKOUT_DEPTH = 2.9;
 /** Room at its left end for the chute's hopper. */
-const HOPPER_W = 1.4;
+const HOPPER_W = 2.3;
 const MARGIN = 0.4;
 /** The gap between the Workshop's walls and the Lookout's floor, per unit of Workshop depth. */
 export const GAP_PER_DEPTH = 0.6;
@@ -107,9 +107,9 @@ export function lookoutLayout(
     scout: { x: tableX, z: table.z - TABLE.d / 2 - 0.42 },
     chute: {
       x: (pallet.x0 + pallet.x1) / 2,
-      z: (pallet.z0 + pallet.z1) / 2,
+      z: z0 + 1.12,
       top: y,
-      bottom: 0.15,
+      bottom: 0.05,
     },
   };
 }

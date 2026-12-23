@@ -57,6 +57,11 @@ const SOMBRA_FPS = 12;
 const RESTORE_MS = 3000;
 /** Idle loops draw at most this often. */
 export const IDLE_FPS = 24;
+/** Ninguém olhando de perto: a fábrica continua viva, gastando menos da metade. */
+export const FPS_DESCANSO = 10;
+const DESCANSA_MS = 60_000;
+/** Quadros por segundo com a câmera parada: cheio enquanto alguém usa, em descanso sem foco na janela ou sem toque há um minuto. */
+export const ritmoDe = (semToqueMs: number, comFoco: boolean): number => (comFoco && semToqueMs < DESCANSA_MS ? IDLE_FPS : FPS_DESCANSO);
 
 export class FloorStage {
   private readonly renderer: WebGLRenderer;
@@ -68,6 +73,7 @@ export class FloorStage {
   private focus: StoreyFocus = "both";
   private selected: string | null = null;
   private reducedMotion = false;
+  private toque = performance.now();
   private coarse = false;
   private raf = 0;
   private timer = 0;
@@ -130,10 +136,11 @@ export class FloorStage {
     canvas.addEventListener("webglcontextrestored", this.restored);
     document.addEventListener("visibilitychange", this.visibility);
     this.unbind = bindInput(canvas, this.rig, {
-      moved: this.invalidate,
+      moved: () => { this.toque = performance.now(); this.invalidate(); },
       fit: () => this.fit(true),
-      hover: (at) => this.events.onHover(at ? this.pick(at.x, at.y) : null, at),
+      hover: (at) => { this.toque = performance.now(); this.events.onHover(at ? this.pick(at.x, at.y) : null, at); },
       tap: (at) => {
+        this.toque = performance.now();
         const alvo = this.pick(at.x, at.y), caixa = alvo?.startsWith("caixa:") ? this.world.crateTargets().find((c) => c.key === alvo) : null;
         if (caixa) this.rig.flyTo({ x: caixa.x, y: caixa.y + 0.3, z: caixa.z });
         this.events.onTap(alvo);
@@ -311,7 +318,7 @@ export class FloorStage {
       return;
     }
     if (this.timer || !this.world.animating(this.clock(), this.reducedMotion)) return;
-    const wait = Math.max(0, 1000 / IDLE_FPS - (performance.now() - this.lastDrawn) - 4);
+    const agora = performance.now(), wait = Math.max(0, 1000 / ritmoDe(agora - this.toque, document.hasFocus()) - (agora - this.lastDrawn) - 4);
     this.timer = window.setTimeout(() => {
       this.timer = 0;
       if (!this.raf && this.canDraw()) this.raf = requestAnimationFrame(this.frame);

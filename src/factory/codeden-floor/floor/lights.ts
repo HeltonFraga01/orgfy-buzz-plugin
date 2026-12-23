@@ -28,9 +28,9 @@ export class Lights {
   readonly hemi = new HemisphereLight(0xffffff, 0xffffff, 1);
   readonly sun = new DirectionalLight(0xffffff, 1);
 
-  constructor() {
+  constructor(mapa = SHADOW_MAP) {
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+    this.sun.shadow.mapSize.set(mapa, mapa);
     this.sun.shadow.radius = 2.5;
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.02;

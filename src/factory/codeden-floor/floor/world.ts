@@ -4,6 +4,7 @@ import {
   CapsuleGeometry,
   Group,
   Matrix4,
+  type Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
 } from "three";
@@ -24,7 +25,7 @@ import { buildChute, buildLookout, lookoutKey } from "./lookout";
 import { FloorMotion } from "./motion";
 import type { FloorPalette } from "./palette";
 import { MARGEM, Mundo } from "./mundo";
-import { type Predio, type Vizinho, construirPredios, predios } from "./predios";
+import { construirCabine, viagem } from "./nucleo";
 import { Transporte, tintas } from "./transporte";
 import { Caixas } from "./caixas";
 import { buildProps, propsKey } from "./props";
@@ -46,14 +47,12 @@ export interface WorldContent {
   palette: FloorPalette;
   /** The Lookout, in a dark factory. */
   lookout: LookoutLayout | null;
-  /** As outras empresas da holding, nos prédios do fundo. */
-  vizinhos?: readonly Vizinho[];
 }
 
-/** A capsule takes this long to fall down the chute. */
-const CAPSULE_S = 1.1;
+/** Uma viagem do elevador: desce com a ideia e volta vazio. */
+const CAPSULE_S = 5.2;
 /** While the scout files, one drops this often. */
-const CAPSULE_EVERY_S = 1.6;
+const CAPSULE_EVERY_S = 6.5;
 const WINDOW_GAP = 0.34;
 
 export class FloorWorld {
@@ -66,6 +65,8 @@ export class FloorWorld {
   private readonly lookoutRoot = new Group();
   private readonly lookout = new Group();
   private readonly chute = new Group();
+  private readonly cabine = new Group();
+  private ideia: Mesh | null = null;
   private hallKit = new Kit();
   private propsKit = new Kit();
   private lookoutKit = new Kit();
@@ -75,18 +76,13 @@ export class FloorWorld {
   private readonly caixas = new Caixas(this.workshop);
   private mundo: Mundo | null = null;
   private transporte: Transporte | null = null;
-  private readonly rua = new Group();
-  private ruaKit = new Kit();
-  private predios: Predio[] = [];
+
   private naMain = -1;
   private readonly unit = this.shared.own(new BoxGeometry(1, 1, 1));
   private readonly windowGeo = this.shared.own(new PlaneGeometry(0.2, 0.15));
   private readonly windowMat = this.shared.own(new MeshBasicMaterial());
-  private readonly capsuleGeo = this.shared.own(new CapsuleGeometry(0.07, 0.1, 4, 10));
-  private readonly capsuleMat = this.shared.own(new MeshBasicMaterial());
   private readonly windows: Record<StoreyId, Pool>;
-  private readonly capsulePool: Pool;
-  private keys = { hall: "", props: "", lookout: "", rua: "" };
+  private keys = { hall: "", props: "", lookout: "" };
   private content: WorldContent | null = null;
   private prevScene: Scene | null = null;
   readonly motion = new FloorMotion();
@@ -99,7 +95,7 @@ export class FloorWorld {
   frames: FigureFrame[] = [];
 
   constructor() {
-    this.workshop.add(this.hall, this.props, this.rua);
+    this.workshop.add(this.hall, this.props);
     this.lookoutRoot.add(this.lookout);
     this.root.add(
       this.lights.hemi,
@@ -114,7 +110,6 @@ export class FloorWorld {
       workshop: new Pool(this.workshop, this.windowGeo, this.windowMat, { colours: true }),
       lookout: new Pool(this.lookoutRoot, this.windowGeo, this.windowMat, { colours: true }),
     };
-    this.capsulePool = new Pool(this.root, this.capsuleGeo, this.capsuleMat, { colours: true });
   }
 
   /** The boxes the camera frames for a focus: one storey, or both. */
@@ -152,21 +147,11 @@ export class FloorWorld {
       this.crew.setPalette(palette);
       this.lit.workshop = -1;
     }
-    const chaveRua = JSON.stringify([content.vizinhos ?? [], layout.bounds, palette]);
-    if (chaveRua !== this.keys.rua) {
-      this.keys.rua = chaveRua;
-      this.retire(this.rua, this.ruaKit);
-      this.ruaKit = new Kit();
-      this.predios = predios(layout, content.vizinhos ?? []);
-      this.rua.add(construirPredios(this.predios, palette, this.ruaKit, tintas(palette, this.ruaKit)));
-      this.lit.workshop = -1;
-    }
     const b = layout.bounds;
-    this.lights.set([...this.boxes("both"), { x0: b.x0 - MARGEM.esq, x1: b.x1 + MARGEM.dir, y0: 0, y1: 7.5, z0: b.z0 - MARGEM.fundo, z1: b.z1 + MARGEM.frente }], palette, scene.stopped);
+    this.lights.set([...this.boxes("both"), { x0: b.x0 - MARGEM.esq, x1: b.x1 + MARGEM.dir, y0: 0, y1: 5, z0: b.z0 - MARGEM.fundo, z1: b.z1 + MARGEM.frente }], palette, scene.stopped);
     if (this.naMain >= 0 && scene.esteira.naMainHoje > this.naMain) this.mundo?.parte(t);
     this.naMain = scene.esteira.naMainHoje;
     this.windowMat.color.set(0xffffff);
-    this.capsuleMat.color = colour(palette.paper);
 
     // The Lookout: its pods lit for the areas whose reviewer works this round.
     const litPods = new Set(
@@ -188,6 +173,9 @@ export class FloorWorld {
       if (lookout) {
         this.lookout.add(buildLookout(lookout, litPods, palette, this.lookoutKit, this.unit, linha));
         this.chute.add(buildChute(lookout, palette, this.chuteKit));
+        this.cabine.clear();
+        this.ideia = construirCabine(this.chuteKit, tintas(palette, this.chuteKit), this.cabine);
+        this.chute.add(this.cabine);
       }
       this.lit.lookout = -1;
     }
@@ -201,7 +189,7 @@ export class FloorWorld {
     if (this.prevScene && scene.scout?.filing && !reduced) {
       const had = new Set(this.prevScene.tickets.ids);
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
-      for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * 0.3);
+      for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * CAPSULE_S);
     }
     this.caixas.atualizar(layout, scene.esteira, reduced || scene.stopped);
     this.prevScene = scene;
@@ -295,7 +283,6 @@ export class FloorWorld {
       if (id === "workshop") {
         dimTree(this.hall, poses[id].light);
         dimTree(this.props, poses[id].light);
-        dimTree(this.rua, poses[id].light);
       } else dimTree(this.lookout, poses[id].light);
     }
   }
@@ -336,26 +323,17 @@ export class FloorWorld {
       this.capsules.push(t);
     }
     this.capsules = this.capsules.filter((s) => t < s + CAPSULE_S);
-    this.capsulePool.begin();
-    if (l && this.chute.visible && poses.lookout.crew && poses.workshop.crew)
-      for (const s of this.capsules) {
-        const k = (t - s) / CAPSULE_S;
-        if (k < 0) continue;
-        const y = l.chute.top - (l.chute.top - l.chute.bottom - 0.1) * k * k;
-        this.capsulePool.push(
-          new Matrix4()
-            .makeTranslation(l.chute.x, y, l.chute.z)
-            .multiply(new Matrix4().makeRotationZ(k * 2)),
-          c.palette.lamp.amber,
-        );
-      }
-    this.capsulePool.end();
+    if (l) {
+      const ativa = this.capsules.find((s) => t >= s), v = viagem(ativa === undefined ? null : (t - ativa) / CAPSULE_S, l.chute.top + 0.02);
+      this.cabine.position.set(l.chute.x, v.y, l.chute.z);
+      if (this.ideia) this.ideia.visible = v.cheia;
+    }
   }
 
   placas(): { key: string; x: number; y: number; z: number }[] {
     const c = this.content;
     if (!c || this.storeys.pose(performance.now() / 1000).workshop.light !== 1) return [];
-    return [...placas(c.layout, c.scene.esteira, 0).map((p) => ({ key: `placa:${p.id}`, x: p.x, y: p.y, z: p.z })), ...this.predios.map((v) => ({ key: `predio:${v.slug}`, x: v.x, y: v.h + 0.95, z: v.z }))];
+    return [...placas(c.layout, c.scene.esteira, 0).map((p) => ({ key: `placa:${p.id}`, x: p.x, y: p.y, z: p.z }))];
   }
 
   /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */
@@ -384,10 +362,8 @@ export class FloorWorld {
     clear(this.props, this.propsKit);
     clear(this.lookout, this.lookoutKit);
     clear(this.chute, this.chuteKit);
-    clear(this.rua, this.ruaKit);
     this.windows.workshop.dispose();
     this.windows.lookout.dispose();
-    this.capsulePool.dispose();
     this.caixas.dispose();
     this.crew.dispose();
     this.shared.dispose();
