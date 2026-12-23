@@ -2718,7 +2718,9 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("data-tower-screen-cycle-btn"), "Card inspetor do andar deve oferecer botão de alternância do telão");
     assert.ok(holdingSrc.includes("catalogo-servicos.json"), "holding-service deve ler empresas/catalogo-servicos.json");
     assert.ok(holdingSrc.includes("protocolSummary"), "holding-service deve expor protocolSummary (NIP-99/89 + Intercompany)");
-    assert.ok(avatarSrc.includes("Pin dourado") && avatarSrc.includes("const neck"), "Avatar3DBuilder deve incluir refinos de pescoço, sapatos e pin Mônaco");
+    // PLUGIN-3D-ESTILO-UNICO: o motor de blocos (pescoço, sapatos) saiu; o boneco único mantém o pin Mônaco.
+    const figureSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "crew-figure.ts"), "utf8");
+    assert.ok(avatarSrc.includes("buildCrewFigure") && figureSrc.includes("Pin dourado"), "Avatar3DBuilder deve montar o boneco único com o pin Mônaco");
   });
 
   test("v18.10: Auto-Cura anti-loop (supressão pós-stop no radar) + Proteção VIP Escalonada da OrgFy Iris (retry 5s+5s antes de failover e prioridade VIP)", async () => {
