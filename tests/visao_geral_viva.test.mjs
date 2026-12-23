@@ -130,3 +130,16 @@ describe("PR com agente na fila de lease", () => {
     assert.equal(alertas.filter((x) => x.area === "PR #2").length, 1);
   });
 });
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PAINEL = path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/forgejo_painel.py");
+
+describe("servico aposentado nao volta à lista", () => {
+  it("com.orgfy.fila-ci nao esta na lista SERVICOS do painel", () => {
+    const texto = fs.readFileSync(PAINEL, "utf8");
+    assert.ok(!texto.includes("com.orgfy.fila-ci"), "com.orgfy.fila-ci nao pode constar da lista SERVICOS do forgejo_painel.py");
+  });
+});
