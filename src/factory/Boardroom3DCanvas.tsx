@@ -1,19 +1,19 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/*
 // Sala de Reunião do Conselho da Holding (Boardroom 3D) reconstruída no mesmo motor isométrico,
 // iluminação com sombras suaves, paleta dinâmica do Buzz (readPalette + MutationObserver) e
-// personagens oficiais CodeDen (crewGeometry) do Andar 3D.
+// o boneco único do crew-figure (crewGeometry), o mesmo do Andar 3D.
 
 import * as THREE from "three";
 import type { Context } from "@buzz/author";
 import { readPalette, type FloorPalette } from "./codeden-floor/floor/palette";
 import { Lights } from "./codeden-floor/floor/lights";
 import { Kit, colour, canvasOf } from "./codeden-floor/floor/kit";
-import { crewGeometry, type CrewGeometry } from "./codeden-floor/floor/crew-geometry";
 import type { Rgb } from "./codeden-floor/oklch";
 import type { FactoryStatusPayload } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { buildCustomAvatar3D, type Avatar3DHandle } from "./Avatar3DBuilder";
+import { createRenderGate } from "./render-gate";
 
 export interface BoardroomSeat {
   id: string;
@@ -420,134 +420,6 @@ function buildExecutiveChair(
   return chair;
 }
 
-/** Monta um bonequinho oficial CodeDen (crewGeometry) sentado na sala do Conselho. */
-function buildCodeDenDirector(
-  kit: Kit,
-  crew: CrewGeometry,
-  p: FloorPalette,
-  seat: BoardroomSeat,
-  index: number
-): {
-  root: THREE.Group;
-  bodyGroup: THREE.Group;
-  eyesMesh: THREE.Mesh;
-  dotsMesh: THREE.Mesh | null;
-  ringMesh: THREE.Mesh;
-} {
-  const root = new THREE.Group();
-  const isCeo = index === 0 || /ceo|iris|holding/i.test(`${seat.label} ${seat.role}`);
-  const isPlanned = seat.status === "planned";
-  const isWorking = seat.status === "working";
-
-  // Corpo estilo gota oficial do CodeDen (branco fosco ou azulado suave para CEO, translúcido para planejado)
-  const bodyRgb: Rgb = isCeo ? [0.46, 0.66, 0.94] : isPlanned ? [0.55, 0.58, 0.64] : [0.92, 0.93, 0.95];
-  const matBody = kit.matte(bodyRgb, {
-    roughness: 0.62,
-    transparent: isPlanned,
-    opacity: isPlanned ? 0.42 : 1,
-  });
-  const matInk = kit.matte(p.ink, { roughness: 0.4 });
-  const matWhite = kit.matte([1, 1, 1], { roughness: 0.3 });
-  const accentRgb: Rgb = isWorking
-    ? p.accent.reviewer
-    : isCeo
-    ? p.lane
-    : isPlanned
-    ? [0.45, 0.48, 0.54]
-    : p.lane;
-
-  const matAccent = kit.matte(accentRgb, {
-    roughness: 0.35,
-    emissive: colour(accentRgb),
-    emissiveIntensity: isPlanned ? 0.08 : isWorking ? 0.72 : 0.45,
-  });
-
-  const bodyGroup = new THREE.Group();
-  // Sentado sobre o assento da cadeira (y = 0.45) com escala executiva proporcional à mesa
-  bodyGroup.position.set(0, 0.45, 0.04);
-  bodyGroup.scale.setScalar(1.18);
-  root.add(bodyGroup);
-
-  const bodyMesh = new THREE.Mesh(crew.body, matBody);
-  bodyMesh.castShadow = !isPlanned;
-  bodyMesh.receiveShadow = true;
-  bodyGroup.add(bodyMesh);
-
-  const tipMesh = new THREE.Mesh(crew.tip, matAccent);
-  bodyGroup.add(tipMesh);
-
-  // Olhos + brilho (catchlights) + sorriso
-  const eyesMesh = new THREE.Mesh(crew.eyes, matInk);
-  bodyGroup.add(eyesMesh);
-
-  const catchMesh = new THREE.Mesh(crew.catchlights, matWhite);
-  bodyGroup.add(catchMesh);
-
-  const mouthGeo = isPlanned ? crew["mouth:flat-short"] : isCeo ? crew["mouth:wide-smile"] : crew["mouth:smile"];
-  const mouthMesh = new THREE.Mesh(mouthGeo, matInk);
-  bodyGroup.add(mouthMesh);
-
-  // Mãozinhas apoiadas para frente em direção à mesa
-  const leftHand = new THREE.Mesh(crew.hand, matBody);
-  leftHand.position.set(-0.21, 0.24, 0.14);
-  leftHand.castShadow = !isPlanned;
-  bodyGroup.add(leftHand);
-
-  const rightHand = new THREE.Mesh(crew.hand, matBody);
-  rightHand.position.set(0.21, 0.24, 0.14);
-  rightHand.castShadow = !isPlanned;
-  bodyGroup.add(rightHand);
-
-  // Pezinhos
-  for (const fx of [-0.09, 0.09]) {
-    const foot = new THREE.Mesh(crew.foot, matBody);
-    foot.position.set(fx, 0.03, 0.08);
-    bodyGroup.add(foot);
-  }
-
-  // Acessório executivo por papel (Headset PM no CEO, Óculos / Colar / Lenço nas subsidiárias)
-  const matAccessory = kit.matte(isCeo ? p.ink : accentRgb, { roughness: 0.45 });
-  if (isCeo) {
-    bodyGroup.add(new THREE.Mesh(crew.headset, matAccessory));
-    bodyGroup.add(new THREE.Mesh(crew.mic, matAccessory));
-  } else if (index % 3 === 1) {
-    bodyGroup.add(new THREE.Mesh(crew.neckerchief, matAccessory));
-  } else if (index % 3 === 2) {
-    bodyGroup.add(new THREE.Mesh(crew.glasses, matInk));
-    bodyGroup.add(new THREE.Mesh(crew.collar, matAccessory));
-  } else {
-    bodyGroup.add(new THREE.Mesh(crew.collar, matAccessory));
-  }
-
-  // Medalha / Crachá frontal
-  const rimMesh = new THREE.Mesh(crew.rim, matAccent);
-  bodyGroup.add(rimMesh);
-
-  // Pontinhos girando acima da antena quando em execução
-  let dotsMesh: THREE.Mesh | null = null;
-  if (isWorking) {
-    dotsMesh = new THREE.Mesh(crew.dots, matAccent);
-    dotsMesh.position.set(0, 0.72, 0);
-    bodyGroup.add(dotsMesh);
-  }
-
-  // Anel tracejado oficial CodeDen no chão sob a cadeira
-  const matRing = kit.own(
-    new THREE.MeshBasicMaterial({
-      color: colour(accentRgb),
-      transparent: true,
-      opacity: isPlanned ? 0.32 : 0.85,
-      side: THREE.DoubleSide,
-    })
-  );
-  const ringMesh = new THREE.Mesh(crew.ring, matRing);
-  ringMesh.scale.setScalar(1.38);
-  ringMesh.position.y = 0.025;
-  root.add(ringMesh);
-
-  return { root, bodyGroup, eyesMesh, dotsMesh, ringMesh };
-}
-
 /** Monta um notebook aberto + caneca + bloco de notas na mesa diante de cada cadeira. */
 function buildSeatDeskProps(
   kit: Kit,
@@ -743,8 +615,6 @@ export function createBoardroom3DComponent(ctx: Context) {
 
       const palette = readPalette();
       const kit = new Kit();
-      const crew = crewGeometry();
-      for (const geo of Object.values(crew)) kit.own(geo);
 
       const width = Math.max(320, container.clientWidth || 720);
       const height = Math.max(260, container.clientHeight || 380);
@@ -1360,11 +1230,16 @@ export function createBoardroom3DComponent(ctx: Context) {
       dom.addEventListener("wheel", onWheel, { passive: false });
 
       let rafId = 0;
+      const gate = createRenderGate(renderer.domElement, () => {
+        if (!rafId) rafId = requestAnimationFrame(animate);
+      });
       const clock = new THREE.Clock();
       const headVec = new THREE.Vector3();
       const animate = () => {
+        rafId = 0;
+        if (!gate.drawable) return;
         rafId = requestAnimationFrame(animate);
-      if (typeof document !== "undefined" && document.hidden) return;
+        if (!gate.shouldDraw(performance.now())) return;
         const t = clock.getElapsedTime();
         const cw = container.clientWidth || width;
         const ch = container.clientHeight || height;
@@ -1379,7 +1254,10 @@ export function createBoardroom3DComponent(ctx: Context) {
           frustum += (desiredFrustum - frustum) * 0.09;
           camDirty = true;
         }
-        if (camDirty) updateCamera();
+        if (camDirty) {
+          updateCamera();
+          gate.markBusy();
+        }
 
         // Anima holograma central
         holoCore.rotation.y = t * 0.85;
@@ -1435,6 +1313,7 @@ export function createBoardroom3DComponent(ctx: Context) {
 
       return () => {
         cancelAnimationFrame(rafId);
+        gate.dispose();
         resizeObserver?.disconnect();
         dom.removeEventListener("mousedown", onDown);
         dom.removeEventListener("mousemove", onMove);

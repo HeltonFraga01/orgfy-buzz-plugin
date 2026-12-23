@@ -172,7 +172,7 @@ const SCOUT_ACTIVITY: Record<ScoutStatus["phase"], string> = {
 };
 
 /** Area reviewers: one per review area, each at its pod on the Lookout. */
-export const AREA_SEATS = 8;
+export const AREA_SEATS = 14;
 
 export interface WorkshopRosterAgent {
   key: string;

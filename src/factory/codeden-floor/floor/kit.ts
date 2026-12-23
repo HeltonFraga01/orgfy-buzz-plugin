@@ -98,7 +98,7 @@ export class Pool {
     private readonly parent: Object3D,
     private readonly geometry: BufferGeometry,
     private readonly material: Material,
-    private readonly opts: { colours?: boolean; cast?: boolean; order?: number } = {},
+    private readonly opts: { colours?: boolean; cast?: boolean; receive?: boolean; order?: number } = {},
   ) {}
 
   begin(): void {
@@ -130,7 +130,7 @@ export class Pool {
     const mesh = new InstancedMesh(this.geometry, this.material, cap);
     mesh.frustumCulled = false;
     mesh.castShadow = this.opts.cast ?? false;
-    mesh.receiveShadow = false;
+    mesh.receiveShadow = this.opts.receive ?? false;
     if (this.opts.order !== undefined) mesh.renderOrder = this.opts.order;
     if (this.opts.colours) mesh.setColorAt(0, this.c.set(1, 1, 1));
     if (old) {

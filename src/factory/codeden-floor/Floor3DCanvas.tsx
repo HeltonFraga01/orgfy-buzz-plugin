@@ -28,7 +28,7 @@ import { FloorStage, type ScreenFigure } from "./floor/stage";
 
 function podLabelForAgent(papel: string, name: string): string {
   const p = (papel || "").toLowerCase();
-  const nomes: Record<string, string> = { revisor_codigo: "REVISÃO", qa: "TESTES", revisor_seguranca: "SEGURANÇA", seguranca: "SEGURANÇA", revisor_metodo: "MÉTODO", revisor_ui: "INTERFACE", growth: "CRESCIMENTO", arquiteto: "ARQUITETURA", ceo_empresa: "DIREÇÃO", ceo: "DIREÇÃO", ceo_holding: "DIREÇÃO", oraculo: "ORÁCULO", pesquisa: "PESQUISA", prompts: "PROMPTS", po: "PRODUTO" };
+  const nomes: Record<string, string> = { revisor_codigo: "REVISÃO", qa: "TESTES", revisor_seguranca: "SEGURANÇA", seguranca: "SEGURANÇA", revisor_metodo: "MÉTODO", revisor_ui: "INTERFACE", growth: "CRESCIMENTO", arquiteto: "ARQUITETURA", ceo_empresa: "DIREÇÃO", ceo: "DIREÇÃO", ceo_holding: "DIREÇÃO", oraculo: "ORÁCULO", pesquisa: "PESQUISA", prompts: "PROMPTS", po: "PRODUTO", cron: "ROTINAS", analista_sped: "ANÁLISE SPED" };
   if (nomes[p]) return nomes[p];
   return name.replace(/^orgfy\s+/i, "").slice(0, 11).toUpperCase();
 }
@@ -230,7 +230,7 @@ export function adaptStatusFor3D(
 
   // Mirante dinâmico por papéis reais da empresa: apenas Revisão L-01, Growth, Arquitetura, Estratégia/CEO e Oráculo secundário.
   // Executores (executor/backend/frontend/infra/release) ficam exclusivamente na Oficina; COO fica no posto PM; PO na mesa central.
-  const WORKSHOP_ROLES = new Set(["coo", "executor", "backend", "frontend", "infra", "release", "cron"]);
+  const WORKSHOP_ROLES = new Set(["coo", "executor", "backend", "frontend", "infra", "release"]);
   const lookoutMembers = pool.filter(
     (a) => a.key !== pmSessionId && a.key !== scoutSessionId && !WORKSHOP_ROLES.has((a.papel || "").toLowerCase()),
   );

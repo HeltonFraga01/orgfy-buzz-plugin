@@ -34,6 +34,7 @@ import { colour, Kit, Pool } from "./kit";
 import type { FloorPalette } from "./palette";
 import { shadowCanvas, tierBadgeCanvas } from "./textures";
 import { resolveAvatarArchetype, resolveAvatarTierBadge, type AvatarTierKind } from "../../Avatar3DBuilder";
+import { TIER_RIM, WORN } from "../../crew-figure";
 
 /**
  * Floor mode's crew (#420, #476): every agent is the same small figure, toned by its provider,
@@ -62,17 +63,7 @@ const mixRgb = (a: Rgb, b: Rgb, k: number): Rgb => [
 ];
 
 type AccentColour = "accent" | "steel" | "ink";
-/** Accessories worn on the body, and ones held in the right hand. */
-const WORN: Partial<Record<AgentRole, { part: Part; colour: AccentColour }[]>> = {
-  builder: [{ part: "neckerchief", colour: "accent" }],
-  reviewer: [{ part: "glasses", colour: "accent" }],
-  rebaser: [{ part: "collar", colour: "accent" }],
-  integrator: [{ part: "collar", colour: "accent" }],
-  pm: [
-    { part: "headset", colour: "accent" },
-    { part: "mic", colour: "ink" },
-  ],
-};
+/** Accessories held in the right hand; the worn ones come from crew-figure, shared with the Tower. */
 const HELD: Partial<Record<AgentRole, { part: Part; colour: AccentColour }[]>> = {
   rebaser: [{ part: "wrench", colour: "steel" }],
   integrator: [{ part: "wrench", colour: "steel" }],
@@ -328,13 +319,7 @@ export class Crew {
 
     // Crachá funcional de tier (L-01 / CORE / T1-C) ancorado no peito (y = 0.225)
     const accent = p.accent[f.agent.role];
-    const tierRimRgb: Rgb =
-      mem.tierKind === "reviewer_l01"
-        ? [0.22, 0.74, 0.97]
-        : mem.tierKind === "persistent"
-        ? [0.98, 0.8, 0.08]
-        : [0.2, 0.83, 0.6];
-    this.pool("rim", this.m.clay, { colours: true }).push(upper, tierRimRgb);
+    this.pool("rim", this.m.clay, { colours: true }).push(upper, TIER_RIM[mem.tierKind]);
     const badgeKey = `${mem.tierKind}:${mem.badgeLabel}`;
     this.pool("badge", this.tierBadge(mem.tierKind, mem.badgeLabel), {}, `badge:${badgeKey}`).push(
       upper,

@@ -21,6 +21,12 @@ export const POD_LABEL: Record<DiscoveryArea, string> = {
   security: "Security",
   bugs: "Bugs",
   docs: "Docs",
+  metodo: "Método",
+  rotinas: "Rotinas",
+  reserva1: "Posto",
+  reserva2: "Posto",
+  reserva3: "Posto",
+  reserva4: "Posto",
 };
 
 export const AREAS: readonly DiscoveryArea[] = Areas;
