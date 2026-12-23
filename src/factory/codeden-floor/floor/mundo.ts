@@ -5,7 +5,6 @@ import type { Rgb } from "../oklch";
 import type { WorkshopLayout } from "../scene/layout";
 import { type Kit, Pool, at, canvasOf } from "./kit";
 import { Lote, caixaRedonda, extrudar, tubo } from "./lote";
-import { Transito } from "./transito";
 import type { Tintas } from "./transporte";
 import type { FloorPalette } from "./palette";
 
@@ -55,24 +54,11 @@ export function montarCaminhao(g: Group, kit: Kit, t: Tintas, corVidro: Rgb): vo
   l.fechar(g, kit);
 }
 
-export function montarCarro(g: Group, kit: Kit, t: Tintas, pintura: MeshStandardMaterial): void {
-  const l = new Lote(), escuro = kit.matte([0.12, 0.16, 0.22], { roughness: 0.08, metalness: 0.5 }), W = 0.46, s = new Shape(), v = new Shape();
-  s.moveTo(-0.52, 0); s.lineTo(-0.52, 0.14); s.quadraticCurveTo(-0.52, 0.2, -0.45, 0.21); s.quadraticCurveTo(-0.32, 0.39, -0.14, 0.4); s.lineTo(0.06, 0.4); s.quadraticCurveTo(0.17, 0.38, 0.28, 0.22); s.quadraticCurveTo(0.5, 0.2, 0.53, 0.1); s.lineTo(0.53, 0); s.closePath();
-  l.poe(pintura, extrudar(s, W, 0.03, 12), 0, 0.09, 0);
-  v.moveTo(-0.37, 0.225); v.quadraticCurveTo(-0.28, 0.355, -0.14, 0.365); v.lineTo(0.05, 0.365); v.quadraticCurveTo(0.13, 0.35, 0.21, 0.225); v.closePath();
-  l.poe(escuro, extrudar(v, W + 0.012, 0.004, 10), 0, 0.09, 0);
-  l.caixa(t.tela, 0.02, 0.035, W - 0.12, 0.535, 0.2, 0, 0.008);
-  rodas(l, t, [-0.31, 0.32], W / 2 - 0.01, 0.1);
-  l.fechar(g, kit);
-}
-
 export class Mundo {
   readonly grupo = new Group();
   private readonly brilhos: Pool;
   private readonly fumaca: Pool;
   private readonly caminhao = new Group();
-  private readonly carros: Group[] = [];
-  private readonly rua: Transito;
   private readonly doca: { x: number; z: number };
   private partida = -1;
   private readonly chamine: Vector3;
@@ -80,9 +66,7 @@ export class Mundo {
 
   constructor(private readonly l: WorkshopLayout, private readonly p: FloorPalette, kit: Kit, private readonly tinta: Tintas, antes?: Mundo | null) {
     const { x0, x1, z0, z1 } = l.bounds, m = p.mundo, g = this.grupo;
-    // O galpão cresce com os carros na rua: cada um segue de onde estava, e o caminhão também.
-    const L = x1 + RUA.lateral - 1.6 - (x0 - MARGEM.esq + 0.9), carro = (mao: number, i: number, k: number, ritmo: number) => ({ s: (antes ? antes.rua.faixas[mao]!.carros[i]!.s / antes.rua.faixas[mao]!.L : k) * L, ritmo: ritmo * L });
-    this.rua = new Transito([{ L, esquinas: [], carros: [carro(0, 0, 0.13, 0.045), carro(0, 1, 0.87, 0.063)] }, { L, esquinas: [], carros: [carro(1, 0, 0.5, 0.054)] }]);
+    // O galpão cresce com o caminhão na rua: ele segue de onde estava.
     if (antes) this.partida = antes.partida;
     const X0 = x0 - MARGEM.esq, X1 = x1 + MARGEM.dir, Z0 = z0 - MARGEM.fundo, Z1 = z1 + MARGEM.frente, larg = X1 - X0, fundo = Z1 - Z0, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
     const cubo = kit.own(new BoxGeometry(1, 1, 1));
@@ -154,7 +138,6 @@ export class Mundo {
     montarCaminhao(this.caminhao, kit, this.tinta, m.vidro);
     this.caminhao.position.set(this.doca.x, 0, this.doca.z);
     g.add(this.caminhao);
-    for (const cor of [m.carros[0]!, m.carros[1]!, m.carros[2]!]) { const c = new Group(); montarCarro(c, kit, this.tinta, kit.matte(cor, { roughness: 0.3, metalness: 0.1 })); this.carros.push(c); g.add(c); }
 
     const plano = kit.own(new PlaneGeometry(1, 1)), textura = kit.canvasTexture(halo());
     const soma = kit.own(new MeshBasicMaterial({ map: textura, transparent: true, blending: AdditiveBlending, depthWrite: false }));
@@ -187,7 +170,6 @@ export class Mundo {
     const forca = (rgb: Rgb, k: number): Rgb => [rgb[0] * k * luz, rgb[1] * k * luz, rgb[2] * k * luz];
     for (const f of estado.focos) this.brilhos.push(disco(f.x, f.y, f.z, f.r), forca(f.cor, 0.5));
     this.dirigir(t, parado);
-    this.transito(t, parado);
     this.brilhos.end();
     this.fumaca.begin();
     if ((estado.ci || estado.quebrada) && !parado) for (let i = 0; i < 7; i++) {
@@ -207,18 +189,6 @@ export class Mundo {
     if (k < 0.6) { c.position.set(x + (ruaX - x) * avanca, 0, z + (fim - z) * sobe); c.rotation.y = curva * (Math.PI / 2); }
     else { c.position.set(ruaX + (x - ruaX) * volta, 0, z); c.rotation.y = 0; }
     if (this.p.dark && !some && k > 0) { const a = c.rotation.y, fx = c.position.x + Math.cos(a) * 3.3, fz = c.position.z - Math.sin(a) * 3.3; this.brilhos.push(disco(fx, 0.35, fz, 0.9), [1, 0.86, 0.6]); }
-  }
-  /** Carros na rua da frente: a mão de ida e a de volta. */
-  private transito(t: number, parado: boolean): void {
-    this.rua.andar(t, parado);
-    const { x0, x1, z1 } = this.l.bounds, de = x0 - MARGEM.esq + 0.9, ate = x1 + RUA.lateral - 1.6;
-    this.carros.forEach((c, i) => {
-      const volta = i === 1, f = this.rua.faixas[volta ? 1 : 0]!, s = f.carros[i >> 1]!.s, x = volta ? ate - s : de + s, ponta = Math.min(1, (Math.min(s, f.L - s) / f.L) * 16);
-      c.position.set(x, -0.02, z1 + RUA.centro + (volta ? -1 : 1) * RUA.largura * 0.25);
-      c.rotation.y = volta ? Math.PI : 0;
-      c.scale.setScalar(Math.max(0.001, ponta));
-      if (this.p.dark && ponta > 0.9) this.brilhos.push(disco(x + (volta ? -0.62 : 0.62), 0.16, c.position.z, 0.55), [0.75, 0.64, 0.44]);
-    });
   }
 
   /** Porta-paletes e volumes soltos: o fundo do galpão deixa de ser parede nua. */

@@ -1,4 +1,4 @@
-// O palco do mapa da holding. A cidade quase não muda: sombra do sol e sombra de contato são calculadas uma vez por vista, e só os carros e o balão pedem quadro.
+// O palco do mapa da holding. A cidade quase não muda: sombra do sol e sombra de contato são calculadas uma vez por vista, e só o balão pede quadro.
 import { ACESFilmicToneMapping, CanvasTexture, Mesh, MeshBasicMaterial, PCFShadowMap, PMREMGenerator, Raycaster, SRGBColorSpace, Scene, Vector2, Vector3, type WebGLRenderTarget, WebGLRenderer } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Acabamento } from "./acabamento";
@@ -22,7 +22,7 @@ export class MapaDaCidade {
   private readonly renderer: WebGLRenderer;
   private readonly cena = new Scene();
   private readonly rig = new CameraRig();
-  private readonly luzes = new Lights(4096);
+  private readonly luzes: Lights;
   private readonly acabamento: Acabamento;
   private readonly ambiente: WebGLRenderTarget;
   private readonly canvas = document.createElement("canvas");
@@ -46,6 +46,7 @@ export class MapaDaCidade {
     this.canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none";
     this.renderer = new WebGLRenderer({ canvas: this.canvas, antialias: false });
     casa.prepend(this.canvas);
+    this.luzes = new Lights(this.renderer, 4096);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -55,7 +56,7 @@ export class MapaDaCidade {
     this.cena.environment = this.ambiente.texture;
     this.cena.environmentIntensity = 0.14;
     sala.dispose(); forno.dispose();
-    this.cena.add(this.luzes.hemi, this.luzes.sun, this.luzes.sun.target, this.luzes.noturnas);
+    this.cena.add(this.luzes.hemi, this.luzes.sun, this.luzes.sun.target);
     this.acabamento = new Acabamento(this.renderer, this.cena, this.rig.camera, 0.42);
     this.solta = bindInput(this.canvas, this.rig, {
       moved: () => this.acordar(),
@@ -95,7 +96,7 @@ export class MapaDaCidade {
     return lista;
   }
 
-  /** Liga ou para os carros e o balão. Parada, a cidade só desenha quando alguém mexe nela. */
+  /** Liga ou para o balão. Parada, a cidade só desenha quando alguém mexe nela. */
   animar(sim: boolean): void { this.parado = !sim; this.acordar(); }
 
   enquadrar(): void { this.rig.fit(true); this.acordar(); }

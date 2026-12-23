@@ -1,4 +1,5 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/stage.ts
+import { Folego } from "./folego";
 import { Acabamento } from "./acabamento";
 import { canvasOf } from "./kit";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -49,7 +50,6 @@ export interface StageEvents {
   onFrame: (figures: readonly ScreenFigure[], pxPerUnit: number, width: number) => void;
 }
 
-const MAX_DPR = 1.6;
 /** A sombra do sol é refeita no máximo a esta taxa: quem anda, anda devagar. */
 const SOMBRA_FPS = 12;
 /** How long a lost context may take to come back before the view gives up on it. */
@@ -59,6 +59,8 @@ export const IDLE_FPS = 24;
 /** Ninguém olhando de perto: a fábrica continua viva, gastando menos da metade. */
 export const FPS_DESCANSO = 10;
 const DESCANSA_MS = 60_000;
+export const ESTILO_DA_TELA = "position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none";
+
 /** Quadros por segundo com a câmera parada: cheio enquanto alguém usa, em descanso sem foco na janela ou sem toque há um minuto. */
 export const ritmoDe = (semToqueMs: number, comFoco: boolean): number => (comFoco && semToqueMs < DESCANSA_MS ? IDLE_FPS : FPS_DESCANSO);
 
@@ -66,7 +68,7 @@ export class FloorStage {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new ThreeScene();
   private readonly rig = new CameraRig();
-  private readonly world = new FloorWorld();
+  private readonly world: FloorWorld;
   private content: StageContent | null = null;
   private framing = "";
   private focus: StoreyFocus = "both";
@@ -88,6 +90,7 @@ export class FloorStage {
   private readonly ambiente: WebGLRenderTarget;
   private readonly acabamento: Acabamento;
   private viewport = { width: 1, height: 1 };
+  private readonly folego = new Folego();
   /** Frames drawn, for the dev stats overlay. */
   drawn = 0;
   private timed = { ms: 0, frames: 0 };
@@ -105,7 +108,8 @@ export class FloorStage {
   ) {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
-    canvas.className = "absolute inset-0 block size-full touch-none select-none";
+    // Estilo próprio, e não classe: sem largura em CSS a tela sai do tamanho do desenho (1,6 vez maior) e as etiquetas descolam das caixas.
+    canvas.style.cssText = ESTILO_DA_TELA;
     canvas.dataset.testid = "factory-view-floor-canvas";
     this.canvas = canvas;
     try {
@@ -114,6 +118,7 @@ export class FloorStage {
       throw e instanceof Error ? e : new Error("WebGL is not available");
     }
     host.prepend(canvas);
+    this.world = new FloorWorld(this.renderer);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.shadowMap.enabled = true;
     // Soft: PCF with a blur radius (three folded its soft variant into this one).
@@ -327,6 +332,8 @@ export class FloorStage {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
+    if (!this.rig.moving) this.folego.descansa();
+    else if (this.last && this.folego.quadro(now - this.last)) this.measure();
     this.last = now;
     this.rig.step(dt);
     this.draw();
@@ -376,7 +383,7 @@ export class FloorStage {
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
     this.viewport = { width: w, height: h };
-    this.renderer.setPixelRatio(Math.min(MAX_DPR, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(this.folego.nitidez, window.devicePixelRatio || 1));
     this.renderer.setSize(w, h, false);
     this.acabamento.tamanho(w, h, this.renderer.getPixelRatio());
     this.rig.setViewport(w, h);

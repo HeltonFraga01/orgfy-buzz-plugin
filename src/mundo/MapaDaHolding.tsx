@@ -59,7 +59,7 @@ export function createHoldingViewComponent(ctx: Context, Torre: any) {
           "aria-label": `${v.torre ? "Holding" : v.nome}: ${situacaoDoPredio(v)}`,
         }, apontado === v.slug && h("strong", { style: { fontWeight: 650, marginRight: 6 } }, v.torre ? "Abrir a Torre" : `Entrar em ${v.nome}`), situacaoDoPredio(v)))),
       h("div", { style: { position: "absolute", right: 12, bottom: 12, zIndex: 6, display: "flex", gap: 6 } },
-        h("button", { type: "button", className: "of-btn", "aria-pressed": animado, "data-mapa-animar": "true", style: { background: "rgba(18,20,26,0.88)" }, title: animado ? "Parar os carros e o balão, para poupar bateria" : "Pôr os carros e o balão para andar", onClick: trocar }, animado ? "Pausar" : "Animar"),
+        h("button", { type: "button", className: "of-btn", "aria-pressed": animado, "data-mapa-animar": "true", style: { background: "rgba(18,20,26,0.88)" }, title: animado ? "Parar o balão, para poupar bateria" : "Pôr o balão para voar", onClick: trocar }, animado ? "Pausar" : "Animar"),
         h(BotaoDeTema, { naCena: true }),
         h("button", { type: "button", className: "of-btn", style: { background: "rgba(18,20,26,0.88)" }, title: "Enquadrar a cidade inteira", onClick: () => palco.current?.enquadrar() }, "⤢ Fit")));
   }

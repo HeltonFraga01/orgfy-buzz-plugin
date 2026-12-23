@@ -60,7 +60,7 @@ export interface FloorPalette {
   /** Base das máquinas do CI e a faixa pintada na parede. */
   maquina: Rgb;
   rodape: Rgb;
-  mundo: { grama: Rgb; terra: Rgb; asfalto: Rgb; calcada: Rgb; guia: Rgb; carros: Rgb[]; parede: Rgb; vidro: Rgb; tronco: Rgb; folhas: Rgb[]; predioA: Rgb; predioB: Rgb; predioC: Rgb; lampada: Rgb };
+  mundo: { grama: Rgb; terra: Rgb; asfalto: Rgb; calcada: Rgb; guia: Rgb; parede: Rgb; vidro: Rgb; tronco: Rgb; folhas: Rgb[]; predioA: Rgb; predioB: Rgb; predioC: Rgb; lampada: Rgb };
 }
 
 const ok = (l: number, c: number, h: number): Rgb => oklchToSrgb(l, c, h);
@@ -131,9 +131,9 @@ export function readPalette(
     maquina: ok(0.52, 0.085, 214),
     rodape: ok(0.46, 0.022, 255),
     mundo: {
-      grama: ok(0.55, 0.115, 145), terra: ok(0.45, 0.055, 48), asfalto: ok(0.43, 0.03, 268), calcada: ok(0.8, 0.01, 240), guia: ok(0.9, 0.006, 240), carros: [ok(0.62, 0.15, 30), ok(0.93, 0.005, 240), ok(0.55, 0.11, 245)], parede: ok(0.86, 0.02, 215), vidro: ok(0.35, 0.05, 240), tronco: ok(0.42, 0.05, 55),
+      grama: ok(0.55, 0.115, 145), terra: ok(0.45, 0.055, 48), asfalto: ok(0.43, 0.03, 268), calcada: ok(0.8, 0.01, 240), guia: ok(0.9, 0.006, 240), parede: ok(0.86, 0.02, 215), vidro: ok(0.35, 0.05, 240), tronco: ok(0.42, 0.05, 55),
       folhas: [ok(0.55, 0.1, 145), ok(0.6, 0.11, 132), ok(0.5, 0.08, 165), ok(0.7, 0.13, 78)],
-      predioA: ok(0.5, 0.05, 220), predioB: ok(0.72, 0.045, 75), predioC: ok(0.6, 0.04, 170), lampada: ok(0.86, 0.12, 75),
+      predioA: ok(0.5, 0.05, 220), predioB: ok(0.72, 0.045, 75), predioC: ok(0.6, 0.04, 170), lampada: ok(0.91, 0.075, 77),
     },
   };
 }

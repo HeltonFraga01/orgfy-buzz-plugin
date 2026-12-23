@@ -2,7 +2,7 @@
 import { CanvasTexture, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from "three";
 import { type Kit, canvasOf } from "../codeden-floor/floor/kit";
 import { Lote, tubo } from "../codeden-floor/floor/lote";
-import { acaso, montarCarro } from "../codeden-floor/floor/mundo";
+import { acaso } from "../codeden-floor/floor/mundo";
 import type { FloorPalette } from "../codeden-floor/floor/palette";
 import type { Tintas } from "../codeden-floor/floor/transporte";
 import { srgbToHex } from "../codeden-floor/oklch";
@@ -31,7 +31,6 @@ function letreiro(p: FloorPalette, texto: string): HTMLCanvasElement {
 /** Tudo em volta da Torre. `y` do chão é o topo do pódio. */
 export class CenarioDaTorre {
   readonly grupo = new Group();
-  private readonly carros: Group[] = [];
   constructor(p: FloorPalette, kit: Kit, t: Tintas, W: number, D: number, alturaTotal: number, escuro: boolean) {
     const g = this.grupo, m = p.mundo, l = new Lote(), Y = -0.28;
     const grama = kit.matte(m.grama, { roughness: 1 }), terra = kit.matte(m.terra, { roughness: 1 }), praca = kit.matte(m.calcada, { roughness: 0.85 }), junta = kit.matte(m.guia, { roughness: 0.85 }), asfalto = kit.matte(m.asfalto, { roughness: 0.95 }), sinal = kit.matte([0.96, 0.96, 0.94], { roughness: 0.9 });
@@ -79,15 +78,5 @@ export class CenarioDaTorre {
     placa.position.set(1, topo + 0.88, -D / 2 + 0.12);
     placa.renderOrder = 3;
     g.add(placa);
-    m.carros.forEach((cor, i) => { const c = new Group(); montarCarro(c, kit, t, kit.matte(cor, { roughness: 0.3, metalness: 0.1 })); c.scale.setScalar(1.95); c.userData = { de: x0 + 1.6, ate: rx - 2.6, z: rz, i }; this.carros.push(c); g.add(c); });
-  }
-
-  desenhar(t: number, parado: boolean): void {
-    for (const c of this.carros) {
-      const { de, ate, z, i } = c.userData as { de: number; ate: number; z: number; i: number }, volta = i === 1, k = ((parado ? 0 : t * (0.04 + i * 0.008)) + 0.12 + i * 0.36) % 1;
-      c.position.set(volta ? ate - k * (ate - de) : de + k * (ate - de), -0.29, z + (volta ? -0.78 : 0.78));
-      c.rotation.y = volta ? Math.PI : 0;
-      c.scale.setScalar(Math.max(0.001, 1.95 * Math.min(1, Math.min(k, 1 - k) * 14)));
-    }
   }
 }

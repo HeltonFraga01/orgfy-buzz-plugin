@@ -7,6 +7,7 @@ import {
   type Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  type WebGLRenderer,
 } from "three";
 import { floorSeats, WALL_H, type WorkshopLayout } from "../scene/layout";
 import { LOOKOUT_WALL_H, type LookoutLayout, SLAB_H } from "../scene/lookout";
@@ -20,6 +21,7 @@ import { tipColour } from "./figure-look";
 import type { FigureFrame } from "./frames";
 import { clear, colour, Kit, Pool } from "./kit";
 import { dimTree, Lights } from "./lights";
+import { pendurar } from "./luminarias";
 import { buildChute, buildLookout, lookoutKey } from "./lookout";
 import { FloorMotion } from "./motion";
 import type { FloorPalette } from "./palette";
@@ -56,7 +58,7 @@ const WINDOW_GAP = 0.34;
 
 export class FloorWorld {
   readonly root = new Group();
-  readonly lights = new Lights();
+  readonly lights: Lights;
   readonly crew = new Crew();
   private readonly workshop = new Group();
   private readonly hall = new Group();
@@ -93,14 +95,14 @@ export class FloorWorld {
   /** Figures drawn this frame. */
   frames: FigureFrame[] = [];
 
-  constructor() {
+  constructor(renderer: WebGLRenderer) {
+    this.lights = new Lights(renderer);
     this.workshop.add(this.hall, this.props);
     this.lookoutRoot.add(this.lookout);
     this.root.add(
       this.lights.hemi,
       this.lights.sun,
       this.lights.sun.target,
-      this.lights.noturnas,
       this.workshop,
       this.lookoutRoot,
       this.chute,
@@ -145,11 +147,12 @@ export class FloorWorld {
       this.mundo = new Mundo(layout, palette, this.hallKit, cores, this.mundo);
       this.transporte = new Transporte(layout, palette, this.hallKit, cores);
       this.hall.add(this.mundo.grupo, this.transporte.grupo);
+      pendurar(this.hall, this.hallKit, palette, layout.bounds, WALL_H);
       this.crew.setPalette(palette);
       this.lit.workshop = -1;
     }
     const b = layout.bounds;
-    this.lights.set([...this.boxes("both"), { x0: b.x0 - MARGEM.esq, x1: b.x1 + MARGEM.dir, y0: 0, y1: 5, z0: b.z0 - MARGEM.fundo, z1: b.z1 + MARGEM.frente }], palette, scene.stopped);
+    this.lights.set([...this.boxes("both"), { x0: b.x0 - MARGEM.esq, x1: b.x1 + MARGEM.dir, y0: 0, y1: 5, z0: b.z0 - MARGEM.fundo, z1: b.z1 + MARGEM.frente }], palette, scene.stopped, this.boxes("both"));
     if (this.naMain >= 0 && scene.esteira.naMainHoje > this.naMain) this.mundo?.parte(t);
     this.naMain = scene.esteira.naMainHoje;
     this.windowMat.color.set(0xffffff);
