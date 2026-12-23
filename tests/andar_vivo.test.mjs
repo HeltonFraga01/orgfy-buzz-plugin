@@ -165,6 +165,14 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual(maquinaDe(andar("orgfy/lumen-iptv", "rodando", [])), { main: "PR 1" }, "a main dos outros repositórios usa o runner dos PRs");
   });
 
+  it("a equipe inteira aparece: quem não programa tem posto no Mirante", () => {
+    const papeis = ["infra", "coo", "arquiteto", "cron", "seguranca", "ceo", "prompts", "frontend", "oraculo", "backend", "release", "pesquisa", "po", "qa", "growth", "revisor_metodo"];
+    const agentes = papeis.map((papel, i) => ({ agentKey: `agente-${String(i).padStart(2, "0")}`, pubkey: String(i).padStart(64, "0"), name: `OrgFy ${papel}`, papel, model: "m", provider: "p", running: true, inBuzz: true }));
+    const st = { ...status([]), tenantManifest: { nome: "OrgFy", agentes } }, a = adaptStatusFor3D(st, [], undefined, null);
+    assert.equal(cena(st).scene.agents.length, papeis.length);
+    assert.ok(a.lookoutPods.some((p) => p.label === "MÉTODO") && a.lookoutPods.some((p) => p.label === "ROTINAS"));
+  });
+
   it("giroflex: vermelho com PR reprovado ou main quebrada, verde com aprovado", () => {
     const c = (lugar, cor) => ({ lugar, cor });
     assert.deepEqual(giroflex([c("conserto", "vermelho"), c("aprovado", "verde")], "verde"), { conserto: "vermelho", semaforo: "verde" });

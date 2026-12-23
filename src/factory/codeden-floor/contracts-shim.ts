@@ -11,6 +11,12 @@ export const DISCOVERY_AREAS = [
   "security",
   "bugs",
   "docs",
+  "metodo",
+  "rotinas",
+  "reserva1",
+  "reserva2",
+  "reserva3",
+  "reserva4",
 ] as const;
 export type DiscoveryArea = (typeof DISCOVERY_AREAS)[number];
 export const DiscoveryArea = DISCOVERY_AREAS;
@@ -187,6 +193,12 @@ export const AREA_LABEL: Record<DiscoveryArea, string> = {
   security: "Security",
   bugs: "Bugs",
   docs: "Docs",
+  metodo: "Método",
+  rotinas: "Rotinas",
+  reserva1: "Posto",
+  reserva2: "Posto",
+  reserva3: "Posto",
+  reserva4: "Posto",
 };
 
 export function drainText(drain: number | NonNullable<FactoryStatus["drain"]>): string {

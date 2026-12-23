@@ -36,7 +36,7 @@ export const BOOTH = { w: 2.4, d: 2, h: 0.3 } as const;
 /** Starting seats are laid out for at most this agent limit; growth still adds rows past it. */
 export const MAX_START_LIMIT = 32;
 /** The area reviewers' places: one per review area, at their pods on the Lookout storey. */
-const AREA_SEATS = 8;
+const AREA_SEATS = 14;
 
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
