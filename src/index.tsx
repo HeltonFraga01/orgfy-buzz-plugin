@@ -2469,7 +2469,7 @@ export function apply(ctx: Context) {
 }
 export { andarVivo } from "./overview/verdade";
 export { adaptStatusFor3D } from "./factory/codeden-floor/Floor3DCanvas";
-export { CABEM, caixasNoLugar, numerosDaLinha, placas } from "./factory/codeden-floor/scene/esteira";
+export { CABEM, FAIXAS_CI, caixasNoLugar, maquinas, numerosDaLinha, placas } from "./factory/codeden-floor/scene/esteira";
 export { workshopLayout } from "./factory/codeden-floor/scene/layout";
 export { sceneOf, sceneSummary } from "./factory/codeden-floor/scene/scene-model";
 export { Carregadores } from "./factory/codeden-floor/floor/carregadores";

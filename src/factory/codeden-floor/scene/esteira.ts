@@ -4,9 +4,10 @@ import { DESK, FRENTE, faixaDaEsteira } from "./layout";
 import type { TipoCard } from "./tipos";
 
 export type LugarCaixa = "ideia" | "pronto" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
+export type FaixaCi = "main" | "prs";
 export type CorCaixa = "papel" | "espera" | "rodando" | "verde" | "vermelho";
 /** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. `rotulo` troca o número na etiqueta. `tipo` é o do card, também quando a caixa é o PR dele. */
-export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; tipo?: TipoCard | null; urgente?: boolean }
+export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; faixa?: FaixaCi; tipo?: TipoCard | null; urgente?: boolean }
 export interface Esteira {
   caixas: Caixa[];
   ideias: number;
@@ -18,8 +19,12 @@ export interface Esteira {
   parada: boolean;
 }
 
-/** Quantas rodadas o servidor aceita ao mesmo tempo: `capacity` em `/data/config.yml` do runner do Forgejo. Mudou lá, muda aqui. */
-export const VAGAS_CI = 2;
+/** Vagas de cada runner do Forgejo: `capacity` nas stacks `orgfy-ci-main` e `orgfy-forgejo-runner`. Mudou lá, muda aqui. */
+export const FAIXAS_CI: Record<FaixaCi, number> = { main: 1, prs: 2 };
+export const VAGAS_CI = FAIXAS_CI.main + FAIXAS_CI.prs;
+/** Só a main do orgfy tem runner próprio; a dos outros repositórios usa o dos PRs. */
+export const faixaDoCi = (c: Pick<Caixa, "id">): FaixaCi => (c.id === "main:orgfy/orgfy" ? "main" : "prs");
+export const noCiAgora = (e: Pick<Esteira, "caixas">, faixa: FaixaCi): number => e.caixas.filter((c) => c.lugar === "rodando" && (c.faixa ?? "prs") === faixa).length;
 export const ESTEIRA_VAZIA: Esteira = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
 export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: "Pronto para um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
 /** Quantas caixas cada lugar desenha; o resto aparece só no número da placa. */
@@ -40,8 +45,12 @@ const FUNDO = -(FRENTE + 0.35);
 export const ESTANTE = { porAndar: 7, andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
 export const fimDaEstante = (l: WorkshopLayout): number => Math.min(-FRENTE - 0.15, l.bounds.z0 + 0.35 + ESTANTE.porAndar * ESTANTE.passo);
 
-/** As máquinas do CI, uma atrás da outra: uma por vaga do servidor. */
-export const maquinas = (l: WorkshopLayout): Point[] => Array.from({ length: VAGAS_CI }, (_, i) => ({ x: meio(l, "ci"), z: FUNDO - 0.15 - i * 1.3 }));
+/** As máquinas do CI: a coluna da esquerda é só da main; a da direita, dos PRs. */
+export const maquinas = (l: WorkshopLayout): (Point & { faixa: FaixaCi; nome: string })[] => Array.from({ length: VAGAS_CI }, (_, i) => {
+  const pr = i - FAIXAS_CI.main, faixa: FaixaCi = pr < 0 ? "main" : "prs";
+  const daMain = faixa === "main";
+  return { x: meio(l, "ci") + (daMain ? -0.85 : 0.85), z: FUNDO - 0.15 - (daMain ? i : pr) * 1.3, faixa, nome: daMain ? "MAIN" : `PR ${pr + 1}` };
+});
 
 /** Onde fica a caixa `i` de um lugar: chão, esteira, máquina ou mesa. */
 export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): { x: number; y: number; z: number } {
@@ -61,10 +70,12 @@ export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): {
 
 /** Cada caixa desenhada com o seu ponto, na ordem recebida. */
 export function caixasNoLugar(l: WorkshopLayout, caixas: readonly Caixa[]): { caixa: Caixa; x: number; y: number; z: number }[] {
-  const usados = new Map<LugarCaixa, number>();
+  const usados = new Map<string, number>();
   return caixas.flatMap((caixa) => {
-    const i = usados.get(caixa.lugar) || 0;
-    usados.set(caixa.lugar, i + 1);
+    const faixa = caixa.lugar === "rodando" ? caixa.faixa ?? "prs" : null, chave = faixa ? `ci:${faixa}` : caixa.lugar, n = usados.get(chave) || 0;
+    usados.set(chave, n + 1);
+    if (faixa && n >= FAIXAS_CI[faixa]) return [];
+    const i = faixa === "prs" ? FAIXAS_CI.main + n : n;
     return i < CABEM[caixa.lugar] ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, i) }] : [];
   });
 }

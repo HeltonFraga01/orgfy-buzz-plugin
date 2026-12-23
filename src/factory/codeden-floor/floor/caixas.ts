@@ -166,7 +166,7 @@ export class Caixas {
     // CI: o leitor varre a caixa enquanto os testes rodam.
     const vagas = maquinas(l);
     vagas.forEach((m, i) => {
-      const cheia = [...this.linha.cena.values()].some((c) => c.onde === "ci" && c.caixa.lugar === "rodando" && Math.abs(c.pos.z - m.z) < 0.2);
+      const cheia = [...this.linha.cena.values()].some((c) => c.onde === "ci" && c.caixa.lugar === "rodando" && Math.hypot(c.pos.x - m.x, c.pos.z - m.z) < 0.2);
       this.girar(m.x + 0.5, 1.16, m.z, cheia ? p.lamp.amber : null, p.steel, giro + i, 0.7);
       this.brilho.push(bloco(m.x, 0.985, m.z + 0.36, 1.0, 0.045, 0.012), cheia ? p.lamp.amber : [p.lane[0] * 0.35, p.lane[1] * 0.35, p.lane[2] * 0.35]);
       if (!cheia) return;

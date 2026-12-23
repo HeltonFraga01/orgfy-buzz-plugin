@@ -19,7 +19,7 @@ import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
 import { corDoTipo, nomeDoTipo } from "./scene/tipos";
-import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, VAGAS_CI } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, FAIXAS_CI } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -166,8 +166,8 @@ export function adaptStatusFor3D(
     stages.building.push(cartao(demoItem, "building", primaryExec.key));
   }
   // A caixa da demonstração precisa de uma máquina: com todas ocupadas, a última de verdade sai da tela só enquanto ela está lá.
-  const ocupadas = real.caixas.filter((c) => c.lugar === "rodando");
-  const reais = passo?.caixa?.lugar === "rodando" ? real.caixas.filter((c) => c.lugar !== "rodando" || ocupadas.indexOf(c) < VAGAS_CI - 1) : real.caixas;
+  const ocupadas = real.caixas.filter((c) => c.lugar === "rodando" && c.faixa !== "main");
+  const reais = passo?.caixa?.lugar === "rodando" ? real.caixas.filter((c) => ocupadas.indexOf(c) < FAIXAS_CI.prs - 1) : real.caixas;
   const esteira: Esteira = {
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
