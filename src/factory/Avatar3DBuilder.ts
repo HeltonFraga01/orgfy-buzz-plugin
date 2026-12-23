@@ -1,6 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a — personagens da Torre e da Sala do Conselho: o nível e a
 // figura única do crew-figure, a mesma da Fábrica.
 
+import { aparenciaSorteada } from "../mundo/aparencias";
 import type * as THREE from "three";
 import type { Kit } from "./codeden-floor/floor/kit";
 import { buildCrewFigure } from "./crew-figure";
@@ -54,7 +55,7 @@ export function buildCustomAvatar3D(
       tierKind: tier.tierKind,
       badgeLabel: tier.badgeLabel,
       semente: input.name,
-      aparencia: input.aparencia,
+      aparencia: input.aparencia ?? aparenciaSorteada(input.name),
     },
     { seatHeight: opts?.seatHeight ?? 0.45, scale: opts?.scale ?? 1.05 }
   );

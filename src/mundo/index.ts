@@ -1,6 +1,6 @@
 // A porta única do mundo OrgFy. Quem desenha empresa, fábrica ou cidade importa daqui; o manual é `docs/MANUAL_DO_MUNDO.md`.
 /** Sobe a cada mudança que se vê. Toda empresa usa este código, então a versão nova chega a todas na mesma instalação. */
-export const MUNDO_VERSAO = 4;
+export const MUNDO_VERSAO = 5;
 
 /** Cor e luz: `readPalette` segue o tema do aplicativo. */
 export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/palette";
@@ -13,7 +13,7 @@ export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/coded
 export { Robos } from "../factory/codeden-floor/floor/robo";
 /** Agentes: o registro das aparências e o contrato de um pacote. */
 export { crewGeometry } from "../factory/codeden-floor/floor/crew-geometry";
-export { APARENCIA_PADRAO, type Aparencia, aparenciaDe, aparencias, registrarAparencia } from "./aparencias";
+export { APARENCIA_PADRAO, VARIANTES, type Aparencia, aparenciaDe, aparenciaSorteada, aparencias, registrarAparencia, varianteDe } from "./aparencias";
 export { poseAt, sinalDe } from "../factory/codeden-floor/floor/figure-look";
 /** Claro, entardecer e noite. */
 export { TEMAS, aoMudarTema, escolhaDeTema, temaAtual, temaDoApp, trocarTema } from "./tema";
@@ -27,8 +27,11 @@ export { MapaDaCidade } from "../factory/codeden-floor/floor/mapa";
 export { naMainDaHolding, situacaoDoPredio } from "./MapaDaHolding";
 /** Entorno enxuto da fábrica: rua, doca e umas árvores. */
 export { MARGEM, Mundo, RUA } from "../factory/codeden-floor/floor/mundo";
-/** Quantas vagas cada baia tem agora, e o trânsito de quem roda na rua. */
+/** Quantas vagas cada baia tem agora. */
 export { REGRA, vagasPara, type Vagas } from "../factory/codeden-floor/scene/vagas";
-export { Transito, type Faixa } from "../factory/codeden-floor/floor/transito";
 /** Painel por cima da cena. */
 export { cartoesVivos, painelVivo } from "../factory/codeden-floor/PainelVivo";
+export { type Pessoa, colunaDaEquipe, emOrdem, equipeAoVivo, fraseDoPasso, haQuanto, prenderNaCena, rostosNaCena, semCobrir } from "./EquipeAoVivo";
+export { botaoDaCena, colunaDeBotoes } from "./BotaoDaCena";
+export { Luminarias, luminariasDe, pontosDeLuz } from "../factory/codeden-floor/floor/luminarias";
+export { Folego, NITIDEZ } from "../factory/codeden-floor/floor/folego";

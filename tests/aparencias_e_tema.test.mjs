@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Matrix4 } from "three";
-import { APARENCIA_PADRAO, aparenciaDe, aparencias, crewGeometry, poseAt, registrarAparencia, sinalDe, temaAtual, temaDoApp, trocarTema } from "../plugin.js";
+import { APARENCIA_PADRAO, aparenciaDe, aparenciaSorteada, aparencias, crewGeometry, poseAt, registrarAparencia, sinalDe, temaAtual, temaDoApp, trocarTema, varianteDe } from "../plugin.js";
 
 const PAPEIS = ["builder", "reviewer", "rebaser", "integrator", "scout", "area", "pm"], ESTADOS = ["working", "thinking", "approval", "blocked", "failed", "done", "idle"];
 const cor = [0.5, 0.5, 0.5], paleta = { ink: cor, paper: cor, steel: cor, glass: cor };
@@ -48,6 +48,18 @@ describe("Aparência é pacote", () => {
     const g = crewGeometry(), motivos = ["ci", "conflicts", "turn", "person", "agent"];
     for (const [e, on] of [...ESTADOS.filter((x) => x !== "blocked" && x !== "working").map((x) => [x, null]), ...motivos.map((m) => ["blocked", m])]) { const s = sinalDe(e, on); assert.ok(s && g[`icon:${s}`], `${e} ${on ?? ""}`); }
     assert.deepEqual([sinalDe("idle", null), sinalDe("thinking", null), sinalDe("working", null)], ["chair", "lupa", null]);
+  });
+
+  it("todo personagem veste as seis variantes sem pedir peça que não tem", () => {
+    for (const ap of aparencias()) { const pecas = ap.pecas(); for (let variante = 0; variante < 6; variante++) for (const p of desenhar(ap, { status: "idle", papel: "builder", variante })) assert.ok(pecas[p.peca], `${ap.id}:${variante} sem ${p.peca}`); }
+  });
+
+  it("quem não escolheu ganha sempre o mesmo personagem, e a equipe de hoje sai variada e sem gêmeos", () => {
+    const equipe = ["Atlas", "Bento", "Bento Arquiteto", "Cron", "Hugo", "Iris", "Lia", "Livia", "Oráculo", "Otto", "Ravi", "Sol", "Sol PO", "Teo", "Val", "Vera"].map((n) => aparenciaSorteada(`OrgFy ${n}`));
+    assert.deepEqual(equipe[6], aparenciaSorteada("OrgFy Lia"));
+    assert.equal(new Set(equipe).size, equipe.length);
+    assert.equal(new Set(equipe.map((e) => aparenciaDe(e).id)).size, 4);
+    assert.deepEqual([aparenciaDe("mago:3").id, varianteDe("mago:3"), varianteDe("mago"), varianteDe("mago:x")], ["mago", 3, 0, 0]);
   });
 
   it("nome desconhecido ou vazio usa a padrão, e o agente nunca some", () => {

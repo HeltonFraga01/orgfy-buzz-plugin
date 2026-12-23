@@ -2268,11 +2268,11 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(bundle.includes("data-floor3d-speech-layer"), "Camada de balões de fala 3D deve estar no bundle");
     assert.ok(bundle.includes("data-floor3d-speech-bubble"), "Balões de fala individuais ancorados no 3D devem estar no bundle");
     assert.ok(bundle.includes("data-floor3d-open-response"), "Botão Abrir resposta no balão 3D deve estar no bundle");
-    assert.ok(bundle.includes("Abrir resposta ↗"), "CTA Abrir resposta ↗ deve estar no bundle");
+    assert.ok(bundle.includes("Abrir resposta"), "a resposta pronta abre pelo painel da equipe");
     assert.ok(bundle.includes("Resposta pronta no chat do Buzz"), "Estado concluído do balão 3D deve estar no bundle");
     const floorSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "codeden-floor", "Floor3DCanvas.tsx"), "utf8");
     assert.ok(floorSrc.includes("onOpenTurnInSideChat"), "Floor3DCanvas deve aceitar onOpenTurnInSideChat para abrir a resposta exata");
-    assert.ok(floorSrc.includes("positionBubblesRef.current(figures)"), "FloorStage onFrame deve posicionar balões diretamente via DOM sem re-render");
+    assert.ok(floorSrc.includes("positionBubblesRef.current(figures, px)"), "FloorStage onFrame deve posicionar balões diretamente via DOM sem re-render");
   });
 
   test("v17.9: Resposta do Question Card posta mensagem real Kind 9 no DM/thread via session.messages.send/reply", async () => {
@@ -2402,7 +2402,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
     const floorSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "codeden-floor", "Floor3DCanvas.tsx"), "utf8");
     assert.ok(floorSrc.includes("status.andar"), "Andar 3D deve desenhar a linha do Forgejo; a regra é testada em tests/andar_vivo.test.mjs");
-    assert.ok(floorSrc.includes("const placed: Array<"), "positionBubbles deve resolver colisão entre balões de agentes vizinhos");
+    assert.ok(floorSrc.includes("prenderNaCena("), "rostos e etiquetas não se cobrem; a regra é testada em tests/equipe_ao_vivo.test.mjs");
 
     const telSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "buzz-live-telemetry.ts"), "utf8");
     assert.ok(telSrc.includes("turnsByPubkey"), "buzz-live-telemetry deve preservar todos os turnos simultâneos em turnsByPubkey");
@@ -2915,7 +2915,7 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     assert.ok(!av.includes("ear.position.set(sx, 0.01, 0)"), "Avatar3DBuilder não deve mais renderizar cubos pretos soltos nas orelhas");
     assert.ok(!av.includes("crownMesh.rotation.y"), "Avatar3DBuilder não deve mais renderizar cubo amarelo giratório flutuando na cabeça da Iris");
     assert.ok(bundle.includes("data-floor3d-open-activity"), "bundle deve conter botão de atividade no balão do Floor3D");
-    assert.ok(bundle.includes("data-boardroom-open-activity"), "bundle deve conter botão de atividade no balão do Boardroom3D");
+    assert.ok(fs.readFileSync(path.resolve(__dirname, "src/factory/Boardroom3DCanvas.tsx"), "utf8").includes("equipeAoVivo(h, {"), "a Sala usa o mesmo painel da Fábrica");
     assert.ok(bundle.includes("data-floor3d-popover-activity"), "bundle deve conter botão Atividade no popover do Floor3D");
     assert.ok(bundle.includes("data-boardroom-popover-activity"), "bundle deve conter botão Atividade no popover do Boardroom3D");
   });

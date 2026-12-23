@@ -30,7 +30,7 @@ import type { FloorPalette } from "./palette";
 import { shadowCanvas, tierBadgeCanvas } from "./textures";
 import { resolveAvatarTierBadge, type AvatarTierKind } from "../../Avatar3DBuilder";
 import { TIER_RIM } from "../../crew-figure";
-import { type Aparencia, type Material as Acabamento, aparenciaDe } from "../../../mundo/aparencias";
+import { type Aparencia, type Material as Acabamento, aparenciaDe, varianteDe } from "../../../mundo/aparencias";
 import { JEITO, materiaisDaFigura } from "../../../mundo/aparencias/materiais";
 
 /**
@@ -246,7 +246,7 @@ export class Crew {
     });
     pose = this.moving(f, pose, t);
     const ap = aparenciaDe(f.agent.aparencia);
-    const momento = { t, status, semente: f.agent.seed, papel: f.agent.role, parado: still, carregando: Boolean(f.carry) || f.stamping, passada: f.stride, mesa: f.desk && f.stride === null, sentado: false };
+    const momento = { t, status, semente: f.agent.seed, papel: f.agent.role, variante: varianteDe(f.agent.aparencia), parado: still, carregando: Boolean(f.carry) || f.stamping, passada: f.stride, mesa: f.desk && f.stride === null, sentado: false };
     pose = ap.posar?.(pose, momento) ?? pose;
     if (mem.from && !still && t - mem.since < POSE_EASE_S)
       pose = blendPose(mem.from, pose, (t - mem.since) / POSE_EASE_S);

@@ -17,6 +17,8 @@ export interface Momento {
   status: FigureStatus;
   semente: string;
   papel: AgentRole;
+  /** Cor e corte escolhidos dentro do pacote, de 0 a 5. */
+  variante?: number;
   /** Sem movimento: preferência do sistema ou fábrica parada. */
   parado: boolean;
   /** Mãos ocupadas com caixa ou papel. */

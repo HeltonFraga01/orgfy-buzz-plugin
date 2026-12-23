@@ -1100,8 +1100,8 @@ export function createHoldingTower3DComponent(ctx: Context) {
       (scene as any).environmentIntensity = 0.14;
       envScene.dispose();
 
-      const lights = new Lights();
-      scene.add(lights.hemi, lights.sun, lights.sun.target, lights.noturnas);
+      const lights = new Lights(renderer);
+      scene.add(lights.hemi, lights.sun, lights.sun.target);
       lights.set([{ x0: -13, x1: 13.4, y0: -0.4, y1: totalH + 2, z0: -10.6, z1: 11 }], palette, false);
       lights.sun.shadow.bias = -0.0008;
       lights.sun.shadow.normalBias = 0.055;
@@ -2149,7 +2149,6 @@ export function createHoldingTower3DComponent(ctx: Context) {
           sp.sprite.scale.set(0.68 * pulse, 0.46 * pulse, 1);
         }
 
-        cenario.desenhar(t, semMovimento);
         const agora = performance.now(), refazer = agora - ultimaSombra > 90;
         if (refazer) ultimaSombra = agora;
         renderer.shadowMap.needsUpdate = refazer;

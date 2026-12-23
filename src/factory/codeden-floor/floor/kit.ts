@@ -13,6 +13,7 @@ import {
   Vector3,
 } from "three";
 import type { Rgb } from "../oklch";
+import { iluminavel } from "./luminarias";
 
 /**
  * Small Three.js helpers for Floor mode (#420): a kit that remembers every geometry, material
@@ -30,7 +31,7 @@ export class Kit {
 
   /** Keeps `thing` to dispose of later, and returns it. */
   own<T extends Disposable>(thing: T): T {
-    this.owned.add(thing);
+    this.owned.add(iluminavel(thing));
     return thing;
   }
 

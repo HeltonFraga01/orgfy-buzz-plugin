@@ -4,6 +4,8 @@
 // a figura única do crew-figure, a mesma do Andar 3D.
 
 import { createBotaoDeTema } from "../mundo/BotaoDeTema";
+import { botaoDaCena, colunaDeBotoes, telaCheia } from "../mundo/BotaoDaCena";
+import { type Pessoa, acoesDoBuzz, colunaDaEquipe, equipeAoVivo, prenderNaCena, rostosNaCena } from "../mundo/EquipeAoVivo";
 import { aoMudarTema } from "../mundo/tema";
 import * as THREE from "three";
 import type { Context } from "@buzz/author";
@@ -50,15 +52,7 @@ interface BoardroomCompletedTurn {
 
 const BOARDROOM_BUBBLE_TTL_MS = 3 * 60 * 1000;
 
-function fmtBoardroomClock(tsMs?: number | null): string {
-  if (!tsMs || !Number.isFinite(tsMs)) return "0s";
-  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
-  if (diffSec < 60) return `${diffSec}s`;
-  const mins = Math.floor(diffSec / 60);
-  const rem = diffSec % 60;
-  if (mins < 60) return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
-  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
-}
+type Conselheiro = Pessoa<LiveAgentTurn> & { agentKey: string; pubkey: string };
 
 function fmtBoardroomElapsed(tsMs?: number | string | null): string {
   if (!tsMs) return "—";
@@ -522,7 +516,8 @@ export function createBoardroom3DComponent(ctx: Context) {
   return function Boardroom3DCanvas(props: Boardroom3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
     const mountRef = React.useRef<HTMLDivElement | null>(null);
-    const bubbleNodesRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
+    const bubbleNodesRef = React.useRef<Map<string, HTMLElement>>(new Map());
+    const [painelAberto, setPainelAberto] = React.useState(true);
     const prevActiveByPubkeyRef = React.useRef<Record<string, LiveAgentTurn>>({});
     const cameraStateRef = React.useRef<{
       initialized: boolean;
@@ -681,9 +676,9 @@ export function createBoardroom3DComponent(ctx: Context) {
       container.appendChild(renderer.domElement);
 
       // Iluminação oficial CodeDen (Hemisphere + Sol com sombras suaves)
-      const lights = new Lights();
-      scene.add(lights.hemi, lights.sun, lights.sun.target, lights.noturnas);
-      lights.set([{ x0: -6.2, x1: 6.2, y0: 0, y1: 3.8, z0: -4.2, z1: 4.2 }], palette, false);
+      const lights = new Lights(renderer), sala = [{ x0: -6.2, x1: 6.2, y0: 0, y1: 3.8, z0: -4.2, z1: 4.2 }];
+      scene.add(lights.hemi, lights.sun, lights.sun.target);
+      lights.set(sala, palette, false, sala);
 
       // Luz de preenchimento suave quente vinda da tela/mesa
       const accentFill = new THREE.PointLight(colour(palette.lane), palette.dark ? 0.55 : 0.25, 14);
@@ -1259,37 +1254,13 @@ export function createBoardroom3DComponent(ctx: Context) {
         holoGroup.position.y = 1.62 + Math.sin(t * 1.8) * 0.05;
         holoRing.rotation.z = -t * 0.6;
 
-        const projectedBubbles: Array<{ node: HTMLDivElement; cx: number; bottom: number; w: number; h: number }> = [];
-        for (const a of animated) {
-          a.avatar.animate(t, a.phase, { working: a.seat.status === "working" });
-
-          const bubbleNode = bubbleNodesRef.current.get(a.seat.id);
-          if (bubbleNode) {
-            headVec.set(0, 1.55, 0).applyMatrix4(a.seatGroup.matrixWorld).project(camera);
-            const sx = (headVec.x * 0.5 + 0.5) * cw;
-            const sy = (-headVec.y * 0.5 + 0.5) * ch;
-            const bw = bubbleNode.offsetWidth || 224;
-            const bh = bubbleNode.offsetHeight || 86;
-            const cx = Math.max(bw / 2 + 10, Math.min(cw - bw / 2 - 10, sx));
-            const bottom = Math.max(bh + 12, Math.min(ch - 18, sy - 14));
-            projectedBubbles.push({ node: bubbleNode, cx, bottom, w: bw, h: bh });
-          }
-        }
-        projectedBubbles.sort((a, b) => a.bottom - b.bottom);
-        for (let i = 0; i < projectedBubbles.length; i += 1) {
-          const cur = projectedBubbles[i];
-          for (let j = 0; j < i; j += 1) {
-            const prev = projectedBubbles[j];
-            const overlapX = Math.abs(cur.cx - prev.cx) < (cur.w + prev.w) * 0.48;
-            const overlapY = Math.abs(cur.bottom - prev.bottom) < prev.h + 8;
-            if (overlapX && overlapY) {
-              cur.bottom = Math.max(cur.h + 14, prev.bottom - prev.h - 10);
-            }
-          }
-          cur.node.style.transform = `translate3d(${Math.round(cur.cx)}px, ${Math.round(cur.bottom)}px, 0) translate(-50%, -100%)`;
-          cur.node.style.opacity = "1";
-          cur.node.style.pointerEvents = "auto";
-        }
+        for (const a of animated) a.avatar.animate(t, a.phase, { working: a.seat.status === "working" });
+        prenderNaCena(bubbleNodesRef.current, (id) => {
+          const a = animated.find((x) => x.seat.id === id);
+          if (!a) return undefined;
+          headVec.set(0, 1.2, 0).applyMatrix4(a.seatGroup.matrixWorld).project(camera);
+          return { x: (headVec.x * 0.5 + 0.5) * cw, y: (-headVec.y * 0.5 + 0.5) * ch, inView: Math.abs(headVec.x) < 1 && Math.abs(headVec.y) < 1 };
+        });
         renderer.render(scene, camera);
       };
       animate();
@@ -1351,20 +1322,18 @@ export function createBoardroom3DComponent(ctx: Context) {
     const workingNowCount = enrichedSeats.filter((e) => Boolean(e.liveTurn)).length;
     const inBuzzCount = enrichedSeats.filter((e) => e.inBuzz).length;
 
-    const speechBubbles = (() => {
-      const seenPk = new Set<string>();
-      return enrichedSeats.filter((e) => {
-        if (!e.liveTurn && !e.doneRec) return false;
-        if (e.pubkey) {
-          if (seenPk.has(e.pubkey)) return false;
-          seenPk.add(e.pubkey);
-        }
-        return true;
-      });
-    })();
+    const vistos = new Set<string>();
+    const aoVivo: Conselheiro[] = enrichedSeats.flatMap((e) => {
+      const turno = e.liveTurn ?? e.doneRec?.turn;
+      if (!turno || (e.pubkey && vistos.has(e.pubkey))) return [];
+      vistos.add(e.pubkey);
+      return [{ chave: e.seat.id, agentKey: e.agentKey, pubkey: e.pubkey, nome: e.displayName, foto: e.picture, turnos: [turno], estado: !e.liveTurn ? "pronto" : turno.state === "error" ? "erro" : "trabalhando", desde: e.liveTurn ? turno.startedAt : e.doneRec!.finishedAt }];
+    });
+    const escolhido = aoVivo.some((p) => p.chave === selectedSeatId) ? selectedSeatId : null, noFoco = aoVivo.some((p) => p.chave === hoveredSeatId) ? hoveredSeatId : escolhido;
+    const escolher = (p: Conselheiro) => setSelectedSeatId(selectedSeatId === p.chave ? null : p.chave);
 
     React.useEffect(() => {
-      if (speechBubbles.length === 0) return;
+      if (aoVivo.length === 0) return;
       const timer = window.setInterval(() => {
         setClockTick((n) => n + 1);
         const now = Date.now();
@@ -1379,7 +1348,7 @@ export function createBoardroom3DComponent(ctx: Context) {
         });
       }, 1000);
       return () => window.clearInterval(timer);
-    }, [speechBubbles.length]);
+    }, [aoVivo.length]);
 
     const filterRows = (list: typeof enrichedSeats) =>
       rosterFilter === "active" ? list.filter((e) => Boolean(e.liveTurn || e.running)) : list;
@@ -1537,224 +1506,7 @@ export function createBoardroom3DComponent(ctx: Context) {
           style: { width: "100%", height: "100%", background: "var(--background)" },
         }),
 
-        // Camada de balões de chat ao vivo sobre a cabeça dos conselheiros (1:1 com Andar 3D)
-        h(
-          "div",
-          {
-            "data-floor3d-speech-layer": "true",
-            style: { position: "absolute", inset: 0, zIndex: 18, pointerEvents: "none", overflow: "hidden" },
-          },
-          speechBubbles.map((e) => {
-            const isDone = !e.liveTurn && Boolean(e.doneRec);
-            const turn = e.liveTurn || e.doneRec!.turn;
-            const isErr = !isDone && turn.state === "error";
-            const borderColor = isDone
-              ? "rgba(16, 185, 129, 0.72)"
-              : isErr
-              ? "rgba(239, 68, 68, 0.72)"
-              : "rgba(59, 130, 246, 0.65)";
-            const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
-            const handleOpenActivity = (ev: any) => {
-              ev.stopPropagation();
-              const ch = turn.channelId || "";
-              if (props.onOpenAgentActivity) {
-                props.onOpenAgentActivity({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName, channelId: ch, rootId: turn.threadRootId || turn.messageId || undefined });
-                return;
-              }
-              const pk = String(e.pubkey || "").trim().toLowerCase();
-              if (/^[0-9a-f]{64}$/.test(pk) && (ctx as any)?.navigation?.open && ch) {
-                const scope = (ctx as any)?.scope || (ctx as any)?.community?.scope;
-                void (ctx as any).navigation.open({
-                  version: 1,
-                  kind: "conversation",
-                  ...(scope ? { scope } : {}),
-                  channelId: ch,
-                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` },
-                });
-              } else if (props.onOpenAgentProfile) {
-                props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
-              }
-            };
-            const chatIconSvg = h(
-              "svg",
-              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
-            );
-            const activityIconSvg = h(
-              "svg",
-              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
-              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
-              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
-              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
-              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
-              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
-            );
-            const handleOpenResponse = (ev: any) => {
-              ev.stopPropagation();
-              if (isDone && e.pubkey) {
-                setCompletedTurns((prev) => {
-                  const cur = prev[e.pubkey];
-                  if (!cur) return prev;
-                  return { ...prev, [e.pubkey]: { ...cur, dismissed: true } };
-                });
-              }
-              if (turn.channelId && props.onOpenTurnInSideChat) props.onOpenTurnInSideChat(turn);
-              else if (props.onOpenAgentDm) props.onOpenAgentDm({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
-            };
-
-            return h(
-              "div",
-              {
-                key: e.seat.id,
-                "data-floor3d-speech-bubble": e.seat.id,
-                "data-bubble-state": isDone ? "done" : isErr ? "error" : "working",
-                ref: (el: HTMLDivElement | null) => {
-                  if (el) bubbleNodesRef.current.set(e.seat.id, el);
-                  else bubbleNodesRef.current.delete(e.seat.id);
-                },
-                style: {
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  opacity: 0,
-                  pointerEvents: "none",
-                  willChange: "transform",
-                  width: "224px",
-                  maxWidth: "240px",
-                },
-                onClick: () => setSelectedSeatId(e.seat.id),
-              },
-              h(
-                "div",
-                {
-                  style: {
-                    borderRadius: "10px",
-                    border: `1px solid ${borderColor}`,
-                    background: "rgba(15, 18, 24, 0.94)",
-                    backdropFilter: "blur(10px)",
-                    boxShadow: "0 10px 26px rgba(0,0,0,0.48)",
-                    padding: "7px 10px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "5px",
-                    cursor: "pointer",
-                  },
-                },
-                h(
-                  "div",
-                  { style: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 } },
-                  h("span", {
-                    style: {
-                      width: "7px",
-                      height: "7px",
-                      borderRadius: "999px",
-                      background: accentColor,
-                      boxShadow: `0 0 8px ${accentColor}`,
-                      flexShrink: 0,
-                    },
-                  }),
-                  h(
-                    "span",
-                    {
-                      style: { fontSize: "11px", fontWeight: 700, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, cursor: props.onOpenAgentProfile ? "pointer" : "inherit" },
-                      title: props.onOpenAgentProfile ? `Abrir perfil de ${e.displayName}` : e.displayName,
-                      onClick: (ev: any) => {
-                        if (!props.onOpenAgentProfile) return;
-                        ev.stopPropagation();
-                        props.onOpenAgentProfile({ key: e.agentKey, pubkey: e.pubkey, name: e.displayName });
-                      },
-                    },
-                    e.displayName
-                  ),
-                  h("span", { className: "of-mono", style: { fontSize: "9.5px", color: accentColor, flexShrink: 0 } }, isDone ? "Respondeu" : fmtBoardroomClock(turn.startedAt))
-                ),
-                h(
-                  "div",
-                  { style: { fontSize: "11px", color: isErr ? "#fca5a5" : "rgba(229, 231, 235, 0.88)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: turn.stepLabel },
-                  isDone ? "Resposta pronta no chat do Buzz" : turn.stepLabel || "Pensando..."
-                ),
-                isDone
-                  ? h(
-                      "button",
-                      {
-                        type: "button",
-                        className: "of-btn",
-                        "data-variant": "primary",
-                        onClick: handleOpenResponse,
-                        style: { width: "100%", justifyContent: "center", padding: "3px 8px", fontSize: "10px", fontWeight: 600 },
-                      },
-                      "Abrir resposta ↗"
-                    )
-                  : h(
-                      "div",
-                      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "9.5px", color: "var(--muted-foreground)" } },
-                      h("span", { className: "of-mono" }, "Buzz ao vivo"),
-                      h(
-                        "div",
-                        { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            title: `Ver chat de ${e.displayName}`,
-                            "aria-label": `Ver chat de ${e.displayName}`,
-                            "data-boardroom-open-chat": e.agentKey,
-                            onClick: handleOpenResponse,
-                            style: {
-                              border: "1px solid rgba(255,255,255,0.12)",
-                              background: "rgba(255,255,255,0.05)",
-                              color: accentColor,
-                              cursor: "pointer",
-                              padding: "3px 5px",
-                              borderRadius: "6px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              lineHeight: 1,
-                            },
-                          },
-                          chatIconSvg
-                        ),
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            title: `Ver atividade do runner (${e.displayName})`,
-                            "aria-label": `Ver atividade de ${e.displayName}`,
-                            "data-boardroom-open-activity": e.agentKey,
-                            onClick: handleOpenActivity,
-                            style: {
-                              border: "1px solid rgba(255,255,255,0.12)",
-                              background: "rgba(255,255,255,0.05)",
-                              color: "var(--foreground)",
-                              cursor: "pointer",
-                              padding: "3px 5px",
-                              borderRadius: "6px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              lineHeight: 1,
-                            },
-                          },
-                          activityIconSvg
-                        )
-                      )
-                    )
-              ),
-              h("div", {
-                style: {
-                  width: 0,
-                  height: 0,
-                  margin: "0 auto",
-                  borderLeft: "7px solid transparent",
-                  borderRight: "7px solid transparent",
-                  borderTop: `7px solid ${borderColor}`,
-                },
-              })
-            );
-          })
-        ),
+        rostosNaCena(h, { gente: aoVivo, foco: noFoco, no: (id, el) => { if (el) bubbleNodesRef.current.set(id, el); else bubbleNodesRef.current.delete(id); }, aponta: setHoveredSeatId, escolhe: escolher }),
 
         // Roster lateral flutuante 1:1 com o Andar 3D
         rosterOpen
@@ -1872,29 +1624,18 @@ export function createBoardroom3DComponent(ctx: Context) {
                 committeeRows.map(renderRosterRow)
               )
             )
-          : h(
-              "button",
-              {
-                type: "button",
-                className: "of-btn",
-                style: { position: "absolute", top: "10px", left: "10px", zIndex: 20 },
-                onClick: () => setRosterOpen(true),
-              },
-              `Equipe Conselho (${enrichedSeats.length}) ›`
-            ),
+          : null,
 
-        // Popover flutuante no canto superior direito 1:1 com o Andar 3D
-        focusedMeta &&
+        colunaDaEquipe(h,
+        equipeAoVivo(h, { gente: aoVivo, total: enrichedSeats.length, aberto: painelAberto, foco: noFoco, escolhido, abrir: setPainelAberto, aponta: setHoveredSeatId, escolhe: escolher, equipe: () => setRosterOpen((v) => !v),
+          acoes: acoesDoBuzz<LiveAgentTurn, Conselheiro>(props, (p) => setCompletedTurns((prev) => (prev[p.pubkey] ? { ...prev, [p.pubkey]: { ...prev[p.pubkey]!, dismissed: true } } : prev))) }),
+        focusedMeta && !aoVivo.some((p) => p.chave === focusSeatId) &&
           h(
             "div",
             {
               "data-floor3d-agent-popover": "true",
               style: {
-                position: "absolute",
-                top: "10px",
-                right: "10px",
-                zIndex: 25,
-                width: "276px",
+                pointerEvents: "auto",
                 borderRadius: "10px",
                 border: "1px solid var(--border-strong)",
                 background: "rgba(18, 20, 26, 0.95)",
@@ -2021,51 +1762,12 @@ export function createBoardroom3DComponent(ctx: Context) {
                   "Perfil ↗"
                 )
             )
-          ),
+          )),
 
-        // Controles flutuantes no canto inferior direito 1:1 com o Andar 3D
-        h(
-          "div",
-          { style: { position: "absolute", right: "12px", bottom: "12px", zIndex: 20, display: "inline-flex", gap: "6px" } },
+        colunaDeBotoes(h,
           h(BotaoDeTema, { naCena: true }),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              style: { background: "rgba(18, 20, 26, 0.88)" },
-              title: isFullscreen ? "Sair da tela cheia" : "Tela cheia na Sala de Reunião 3D",
-              onClick: () => {
-                const el = hostRef.current;
-                if (!el) return;
-                try {
-                  if (document.fullscreenElement) {
-                    void document.exitFullscreen?.();
-                    setIsFullscreen(false);
-                  } else {
-                    void el.requestFullscreen?.();
-                    setIsFullscreen(true);
-                  }
-                } catch {}
-              },
-            },
-            isFullscreen ? "↙ Sair" : "⛶ Tela cheia"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              style: { background: "rgba(18, 20, 26, 0.88)" },
-              title: "Enquadrar a Sala de Reunião 3D",
-              onClick: () => {
-                cameraStateRef.current.initialized = false;
-                setFitTick((n) => n + 1);
-              },
-            },
-            "⤢ Fit"
-          )
-        )
+          botaoDaCena(h, { icone: "enquadrar", nome: "Enquadrar a sala inteira", clique: () => { cameraStateRef.current.initialized = false; setFitTick((n) => n + 1); } }),
+          botaoDaCena(h, telaCheia(hostRef.current, isFullscreen, setIsFullscreen)))
       ),
       h(
         "div",

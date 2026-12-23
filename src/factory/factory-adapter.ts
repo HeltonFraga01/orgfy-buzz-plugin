@@ -1,4 +1,5 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: packages/contracts/src/factory-api.ts
+import { aparenciaSorteada } from "../mundo/aparencias";
 import type { Context } from "@buzz/author";
 import { FABRICA_STATUS_SCRIPT_PATH, getControlePath, joinHome } from "../config";
 import { fetchKpisEsteira } from "../services/kpi-service";
@@ -1121,7 +1122,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       running: isRunning,
       inBuzz: Boolean(live),
       agentKey: liveKey || `manifest:${slug}:${agName}`,
-      aparencia: typeof info?.aparencia === "string" ? info.aparencia : null,
+      aparencia: typeof info?.aparencia === "string" ? info.aparencia : aparenciaSorteada(agName),
     });
   }
 
