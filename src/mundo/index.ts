@@ -13,7 +13,7 @@ export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/coded
 export { Robos } from "../factory/codeden-floor/floor/robo";
 /** Agentes: o registro das aparências e o contrato de um pacote. */
 export { crewGeometry } from "../factory/codeden-floor/floor/crew-geometry";
-export { APARENCIA_PADRAO, type Aparencia, aparenciaDe, aparencias, registrarAparencia } from "./aparencias";
+export { APARENCIA_PADRAO, VARIANTES, type Aparencia, aparenciaDe, aparenciaSorteada, aparencias, registrarAparencia, varianteDe } from "./aparencias";
 export { poseAt, sinalDe } from "../factory/codeden-floor/floor/figure-look";
 /** Claro, entardecer e noite. */
 export { TEMAS, aoMudarTema, escolhaDeTema, temaAtual, temaDoApp, trocarTema } from "./tema";

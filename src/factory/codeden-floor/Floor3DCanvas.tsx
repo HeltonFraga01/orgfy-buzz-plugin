@@ -2,6 +2,7 @@
 // Componente React que monta o motor 3D Three.js oficial do CodeDen (Workshop + Lookout isométrico) 1:1 isolado por empresa do OrgFy.
 
 import { createBotaoDeTema } from "../../mundo/BotaoDeTema";
+import { aparenciaSorteada } from "../../mundo/aparencias";
 import { aoMudarTema } from "../../mundo/tema";
 import type { Context } from "@buzz/author";
 import type { FactoryStatusPayload, FactoryWorkItem as OrgfyWorkItem } from "../factory-adapter";
@@ -92,7 +93,7 @@ export function adaptStatusFor3D(
           papel: a.papel,
           aparencia: a.aparencia ?? null,
         }))
-      : liveCrew.map((a) => ({ ...a, pubkey: a.pubkey || "", papel: "", aparencia: null }));
+      : liveCrew.map((a) => ({ ...a, pubkey: a.pubkey || "", papel: "", aparencia: aparenciaSorteada(a.name) }));
 
   // Prioridade estrita por papel real: COO no posto PM; PO (ou Oráculo) na mesa central do Mirante
   const cooAgent = pool.find((a) => a.papel === "coo") || pool.find((a) => /bento|coo/i.test(a.name)) || null;
