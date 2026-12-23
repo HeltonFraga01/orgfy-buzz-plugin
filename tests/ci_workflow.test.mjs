@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -90,5 +91,46 @@ describe("CI Workflow - FM8-PLUGIN-CI", () => {
     const soltos = content.split("\n").filter((l) => /workspace \}\}\/(?!run-\$)|working-directory: (?!run-\$)|\/tmp\/(?!plugin-ci-\$\{\{ github\.run_id)/.test(l));
     assert.deepEqual(soltos, []);
     assert.ok(/if: always\(\)\s+run: rm -rf "\$\{\{ github\.workspace \}\}\/run-/.test(content), "a pasta da rodada é apagada no fim");
+  });
+});
+
+/**
+ * Teste para FM9-24-PACOTE-FORA-DO-GIT
+ * O pacote montado (plugin.js) não entra no git; o CI monta na hora e reprova se ele voltar versionado.
+ */
+describe("CI Workflow - FM9-24-PACOTE-FORA-DO-GIT", () => {
+  const gitignore = readFileSync(join(PROJECT_ROOT, ".gitignore"), "utf8");
+  const gitattributes = existsSync(join(PROJECT_ROOT, ".gitattributes"))
+    ? readFileSync(join(PROJECT_ROOT, ".gitattributes"), "utf8")
+    : "";
+  const ci = readFileSync(join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml"), "utf8");
+
+  function pluginNaoVersionado() {
+    try {
+      execSync("git ls-files --error-unmatch plugin.js", {
+        cwd: PROJECT_ROOT,
+        stdio: "pipe",
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it(".gitignore ignora plugin.js (pacote montado por pnpm build)", () => {
+    assert.ok(gitignore.split("\n").some((l) => l.trim() === "plugin.js"), ".gitignore deve listar plugin.js");
+  });
+
+  it(".gitattributes não marca plugin.js como linguist-generated", () => {
+    assert.ok(!gitattributes.split("\n").some((l) => l.includes("plugin.js")), ".gitattributes não deve conter plugin.js");
+  });
+
+  it("plugin.js não está versionado no git", () => {
+    assert.equal(pluginNaoVersionado(), false, "plugin.js não deve ser rastreado pelo git");
+  });
+
+  it("ci.yml verifica que plugin.js não está versionado (não confia em diff de arquivo gerado)", () => {
+    assert.ok(!ci.includes("git diff --exit-code plugin.js"), "ci.yml não deve usar git diff --exit-code em plugin.js");
+    assert.ok(ci.includes("plugin.js") && ci.includes("ls-files"), "ci.yml deve verificar que plugin.js não está versionado");
   });
 });
