@@ -10,7 +10,7 @@ import type { FloorPalette } from "./codeden-floor/floor/palette";
 import { tierBadgeCanvas } from "./codeden-floor/floor/textures";
 import type { Rgb } from "./codeden-floor/oklch";
 import type { AgentRole } from "./codeden-floor/scene/agents";
-import { type Aparencia, type Poe, aparenciaDe } from "../mundo/aparencias";
+import { type Aparencia, type Poe, aparenciaDe, varianteDe } from "../mundo/aparencias";
 import { JEITO, materiaisDaFigura } from "../mundo/aparencias/materiais";
 
 export const TIER_RIM: Record<AvatarTierKind, Rgb> = {
@@ -115,7 +115,7 @@ export function buildCrewFigure(kit: Kit, p: FloorPalette, input: CrewFigureInpu
   const animate: Avatar3DHandle["animate"] = (t, phase, o) => {
     const working = o?.working ?? input.status === "working", error = o?.error ?? input.status === "error";
     const status: FigureStatus = o?.celebrating ? "done" : error ? "failed" : working ? "working" : "idle";
-    const momento = { t, status, semente: input.semente, papel, parado: planned || Boolean(o?.parado), carregando: false, passada: null, mesa: seated, sentado: seated };
+    const momento = { t, status, semente: input.semente, papel, variante: varianteDe(input.aparencia), parado: planned || Boolean(o?.parado), carregando: false, passada: null, mesa: seated, sentado: seated };
     let pose = poseAt({ status, seed: input.semente, t, since: status === "done" ? t - ((t + phase) % FESTA_S) : Number.NEGATIVE_INFINITY, selectedAt: Number.NEGATIVE_INFINITY, still: momento.parado, reduced: momento.parado, desk: seated });
     pose = ap.posar?.(pose, momento) ?? pose;
     const glow = status === "done" || error ? 1 : Math.max(0.35, pose.tip.glow);

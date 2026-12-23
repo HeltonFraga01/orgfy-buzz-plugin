@@ -4,9 +4,8 @@ import { type BufferGeometry, CapsuleGeometry, CircleGeometry, CylinderGeometry,
 import { merged, placed } from "../../factory/codeden-floor/floor/crew-geometry";
 import { caixaRedonda as caixaCheia, tubo } from "../../factory/codeden-floor/floor/lote";
 
-export const OSSO = { braco: 0.168, antebraco: 0.16, coxa: 0.21, canela: 0.2 } as const;
-export const JUNTA = { ombro: [0.134, 0.733, -0.004], quadril: [0.056, 0.462, 0], pescoco: 0.786, tornozelo: 0.058 } as const;
-export const CABECA = { y: 0.86, x: 0.0575, alto: 0.0695, z: 0.065 } as const;
+import { CABECA, OSSO } from "./esqueleto";
+
 const D90 = Math.PI / 2, CORTE = 1.13;
 
 /** Voltas de uma peça redonda. Um boneco tem uns 40 pixels de altura e entra três vezes em cada quadro: triângulo a mais só pesa. */

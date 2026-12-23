@@ -37,18 +37,21 @@ Cada aparência é um pacote em `src/mundo/aparencias/`. A Fábrica, a Torre e a
 | Pacote | O que é |
 | --- | --- |
 | `androide` | O padrão. Casco claro, junta escura, rosto de vidro com filete de luz |
+| `pintinho` | Corpo redondo, bico e cachecol na cor da função |
+| `mago` | Túnica, chapéu com estrela acesa no estado; barba nas variantes pares, cabelo comprido nas ímpares |
+| `gente` | Pessoa de moletom, com quatro cortes de cabelo |
 
-O agente escolhe pelo cadastro, e sem escolha ou com nome desconhecido usa o padrão:
+O agente escolhe pelo cadastro: `mago` ou, com a cor, `mago:3` (de 0 a 5). Sem escolha, a casa sorteia pelo nome, sempre igual em toda tela. Nome desconhecido usa o padrão:
 
 ```json
-"agentes": { "OrgFy Iris": { "papel": "ceo", "aparencia": "iris" } }
+"agentes": { "OrgFy Iris": { "papel": "ceo", "aparencia": "mago:2" } }
 ```
 
 - **Pacote novo:** um arquivo que devolve `Aparencia` (contrato em `tipos.ts`) e uma linha de `registrarAparencia`. Quem vem de fora chama a mesma função quando terminar de carregar; até lá o agente aparece com o padrão.
 - **Só o que é usado pesa:** a geometria é feita quando o primeiro agente usa o pacote, e uma vez por cena.
 - **O pacote não cria material:** escolhe entre os de `materiais.ts`. É isso que mantém uma chamada de desenho por peça, com 1 ou com 50 agentes.
-- **Proporção:** quatro cabeças e meia de altura, ombro largo e perna curta. Corpo de proporção real fica miúdo ao lado de mesas, cadeiras e máquinas. No androide, tudo isso está em `PROPORCAO`.
-- **Tom:** alta tecnologia, sóbrio. O estado aparece na postura e no filete de luz, nunca em piada.
+- **Proporção:** quatro cabeças e meia de altura, ombro largo e perna curta. Corpo de proporção real fica miúdo ao lado de mesas, cadeiras e máquinas. Tudo isso está em `esqueleto.ts`, com as poses: personagem de duas pernas só desenha as peças por cima.
+- **Tom:** personagem pode ser divertido; o estado é sério. Ele aparece na postura, na luz e no sinal, igual em todos. Desenho próprio, sem personagem de terceiros.
 
 ### O que se lê no agente
 
