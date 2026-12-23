@@ -332,7 +332,8 @@ export class FloorStage {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
-    if (this.last && this.rig.moving && this.folego.quadro(now - this.last)) this.measure();
+    if (!this.rig.moving) this.folego.descansa();
+    else if (this.last && this.folego.quadro(now - this.last)) this.measure();
     this.last = now;
     this.rig.step(dt);
     this.draw();

@@ -6,8 +6,10 @@ const LENTO_MS = 30, JANELA = 30, LIMITE = 20;
 export class Folego {
   private degrau = 0;
   private quadros: boolean[] = [];
+  /** A câmera parou: o próximo movimento começa a contar do zero. */
+  descansa(): void { if (this.quadros.length) this.quadros = []; }
   get nitidez(): number { return NITIDEZ[this.degrau]!; }
-  /** Conta um quadro com a câmera em movimento: só aí os quadros saem um atrás do outro. Parada, a cena espera de propósito entre 24 e 10 por segundo, e o intervalo não mede a máquina. Diz se a nitidez mudou. */
+  /** Conta um quadro com a câmera em movimento. Diz se a nitidez acabou de mudar. */
   quadro(ms: number): boolean {
     this.quadros = [...this.quadros, ms > LENTO_MS].slice(-JANELA);
     if (this.quadros.filter(Boolean).length < LIMITE || this.degrau === NITIDEZ.length - 1) return false;
