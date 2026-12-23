@@ -1,6 +1,6 @@
 # Manual do mundo OrgFy
 
-Versão 1. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
+Versão 2. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
 
 ## Como uma empresa nova entra
 
@@ -30,14 +30,38 @@ Melhorou uma peça aqui, melhorou em todas as empresas na instalação seguinte:
 - **Peça nova:** nasce em `floor/`, montada com `Lote`, e é exportada em `src/mundo/index.ts`.
 - **Cor nova:** entra em `palette.ts`, nunca solta no meio do código.
 
+## A aparência do agente
+
+Cada aparência é um pacote em `src/mundo/aparencias/`. A Fábrica, a Torre e a Sala não conhecem peça nenhuma: perguntam ao registro e mandam o pacote montar. Por isso trocar, somar ou tirar uma aparência não mexe na fábrica.
+
+| Pacote | O que é |
+| --- | --- |
+| `androide` | O padrão. Casco claro, junta escura, rosto de vidro com filete de luz |
+
+O agente escolhe pelo cadastro, e sem escolha ou com nome desconhecido usa o padrão:
+
+```json
+"agentes": { "OrgFy Iris": { "papel": "ceo", "aparencia": "iris" } }
+```
+
+- **Pacote novo:** um arquivo que devolve `Aparencia` (contrato em `tipos.ts`) e uma linha de `registrarAparencia`. Quem vem de fora chama a mesma função quando terminar de carregar; até lá o agente aparece com o padrão.
+- **Só o que é usado pesa:** a geometria é feita quando o primeiro agente usa o pacote, e uma vez por cena.
+- **O pacote não cria material:** escolhe entre os de `materiais.ts`. É isso que mantém uma chamada de desenho por peça, com 1 ou com 50 agentes.
+- **Proporção:** quatro cabeças e meia de altura, ombro largo e perna curta. Corpo de proporção real fica miúdo ao lado de mesas, cadeiras e máquinas. No androide, tudo isso está em `PROPORCAO`.
+- **Tom:** alta tecnologia, sóbrio. O estado aparece na postura e no filete de luz, nunca em piada.
+
+## Claro e escuro
+
+O botão de sol e lua fica no topo da fábrica e vale para todas as telas. Sem escolha, o OrgFy acompanha o aplicativo. Quem desenha usa `readPalette()` e escuta `aoMudarTema`. O que fica por cima da cena é vidro escuro nos dois temas e leva `data-sobre-cena`, para o texto nunca sumir.
+
 ## O que não se negocia
 
-1. **Só dado lido vira cena.** Boneco é agente do cadastro. Prédio com letreiro é empresa. Janela acesa é agente trabalhando. O que não foi lido aparece como não lido.
+1. **Só dado lido vira cena.** Figura é agente do cadastro. Prédio com letreiro é empresa. Janela acesa é agente trabalhando. O que não foi lido aparece como não lido.
 2. **Enfeite não tem letreiro.** Casas, carros e árvores são bairro e não dizem nada.
 3. **Nada de quina viva.** Toda peça sai do `Lote`, com chanfro.
 4. **Uma cor de destaque.** É a do tema de quem usa. A base é branco, grafite e aço. Cor forte só em letreiro de empresa, tipo de card e estado.
 5. **Silhueta antes de detalhe.** De longe, cada empresa se reconhece pela forma.
-6. **Nada tapa número.** Placa, cartão e etiqueta ficam livres em qualquer cena nova.
+6. **Um número aparece num lugar só, e nada o tapa.** Na fábrica, cartões, barra e rodapé somem todos no botão Números. Número solto sobre a linha polui e não volta.
 7. **Tem que ser leve.** Orçamento: 16 ms por quadro a 1600 por 930 com nitidez 1,6, medido na sua máquina antes do PR. Tela parada também gasta: a fábrica cai de 24 para 10 quadros por segundo sem foco ou após um minuto sem toque, e o mapa para de vez.
 8. **O caminho fica livre.** Estante, placa e máquina não ficam na frente nem atrás da escada do Mirante.
 

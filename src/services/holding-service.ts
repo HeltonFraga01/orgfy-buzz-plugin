@@ -31,6 +31,8 @@ export interface HoldingAgentNode {
   pubkey: string;
   pubkeyReady: boolean;
   activeLock: CheckoutLockRecord | null;
+  /** Nome do pacote de aparência no cadastro. */
+  aparencia?: string;
 }
 
 export interface CompanyReadinessItem {
@@ -391,6 +393,7 @@ export async function fetchHoldingControlPlane(ctx: Context): Promise<HoldingCon
         pubkey: pk,
         pubkeyReady: pkReady,
         activeLock: locksByAgent.get(agName.toLowerCase()) || null,
+        ...(typeof info?.aparencia === "string" ? { aparencia: info.aparencia } : {}),
       });
     });
 

@@ -10,7 +10,6 @@ import {
 } from "three";
 import { floorSeats, WALL_H, type WorkshopLayout } from "../scene/layout";
 import { LOOKOUT_WALL_H, type LookoutLayout, SLAB_H } from "../scene/lookout";
-import { placas } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { type StoreyFocus, type StoreyId, storeyOf } from "../scene/storeys";
 import { sceneEvents } from "../scene/transitions";
@@ -328,12 +327,6 @@ export class FloorWorld {
       this.cabine.position.set(l.chute.x, v.y, l.chute.z);
       if (this.ideia) this.ideia.visible = v.cheia;
     }
-  }
-
-  placas(): { key: string; x: number; y: number; z: number }[] {
-    const c = this.content;
-    if (!c || this.storeys.pose(performance.now() / 1000).workshop.light !== 1) return [];
-    return [...placas(c.layout, c.scene.esteira, 0).map((p) => ({ key: `placa:${p.id}`, x: p.x, y: p.y, z: p.z }))];
   }
 
   /** As caixas como alvos do ponteiro e das etiquetas, com chave `caixa:<id>`. */

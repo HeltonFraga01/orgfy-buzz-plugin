@@ -1,4 +1,6 @@
 // A tela da holding: o mapa da cidade. Cada empresa é um prédio, e entrar nele abre a fábrica dela. A sede abre a Torre, com os andares.
+import { createBotaoDeTema } from "./BotaoDeTema";
+import { aoMudarTema } from "./tema";
 import type { Context } from "@buzz/author";
 import { type Etiqueta, MapaDaCidade } from "../factory/codeden-floor/floor/mapa";
 import { readPalette } from "../factory/codeden-floor/floor/palette";
@@ -22,7 +24,7 @@ export function naMainDaHolding(slugs: readonly string[], linhaDe?: (slug: strin
 export const situacaoDoPredio = (v: Vizinho): string => ({ construindo: "em implantação", parada: "parada", pronta: `${v.trabalhando} de ${v.agentes} trabalhando` })[v.torre ? "pronta" : obraDe(v.estagio)];
 
 export function createHoldingViewComponent(ctx: Context, Torre: any) {
-  const React = ctx.react, h = React.createElement;
+  const React = ctx.react, h = React.createElement, BotaoDeTema = createBotaoDeTema(ctx);
 
   function Mapa({ vizinhos, naMain, onEntrar }: { vizinhos: Vizinho[]; naMain: number | null; onEntrar: (slug: string) => void }) {
     const casa = React.useRef<HTMLDivElement | null>(null), palco = React.useRef<MapaDaCidade | null>(null), nos = React.useRef<Map<string, HTMLElement>>(new Map()), entrar = React.useRef(onEntrar);
@@ -36,9 +38,8 @@ export function createHoldingViewComponent(ctx: Context, Torre: any) {
           aponta: setApontado, entra: (s) => entrar.current(s),
         });
       } catch { setSemWebgl(true); }
-      const olho = new MutationObserver(() => setTema((v) => v + 1));
-      olho.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-color-mode"] });
-      return () => { olho.disconnect(); palco.current?.dispose(); palco.current = null; };
+      const desligar = aoMudarTema(() => setTema((v) => v + 1));
+      return () => { desligar(); palco.current?.dispose(); palco.current = null; };
     }, []);
     const chave = JSON.stringify([vizinhos, naMain]);
     React.useEffect(() => { palco.current?.mostrar(vizinhos, readPalette(), naMain); }, [chave, tema]);
@@ -46,7 +47,7 @@ export function createHoldingViewComponent(ctx: Context, Torre: any) {
     const trocar = () => { const v = !animado; setAnimado(v); try { localStorage.setItem(ESCOLHA, v ? "sim" : "nao"); } catch { /* vale só nesta visita */ } };
     const trabalhando = vizinhos.find((v) => v.torre)?.trabalhando ?? 0, equipe = vizinhos.find((v) => v.torre)?.agentes ?? 0, empresas = vizinhos.filter((v) => !v.torre);
     const cartoes: [string, string, string][] = [["Empresas", String(empresas.length), empresas.some((v) => obraDe(v.estagio) !== "pronta") ? `${empresas.filter((v) => obraDe(v.estagio) === "construindo").length} em implantação` : "todas operando"], ["Equipe", String(trabalhando), `trabalhando agora, de ${equipe}`], ...(naMain === null ? [] : [["Na main hoje", String(naMain), "somando as empresas lidas"] as [string, string, string]])];
-    return h("div", { ref: casa, "data-mapa-holding": "true", style: { position: "relative", flex: 1, minHeight: "520px", borderRadius: "12px", border: "1px solid var(--border)", overflow: "hidden", background: "#1b2438" } },
+    return h("div", { ref: casa, "data-mapa-holding": "true", "data-sobre-cena": "true", style: { position: "relative", flex: 1, minHeight: "520px", borderRadius: "12px", border: "1px solid var(--border)", overflow: "hidden", background: "#1b2438" } },
       semWebgl && h("div", { style: { padding: 32 } }, "O mapa precisa de WebGL. As empresas continuam no seletor do topo."),
       h("div", { style: { position: "absolute", top: 12, left: 12, zIndex: 6, display: "flex", gap: 8, flexWrap: "wrap", pointerEvents: "none" } },
         cartoes.map(([r, v, d]) => h("div", { key: r, style: { ...VIDRO, borderRadius: 12, padding: "9px 13px 10px", minWidth: 118 } }, h("div", { style: { fontSize: 11.5, opacity: 0.7 } }, r), h("div", { style: { fontSize: 25, fontWeight: 700, lineHeight: 1.15, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" } }, v), h("div", { style: { fontSize: 11.5, opacity: 0.82 } }, d)))),
@@ -59,6 +60,7 @@ export function createHoldingViewComponent(ctx: Context, Torre: any) {
         }, apontado === v.slug && h("strong", { style: { fontWeight: 650, marginRight: 6 } }, v.torre ? "Abrir a Torre" : `Entrar em ${v.nome}`), situacaoDoPredio(v)))),
       h("div", { style: { position: "absolute", right: 12, bottom: 12, zIndex: 6, display: "flex", gap: 6 } },
         h("button", { type: "button", className: "of-btn", "aria-pressed": animado, "data-mapa-animar": "true", style: { background: "rgba(18,20,26,0.88)" }, title: animado ? "Parar os carros e o balão, para poupar bateria" : "Pôr os carros e o balão para andar", onClick: trocar }, animado ? "Pausar" : "Animar"),
+        h(BotaoDeTema, { naCena: true }),
         h("button", { type: "button", className: "of-btn", style: { background: "rgba(18,20,26,0.88)" }, title: "Enquadrar a cidade inteira", onClick: () => palco.current?.enquadrar() }, "⤢ Fit")));
   }
 

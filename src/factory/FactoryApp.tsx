@@ -35,6 +35,8 @@ import { createFloor3DComponent } from "./codeden-floor/Floor3DCanvas";
 import { createBoardroom3DComponent } from "./Boardroom3DCanvas";
 import { createHoldingTower3DComponent } from "./HoldingTower3DCanvas";
 import { createHoldingViewComponent } from "../mundo/MapaDaHolding";
+import { createBotaoDeTema, usarTema } from "../mundo/BotaoDeTema";
+import { escolhaDeTema } from "../mundo/tema";
 import { renderFactorySecondaryPage } from "./FactoryPages";
 import {
   dismissErrorTurn,
@@ -137,6 +139,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const h = React.createElement;
   const Floor3D = createFloor3DComponent(ctx);
   const Boardroom3D = createBoardroom3DComponent(ctx);
+  const BotaoDeTema = createBotaoDeTema(ctx);
   const HoldingTower3D = createHoldingViewComponent(ctx, createHoldingTower3DComponent(ctx));
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
@@ -607,6 +610,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       setSettingsFormState((prev) => ({ ...prev, ...patch }));
     }, []);
 
+    // O botão de sol e lua redesenha o painel inteiro, e não só a cena.
+    usarTema(React);
     const hostRef = React.useRef<HTMLDivElement | null>(null);
 
     React.useEffect(() => {
@@ -2940,6 +2945,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       {
         ref: hostRef,
         "data-orgfy-factory-root": "true",
+        "data-tema": escolhaDeTema() ?? undefined,
         style: {
           width: "100%",
           height: useNativeSideTabs ? "100%" : "100vh",
@@ -3266,6 +3272,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     loading,
                     Floor3D,
                     HoldingTower3D,
+                    BotaoDeTema,
                     linhaDe,
                     holding,
                     onEnterTowerFloor: (slug: string) => {

@@ -52,6 +52,56 @@ export const FACTORY_SHADOW_CSS = `
   -webkit-font-smoothing: antialiased;
 }
 
+/* Escolha feita no botão de sol e lua: troca as superfícies e mantém a cor de destaque do aplicativo. */
+[data-orgfy-factory-root="true"][data-tema="claro"] {
+  color-scheme: light;
+  --background: #eef1f5;
+  --foreground: #171b24;
+  --card: #ffffff;
+  --surface: #f3f5f8;
+  --bg-inset: #e8ecf1;
+  --panel: #ffffff;
+  --sidebar: #e6eaf0;
+  --muted: #e9edf2;
+  --muted-foreground: #566072;
+  --accent: #dde3ea;
+  --border: rgba(20, 28, 45, 0.12);
+  --border-strong: rgba(20, 28, 45, 0.24);
+  --status-running: #1d63d8;
+  --status-waiting: #9a5b00;
+  --status-done: #0f7a4b;
+  --status-failed: #c4302b;
+  --status-idle: #667085;
+  --diff-add: #0f7a4b;
+  --diff-del: #c4302b;
+}
+/* Tudo que fica por cima da cena 3D é vidro escuro nos dois temas: o texto ali é sempre claro. */
+[data-orgfy-factory-root="true"][data-tema="escuro"],
+[data-sobre-cena="true"] {
+  color-scheme: dark;
+  --background: #101216;
+  --foreground: #f3f4f6;
+  --card: #181b21;
+  --surface: #1f232a;
+  --bg-inset: #0c0e12;
+  --panel: #16191f;
+  --sidebar: #12151a;
+  --muted: #23272f;
+  --muted-foreground: #9ca3af;
+  --accent: #2b303a;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --status-running: #60a5fa;
+  --status-waiting: #fbbf24;
+  --status-done: #3dd68c;
+  --status-failed: #f87171;
+  --status-idle: #8b93a1;
+  --primary-text: var(--primary);
+  --diff-add: #3dd68c;
+  --diff-del: #f87171;
+}
+[data-sobre-cena="true"] { color: var(--foreground); }
+
 :host button, :host input, :host select, :host textarea,
 [data-orgfy-factory-root="true"] button,
 [data-orgfy-factory-root="true"] input,

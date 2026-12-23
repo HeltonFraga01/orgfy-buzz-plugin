@@ -19,6 +19,7 @@ import type { HoldingControlPlaneSnapshot } from "../services/holding-service";
 import type { FactoryStatusPayload, FactoryWorkItem } from "./factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telemetry";
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
+import { createBotaoDeTema, usarTema } from "../mundo/BotaoDeTema";
 import { buildCustomAvatar3D, type Avatar3DHandle } from "./Avatar3DBuilder";
 import { createRenderGate } from "./render-gate";
 import { Acabamento } from "./codeden-floor/floor/acabamento";
@@ -57,6 +58,7 @@ export interface HoldingTowerFloorInfo {
     name: string;
     role?: string;
     picture?: string;
+    aparencia?: string;
     status: "active" | "working" | "planned" | "error";
     stepLabel?: string;
     turn?: LiveAgentTurn;
@@ -684,6 +686,7 @@ function buildCiSignalTower(
 export function createHoldingTower3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
+  const BotaoDeTema = createBotaoDeTema(ctx);
 
   return function HoldingTower3DCanvas(props: HoldingTower3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
@@ -694,7 +697,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
     const [selection, setSelection] = React.useState<TowerSelection | null>(null);
     const [hoveredSlug, setHoveredSlug] = React.useState<string | null>(null);
     const [fitTick] = React.useState(0);
-    const [darkFactoryMode, setDarkFactoryMode] = React.useState(true);
+    const darkFactoryMode = usarTema(React) === "escuro";
     const [explodedView, setExplodedView] = React.useState(false);
     const [isolateSelected, setIsolateSelected] = React.useState(false);
     const [isFullscreen, setIsFullscreen] = React.useState(false);
@@ -2242,6 +2245,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         "div",
         {
           ref: hostRef,
+          "data-sobre-cena": "true",
           style: {
             position: "relative",
             flex: 1,
@@ -2639,18 +2643,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
             "⤢ Fit"
           ),
           dockDivider,
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              "data-variant": "ghost",
-              style: { padding: "4px 7px", fontSize: "12px" },
-              onClick: () => setDarkFactoryMode((v) => !v),
-              title: darkFactoryMode ? "Alternar para Modo Dia" : "Alternar para Dark Factory",
-            },
-            darkFactoryMode ? "☀" : "☾"
-          ),
+          h(BotaoDeTema, { naCena: true }),
           h(
             "button",
             {
