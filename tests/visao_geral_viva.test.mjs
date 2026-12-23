@@ -119,11 +119,14 @@ describe("Visão geral viva", () => {
   });
 });
 
-describe("PR com agente na fila de lease não pede atenção", () => {
-  it("sai dos pontos de atenção quem tem agente na fila_lease.json", () => {
+describe("PR com agente na fila de lease", () => {
+  it("aparece como 'em correção com NOME' em vez de sumir dos pontos de atencao", () => {
     const v = { ...vivo(repo("orgfy/orgfy", { abertos: [pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(2, { revisao: revisao("REQUEST_CHANGES") })] })), filaLease: { "orgfy/orgfy#1": "OrgFy Atlas" } };
     const alertas = montarAlertas(v, null, [], undefined, null, AGORA);
-    assert.deepEqual(alertas.filter((x) => x.area === "PR #1"), []);
+    const um = alertas.find((x) => x.area === "PR #1");
+    assert.ok(um, "PR #1 com agente na fila de lease deve aparecer");
+    assert.match(um.texto, /em correção com OrgFy Atlas/);
+    assert.equal(um.tom, "waiting");
     assert.equal(alertas.filter((x) => x.area === "PR #2").length, 1);
   });
 });

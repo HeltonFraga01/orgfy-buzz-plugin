@@ -255,6 +255,23 @@ def coletar() -> None:
         _gravar_json(destino, {**novo, "falhas": falhas, "tentado_em": time.time()})
 
 
+def _repo_do_card(cid: str, c: dict) -> str | None:
+    """Nome do repositorio do card (dono/repo), lido do payload com fallback no cid.
+
+    Repositorios com hifen no nome (orgfy-orgfy-buzz-plugin, orgfy-lumen-iptv-*)
+    quebram um split ingenuo do cid, entao le `repository.full_name` do payload
+    e, so na falta dele, casam o cid contra a lista de repositorios da fabrica.
+    """
+    payload = c.get("payload") or {}
+    repo = (payload.get("repository") or {}).get("full_name")
+    if repo:
+        return str(repo)
+    for r in sorted(REPOS, key=len, reverse=True):
+        if str(cid).startswith(r.replace("/", "-") + "-"):
+            return r
+    return None
+
+
 def _fila_lease() -> dict:
     """Quais PRs ja tem agente atribuido na fila de correcao (fila_lease.json).
     Chave: 'repo#numero' -> nome do agente."""
@@ -270,10 +287,9 @@ def _fila_lease() -> dict:
         agente = corr.get("agente")
         if not pr or not agente:
             continue
-        partes = str(cid).split("-", 2)
-        if len(partes) < 2:
+        repo = _repo_do_card(str(cid), c)
+        if not repo:
             continue
-        repo = f"{partes[0]}/{partes[1]}"
         saida[f"{repo}#{pr}"] = str(agente)
     return saida
 

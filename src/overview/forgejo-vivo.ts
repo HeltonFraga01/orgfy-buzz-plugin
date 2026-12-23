@@ -97,7 +97,13 @@ export function montarAlertas(v: ForgejoVivo | null, erro: string | null, cards:
       const e = estadoPr(pr);
       if (!e.corrigir) continue;
       const chave = `${r.repo}#${pr.numero}`;
-      if (v?.filaLease?.[chave]) continue; // ja tem agente em correcao na fila de lease
+      const agente = v?.filaLease?.[chave];
+      if (agente) {
+        // Ja tem agente encarregado na fila de lease: aparece como "em correção com NOME"
+        // em vez de sumir silenciosamente dos pontos de atencao.
+        a.push({ id: `pr-${r.repo}-${pr.numero}-correcao`, tom: "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: em correção com ${agente}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url });
+        continue;
+      }
       a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url, pr });
     }
   }
