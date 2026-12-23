@@ -682,7 +682,7 @@ export function createBoardroom3DComponent(ctx: Context) {
 
       // Iluminação oficial CodeDen (Hemisphere + Sol com sombras suaves)
       const lights = new Lights();
-      scene.add(lights.hemi, lights.sun, lights.sun.target);
+      scene.add(lights.hemi, lights.sun, lights.sun.target, lights.noturnas);
       lights.set([{ x0: -6.2, x1: 6.2, y0: 0, y1: 3.8, z0: -4.2, z1: 4.2 }], palette, false);
 
       // Luz de preenchimento suave quente vinda da tela/mesa

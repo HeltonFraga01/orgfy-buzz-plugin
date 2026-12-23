@@ -21,6 +21,9 @@ const TOPO = JUNTA.pescoco - QUEDA + (CABECA.y + CABECA.alto - JUNTA.pescoco) * 
 const PEROLA: Rgb = [0.92, 0.925, 0.935], PRATA: Rgb = [0.7, 0.73, 0.77], ACO: Rgb = [0.55, 0.64, 0.73], JUNTA_COR: Rgb = [0.15, 0.16, 0.185], VIDRO: Rgb = [0.025, 0.028, 0.035];
 /** O casco diz a função de longe: dirige em pérola, executa em prata, revisa em aço azulado. */
 const CASCO: Record<Momento["papel"], Rgb> = { pm: PEROLA, scout: PEROLA, area: PEROLA, builder: PRATA, rebaser: PRATA, integrator: PRATA, reviewer: ACO };
+/** O que cada função carrega: coordena com fone, revisa com ocular, constrói com cinto, integra com bobina, pesquisa com antena. */
+const EQUIPAMENTO: Record<Momento["papel"], readonly string[]> = { pm: ["fone", "haste"], reviewer: ["ocular"], builder: ["cinto"], rebaser: ["bobina"], integrator: ["bobina"], scout: ["antena"], area: ["ocular"] };
+const NA_CABECA = new Set(["fone", "haste", "ocular", "antena"]);
 const LADO = [-1, 1] as const;
 const VOLTA_S = 22;
 
@@ -96,6 +99,12 @@ export const androide: Aparencia = {
     if (status !== "failed") {
       const varre = status === "thinking" && !parado ? Math.sin(t * 2.2 + fase) * 0.42 : 0;
       poe("olhar", "luz", em(cabeca, [0, CABECA.y, 0]).multiply(new Matrix4().makeRotationY(varre)).multiply(new Matrix4().makeScale(1, pose.eyes.open, 1)).multiply(new Matrix4().makeTranslation(0, -CABECA.y, 0)), misturar(luz, [1, 1, 1], 0.55));
+    }
+
+    for (const peca of EQUIPAMENTO[papel]) {
+      const naCabeca = NA_CABECA.has(peca);
+      poe(peca, peca === "haste" ? "metal" : "esmalte", naCabeca ? cabeca : tronco, peca === "haste" ? miolo : peca === "cinto" || peca === "bobina" ? misturar(cores.papel, miolo, 0.45) : cores.papel);
+      if (peca === "ocular") poe("lenteDaOcular", "verniz", cabeca, VIDRO);
     }
 
     [pose.handL, pose.handR].forEach((mao, i) => {

@@ -11,8 +11,8 @@ import type { Box } from "../scene/layout";
  * over from a flight at once.
  */
 
-const PITCH = (30 * Math.PI) / 180;
-const YAW = (45 * Math.PI) / 180;
+export const PITCH = (30 * Math.PI) / 180;
+export const YAW = (45 * Math.PI) / 180;
 const MARGIN = 0.08;
 export const ZOOM_MIN = 0.6;
 export const ZOOM_MAX = 4;

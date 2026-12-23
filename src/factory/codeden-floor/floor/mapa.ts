@@ -55,7 +55,7 @@ export class MapaDaCidade {
     this.cena.environment = this.ambiente.texture;
     this.cena.environmentIntensity = 0.14;
     sala.dispose(); forno.dispose();
-    this.cena.add(this.luzes.hemi, this.luzes.sun, this.luzes.sun.target);
+    this.cena.add(this.luzes.hemi, this.luzes.sun, this.luzes.sun.target, this.luzes.noturnas);
     this.acabamento = new Acabamento(this.renderer, this.cena, this.rig.camera, 0.42);
     this.solta = bindInput(this.canvas, this.rig, {
       moved: () => this.acordar(),

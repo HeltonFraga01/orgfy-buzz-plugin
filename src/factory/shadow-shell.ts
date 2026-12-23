@@ -75,8 +75,9 @@ export const FACTORY_SHADOW_CSS = `
   --diff-add: #0f7a4b;
   --diff-del: #c4302b;
 }
-/* Tudo que fica por cima da cena 3D é vidro escuro nos dois temas: o texto ali é sempre claro. */
-[data-orgfy-factory-root="true"][data-tema="escuro"],
+/* Tudo que fica por cima da cena 3D é vidro escuro em todo tema: o texto ali é sempre claro. */
+[data-orgfy-factory-root="true"][data-tema="entardecer"],
+[data-orgfy-factory-root="true"][data-tema="noite"],
 [data-sobre-cena="true"] {
   color-scheme: dark;
   --background: #101216;
@@ -101,6 +102,7 @@ export const FACTORY_SHADOW_CSS = `
   --diff-del: #f87171;
 }
 [data-sobre-cena="true"] { color: var(--foreground); }
+[data-orgfy-factory-root="true"][data-tema="noite"] { --background: #07090e; --card: #0f1218; --surface: #151922; --panel: #0d1016; --sidebar: #0a0c11; }
 
 :host button, :host input, :host select, :host textarea,
 [data-orgfy-factory-root="true"] button,

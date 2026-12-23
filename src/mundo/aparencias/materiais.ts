@@ -10,7 +10,6 @@ export const JEITO: Record<Material, { colours?: boolean; cast?: boolean; order?
 };
 
 /** `fantasma`: figura planejada, ainda sem agente, meio transparente. */
-/* `cracha` fica de fora de propósito: a etiqueta muda de agente para agente, então quem a cria é a equipe da cena (`tierBadge`, em `floor/crew.ts`), que troca o material dessa peça. O tipo de retorno obriga a tratar o caso. */
 export function materiaisDaFigura(kit: Kit, fantasma = false): Record<Exclude<Material, "cracha">, MaterialThree> & { pintar(p: FloorPalette): void } {
   const x = fantasma ? { transparent: true, opacity: 0.45 } : {}, tinta = kit.matte(null, { roughness: 0.5, ...x }), vidro = kit.own(new MeshStandardMaterial({ transparent: true, opacity: 0.4, roughness: 0.1, depthWrite: false }));
   return {

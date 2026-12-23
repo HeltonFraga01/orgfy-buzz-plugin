@@ -211,7 +211,7 @@ export function levantar(e: Encomenda, p: FloorPalette, kit: Kit, t: Tintas, g: 
   const base = e.obra === "pronta" ? PROJETOS[e.arquitetura](c, e.andares) : canteiroDeObras(c, e.obra);
   l.fechar(g, kit);
   const total = c.janelas.length, ligadas = new Set(ORDEM(total).slice(0, e.acesas(total))), plano = kit.own(new PlaneGeometry(1, 1));
-  const apagada = kit.matte([0.2, 0.29, 0.38], { roughness: 0.12, metalness: 0.35 }), acesa = kit.own(new MeshStandardMaterial({ color: 0xffd694, emissive: 0xffc56e, emissiveIntensity: p.dark ? 1.25 : 0.5, roughness: 0.4 }));
+  const apagada = kit.matte([0.2, 0.29, 0.38], { roughness: 0.12, metalness: 0.35 }), acesa = kit.own(new MeshStandardMaterial({ color: 0xffd694, emissive: 0xffc56e, emissiveIntensity: Math.max(0.5, 1.25 * p.brilho), roughness: 0.4 }));
   for (const [mat, usa] of [[apagada, (i: number) => !ligadas.has(i)], [acesa, (i: number) => ligadas.has(i)]] as const) {
     const lista = c.janelas.filter((_, i) => usa(i));
     if (!lista.length) continue;
@@ -220,7 +220,7 @@ export function levantar(e: Encomenda, p: FloorPalette, kit: Kit, t: Tintas, g: 
     q.computeBoundingSphere();
     g.add(q);
   }
-  const linha = letras(e.nome, e.cor, LOTE.w - 0.5, base.alto * 1.75, kit, p.dark ? 0.55 : 0.12);
+  const linha = letras(e.nome, e.cor, LOTE.w - 0.5, base.alto * 1.75, kit, Math.max(0.12, 0.55 * p.brilho));
   for (const s of linha) { s.position.x += e.x + base.x; s.position.y += base.y; s.position.z += e.z + base.z; g.add(s); }
   return base.topo;
 }

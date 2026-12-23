@@ -1,6 +1,6 @@
 // A porta única do mundo OrgFy. Quem desenha empresa, fábrica ou cidade importa daqui; o manual é `docs/MANUAL_DO_MUNDO.md`.
 /** Sobe a cada mudança que se vê. Toda empresa usa este código, então a versão nova chega a todas na mesma instalação. */
-export const MUNDO_VERSAO = 2;
+export const MUNDO_VERSAO = 3;
 
 /** Cor e luz: `readPalette` segue o tema do aplicativo. */
 export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/palette";
@@ -12,10 +12,11 @@ export { Lote, caixaRedonda, chapa, cilindro, extrudar, osso, tubo } from "../fa
 export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/codeden-floor/floor/transporte";
 export { Robos } from "../factory/codeden-floor/floor/robo";
 /** Agentes: o registro das aparências e o contrato de um pacote. */
+export { crewGeometry } from "../factory/codeden-floor/floor/crew-geometry";
 export { APARENCIA_PADRAO, type Aparencia, aparenciaDe, aparencias, registrarAparencia } from "./aparencias";
-export { poseAt } from "../factory/codeden-floor/floor/figure-look";
-/** Claro e escuro. */
-export { aoMudarTema, escolhaDeTema, temaAtual, temaDoApp, trocarTema } from "./tema";
+export { poseAt, sinalDe } from "../factory/codeden-floor/floor/figure-look";
+/** Claro, entardecer e noite. */
+export { TEMAS, aoMudarTema, escolhaDeTema, temaAtual, temaDoApp, trocarTema } from "./tema";
 export { createBotaoDeTema, usarTema } from "./BotaoDeTema";
 export { construirNucleo } from "../factory/codeden-floor/floor/nucleo";
 /** Cidade: o catálogo de prédios, a escolha por empresa e o bairro. */

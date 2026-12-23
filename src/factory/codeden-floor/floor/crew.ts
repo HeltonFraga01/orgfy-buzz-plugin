@@ -10,17 +10,18 @@ import {
   Vector3,
 } from "three";
 import { oklchToSrgb, type Rgb } from "../oklch";
+import { PITCH, YAW } from "./camera";
 import { crewGeometry, type Part } from "./crew-geometry";
 import {
   beaconRing,
   blendPose,
-  blockedIcon,
   type FigurePose,
   type FigureStatus,
   POSE_EASE_S,
   phaseOf,
   poseAt,
   seeded,
+  sinalDe,
   type Vec3,
 } from "./figure-look";
 import type { FigureFrame } from "./frames";
@@ -40,6 +41,9 @@ import { JEITO, materiaisDaFigura } from "../../../mundo/aparencias/materiais";
 
 /** A tip that's off: dull glass. */
 const TIP_OFF = oklchToSrgb(0.5, 0.01, 260);
+
+/** Uma placa com este giro fica de frente para a câmera da fábrica, que é fixa. */
+const DE_FRENTE = new Matrix4().makeRotationY(YAW).multiply(new Matrix4().makeRotationX(-PITCH));
 
 const mixRgb = (a: Rgb, b: Rgb, k: number): Rgb => [
   a[0] + (b[0] - a[0]) * k,
@@ -89,6 +93,8 @@ export class Crew {
   private readonly m = {
     clay: this.kit.matte(null),
     ink: this.kit.matte(null, { roughness: 0.5 }),
+    luz: this.kit.own(new MeshBasicMaterial()),
+    placa: this.kit.own(new MeshBasicMaterial({ color: 0x0b0e14, transparent: true, opacity: 0.86 })),
     halo: this.kit.own(
       new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }),
     ),
@@ -329,7 +335,14 @@ export class Crew {
         at(upper, carried === "crate" ? [0, 0.32, 0.27] : [0, 0.31, 0.24]),
         carried === "crate" ? p.wood : p.paper,
       );
-    // O corpo já mostra o estado; em volta fica só o que chama você ou explica a espera.
+    const sinal = sinalDe(status, f.agent.blockedOn);
+    if (sinal && f.stride === null) {
+      // De frente para a câmera, que na fábrica é fixa; sem balanço, para não distrair.
+      const placa = new Matrix4().makeTranslation(...new Vector3(0.265, luz + 0.01, 0.02).applyMatrix4(upper).toArray()).multiply(DE_FRENTE).multiply(new Matrix4().makeScale(1.55, 1.55, 1.55)), cor = mixRgb(pose.tip.colour, [1, 1, 1], 0.12);
+      this.pool("sinal", this.m.placa, { order: 2 }).push(placa);
+      this.pool("aroDoSinal", this.m.luz, { colours: true }).push(placa, cor);
+      this.pool(`icon:${sinal}`, this.m.luz, { colours: true }).push(placa, mixRgb(cor, [1, 1, 1], 0.6));
+    }
     switch (status) {
       case "approval": {
         if (!loops) break;
@@ -338,15 +351,6 @@ export class Crew {
           tip.clone().multiply(new Matrix4().makeScale(1 + 1.8 * k, 1, 1 + 1.8 * k)),
           mixRgb([0, 0, 0], pose.tip.colour, (1 - k) * 0.9),
         );
-        break;
-      }
-      case "blocked": {
-        const icon = blockedIcon(f.agent.blockedOn);
-        if (icon)
-          this.pool(`icon:${icon}`, this.m.clay, { colours: true }).push(
-            at(upper, [0.17, luz - 0.02, 0.04]),
-            p.dark ? p.paper : p.ink,
-          );
         break;
       }
       default:

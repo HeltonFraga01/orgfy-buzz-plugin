@@ -1,13 +1,5 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/lights.ts
-import {
-  type Color,
-  DirectionalLight,
-  HemisphereLight,
-  type Material,
-  Mesh,
-  type Object3D,
-  Vector3,
-} from "three";
+import { type Color, DirectionalLight, Group, HemisphereLight, type Material, Mesh, type Object3D, PointLight, Vector3 } from "three";
 import type { Box3D } from "./camera";
 import { colour } from "./kit";
 import type { FloorPalette } from "./palette";
@@ -27,6 +19,8 @@ export const STOPPED_LIGHT = 0.4;
 export class Lights {
   readonly hemi = new HemisphereLight(0xffffff, 0xffffff, 1);
   readonly sun = new DirectionalLight(0xffffff, 1);
+  /** Luminárias quentes, sem sombra, e poucas: cada uma pesa em todo pixel da cena. Só existem à noite. */
+  readonly noturnas = new Group();
 
   constructor(mapa = SHADOW_MAP) {
     this.sun.castShadow = true;
@@ -44,6 +38,16 @@ export class Lights {
     this.hemi.intensity = p.light.hemi * dim;
     this.sun.color = colour(p.light.corSol);
     this.sun.intensity = p.light.sun * dim;
+    this.noturnas.clear();
+    if (p.noite)
+      for (const b of boxes) {
+        const n = Math.min(2, Math.max(1, Math.round((b.x1 - b.x0) / 12)));
+        for (let i = 0; i < n; i++) {
+          const luz = new PointLight(colour(p.mundo.lampada), 5 * dim, 13, 1.5);
+          luz.position.set(b.x0 + ((i + 0.5) / n) * (b.x1 - b.x0), Math.min(b.y1, b.y0 + 3) + 0.4, (b.z0 + b.z1) / 2 + 0.6);
+          this.noturnas.add(luz);
+        }
+      }
     if (boxes.length === 0) return;
     // Aim the sun at the middle of everything and fit its shadow camera around it.
     const x0 = Math.min(...boxes.map((b) => b.x0));

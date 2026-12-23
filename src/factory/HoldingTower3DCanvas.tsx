@@ -697,7 +697,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
     const [selection, setSelection] = React.useState<TowerSelection | null>(null);
     const [hoveredSlug, setHoveredSlug] = React.useState<string | null>(null);
     const [fitTick] = React.useState(0);
-    const darkFactoryMode = usarTema(React) === "escuro";
+    const tema = usarTema(React), darkFactoryMode = tema !== "claro";
     const [explodedView, setExplodedView] = React.useState(false);
     const [isolateSelected, setIsolateSelected] = React.useState(false);
     const [isFullscreen, setIsFullscreen] = React.useState(false);
@@ -1007,7 +1007,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
       const container = mountRef.current;
       if (!container) return;
 
-      const palette = readPalette(undefined, darkFactoryMode);
+      const palette = readPalette();
       const kit = new Kit(), tinta = tintas(palette, kit);
       const width = Math.max(320, container.clientWidth || 780);
       const height = Math.max(320, container.clientHeight || 540);
@@ -1101,7 +1101,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
       envScene.dispose();
 
       const lights = new Lights();
-      scene.add(lights.hemi, lights.sun, lights.sun.target);
+      scene.add(lights.hemi, lights.sun, lights.sun.target, lights.noturnas);
       lights.set([{ x0: -13, x1: 13.4, y0: -0.4, y1: totalH + 2, z0: -10.6, z1: 11 }], palette, false);
       lights.sun.shadow.bias = -0.0008;
       lights.sun.shadow.normalBias = 0.055;
@@ -2188,7 +2188,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         kit.dispose();
         renderer.dispose();
       };
-    }, [floorsSignature, fitTick, darkFactoryMode, props.activeTenant, demoTargetFloorIdx]);
+    }, [floorsSignature, fitTick, tema, props.activeTenant, demoTargetFloorIdx]);
 
     const selectedSlug = selection?.floor.slug || null;
     const activeFloorCard = selection?.floor || floors.find((f) => f.slug === hoveredSlug) || null;

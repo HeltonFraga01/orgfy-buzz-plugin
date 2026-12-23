@@ -73,7 +73,6 @@ export class Mundo {
   private readonly carros: Group[] = [];
   private readonly doca: { x: number; z: number };
   private partida = -1;
-  private readonly postes: [number, number, number][] = [];
   private readonly chamine: Vector3;
   private readonly papelao: MeshStandardMaterial;
 
@@ -118,11 +117,10 @@ export class Mundo {
 
     // Postes na guia: base, coluna que afina, braço em curva e a luminária por cima da rua.
     const zp = ruaZ - meia - 0.17, t0 = this.tinta;
-    const difusor = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: p.dark ? 2.2 : 0.25, roughness: 0.4 }));
+    const difusor = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: p.poste, roughness: 0.4 }));
     for (let x = x0 + 1.4; x < x1 + 0.6; x += 4.6) {
       chao.em(x, zp).cil(t0.grafite, 0.07, 0.07, 0, 0, 0, "y", 0.055).cil(t0.grafite, 0.034, 1.62, 0, 0.05, 0, "y", 0.022, 16);
       chao.poe(t0.grafite, tubo([[0, 1.62, 0], [0, 1.83, 0.05], [0, 1.93, 0.22], [0, 1.95, 0.46]], 0.02)).caixa(t0.grafite, 0.13, 0.045, 0.34, 0, 1.925, 0.56, 0.02).caixa(difusor, 0.095, 0.014, 0.27, 0, 1.913, 0.56, 0.005);
-      this.postes.push([x, 1.9, zp + 0.56]);
     }
     // Vida na calçada: canteiros, bancos e balizas. Nada disso finge ser gente: boneco é sempre agente de verdade.
     const terraVaso = kit.matte(m.terra, { roughness: 1 }), folhaVaso = kit.matte(m.folhas[0]!, { roughness: 0.95 });
@@ -181,7 +179,6 @@ export class Mundo {
   desenhar(t: number, luz: number, parado: boolean, estado: { ci: boolean; quebrada: boolean; focos: readonly { x: number; y: number; z: number; r: number; cor: Rgb }[] }): void {
     this.brilhos.begin();
     const forca = (rgb: Rgb, k: number): Rgb => [rgb[0] * k * luz, rgb[1] * k * luz, rgb[2] * k * luz];
-    if (this.p.dark) for (const [x, y, z] of this.postes) this.brilhos.push(disco(x, y, z, 1.25), forca(this.p.mundo.lampada, 0.5));
     for (const f of estado.focos) this.brilhos.push(disco(f.x, f.y, f.z, f.r), forca(f.cor, 0.5));
     this.dirigir(t, parado);
     this.transito(t, parado);

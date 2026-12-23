@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Matrix4 } from "three";
-import { APARENCIA_PADRAO, aparenciaDe, aparencias, poseAt, registrarAparencia, temaAtual, temaDoApp, trocarTema } from "../plugin.js";
+import { APARENCIA_PADRAO, aparenciaDe, aparencias, crewGeometry, poseAt, registrarAparencia, sinalDe, temaAtual, temaDoApp, trocarTema } from "../plugin.js";
 
 const PAPEIS = ["builder", "reviewer", "rebaser", "integrator", "scout", "area", "pm"], ESTADOS = ["working", "thinking", "approval", "blocked", "failed", "done", "idle"];
 const cor = [0.5, 0.5, 0.5], paleta = { ink: cor, paper: cor, steel: cor, glass: cor };
@@ -38,6 +38,18 @@ describe("Aparência é pacote", () => {
     });
   }
 
+  it("cada função tem o seu equipamento, e o do coordenador é o fone com microfone", () => {
+    const pecas = (papel) => new Set(desenhar(aparenciaDe(APARENCIA_PADRAO), { status: "idle", papel }).map((p) => p.peca)), comuns = [...pecas("pm")].filter((p) => PAPEIS.every((x) => pecas(x).has(p)));
+    for (const papel of PAPEIS) assert.ok([...pecas(papel)].some((p) => !comuns.includes(p)), `${papel} sem equipamento`);
+    assert.ok(pecas("pm").has("fone") && pecas("pm").has("haste"));
+  });
+
+  it("todo estado parado tem um sinal ao lado da cabeça, com desenho: cadeira sem tarefa, lupa pensando", () => {
+    const g = crewGeometry(), motivos = ["ci", "conflicts", "turn", "person", "agent"];
+    for (const [e, on] of [...ESTADOS.filter((x) => x !== "blocked" && x !== "working").map((x) => [x, null]), ...motivos.map((m) => ["blocked", m])]) { const s = sinalDe(e, on); assert.ok(s && g[`icon:${s}`], `${e} ${on ?? ""}`); }
+    assert.deepEqual([sinalDe("idle", null), sinalDe("thinking", null), sinalDe("working", null)], ["chair", "lupa", null]);
+  });
+
   it("nome desconhecido ou vazio usa a padrão, e o agente nunca some", () => {
     for (const id of [undefined, null, "", "nao-instalada"]) assert.equal(aparenciaDe(id).id, APARENCIA_PADRAO);
   });
@@ -60,26 +72,25 @@ describe("Claro e escuro", () => {
   const raiz = (modo) => { globalThis.document = { documentElement: { dataset: { colorMode: modo }, classList: { contains: () => false } } }; };
   const guarda = () => { const m = new Map(); globalThis.localStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; return m; };
   const antes = { document: globalThis.document, localStorage: globalThis.localStorage };
-  afterEach(() => { if (temaAtual() !== temaDoApp()) trocarTema(); Object.assign(globalThis, antes); });
+  afterEach(() => { while (temaAtual() !== temaDoApp()) trocarTema(); Object.assign(globalThis, antes); });
 
-  it("sem escolha segue o aplicativo; a escolha vale e fica guardada", () => {
+  it("sem escolha segue o aplicativo; cada clique passa claro, entardecer e noite, e a escolha fica guardada", () => {
     raiz("light"); const m = guarda();
     assert.equal(temaAtual(), "claro");
-    assert.equal(trocarTema(), "escuro");
-    assert.deepEqual([temaAtual(), [...m.values()]], ["escuro", ["escuro"]]);
+    assert.deepEqual([trocarTema(), [...m.values()], trocarTema(), temaAtual(), [...m.values()]], ["entardecer", ["entardecer"], "noite", "noite", ["noite"]]);
   });
 
   it("voltar ao tema do aplicativo apaga a escolha e volta a acompanhar", () => {
-    raiz("dark"); const m = guarda();
-    trocarTema(); trocarTema();
+    raiz("light"); const m = guarda();
+    trocarTema(); trocarTema(); assert.equal(trocarTema(), "claro");
     assert.equal(m.size, 0);
-    raiz("light");
-    assert.equal(temaAtual(), "claro");
+    raiz("dark");
+    assert.equal(temaAtual(), "entardecer");
   });
 
   it("sem armazenamento o botão ainda funciona", () => {
     raiz("dark"); globalThis.localStorage = { getItem() { throw new Error("bloqueado"); }, setItem() { throw new Error("bloqueado"); }, removeItem() { throw new Error("bloqueado"); } };
-    assert.equal(trocarTema(), "claro");
-    assert.equal(temaAtual(), "claro");
+    assert.equal(trocarTema(), "noite");
+    assert.equal(temaAtual(), "noite");
   });
 });
