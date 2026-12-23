@@ -3256,9 +3256,10 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
   test("Bloco 1: addInstructions ensina Iris, Bento e Conselho a usar orgfy_question_card para decisões do Fundador", () => {
     const srcIndex = fs.readFileSync(path.resolve(__dirname, "src/index.tsx"), "utf8");
+    const srcInstrucao = fs.readFileSync(path.resolve(__dirname, "src/agents/instrucao.ts"), "utf8");
     assert.ok(srcIndex.includes("orgfy-governance-v13-lean"), "bloco de governança ausente");
-    assert.ok(srcIndex.includes("orgfy_question_card"), "orgfy_question_card deve constar em addInstructions");
-    assert.ok(srcIndex.includes("Decisões do Fundador (Inbox interativo OBRIGATÓRIO)"), "regra obrigatória de Question Card ausente");
+    assert.ok(srcInstrucao.includes("orgfy_question_card"), "orgfy_question_card deve constar na instrucao do turno");
+    assert.ok(srcInstrucao.includes("Decisões do Fundador (Inbox interativo OBRIGATÓRIO)"), "regra obrigatória de Question Card ausente");
   });
 
   test("Bloco 2: factory-adapter lê p.commit + missing_human_gate_notifications e awaiting_human_merge_notifications", async () => {
