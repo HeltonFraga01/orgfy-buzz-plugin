@@ -13,6 +13,7 @@ import type { Context } from "@buzz/author";
 import type { FactoryWorkItem } from "../factory/factory-adapter";
 import type { LiveAgentTurn } from "../factory/buzz-live-telemetry";
 import type { LiveCrewAgent } from "../factory/FactoryBoardAndFloor";
+import { lerNota } from "../overview/nota";
 import {
   type BuzzGitSnapshot,
   type LiveRepoEntityDetail,
@@ -2148,6 +2149,19 @@ export function createCodeDenInspectorDrawer(React: Context["react"]) {
                         structured.estado.decisao && h("div", null, h("strong", null, "Decisão: "), h("span", { className: "of-muted" }, structured.estado.decisao)),
                         structured.estado.autoridade && h("div", null, h("strong", null, "Autoridade: "), h("span", { className: "of-muted" }, structured.estado.autoridade))
                       ),
+                    item?.note &&
+                      (() => {
+                        const partes = lerNota(item.note);
+                        return h(
+                          "div",
+                          { style: { padding: "10px 12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--card)", display: "flex", flexDirection: "column", gap: "6px", fontSize: "12px" } },
+                          h("div", { style: { fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--muted-foreground)" } }, "Nota do plano"),
+                          partes.falta && h("div", null, h("strong", { style: { color: "var(--status-failed)" } }, "Falta: "), h("span", { className: "of-muted" }, partes.falta)),
+                          partes.feito && h("div", null, h("strong", null, "Feito: "), h("span", { className: "of-muted" }, partes.feito)),
+                          partes.prova && h("div", null, h("strong", null, "Prova: "), h("span", { className: "of-muted" }, partes.prova)),
+                          h("div", { style: { fontSize: "11px", color: "var(--muted-foreground)", borderTop: "1px solid var(--border)", paddingTop: "6px" } }, h("strong", null, "Íntegra: "), h("span", { className: "of-muted" }, partes.original))
+                        );
+                      })(),
                     structured.escopo.escritaExclusiva.length > 0 &&
                       h(
                         "div",

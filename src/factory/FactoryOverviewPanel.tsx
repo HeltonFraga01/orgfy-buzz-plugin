@@ -12,6 +12,7 @@ import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdat
 import { foraDoApp, type ScorecardVivo } from "../overview/scorecard";
 import { nomeCurto, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
 import { idCurto } from "../overview/verdade";
+import { lerNota } from "../overview/nota";
 
 export interface FactoryOverviewProps {
   h: any;
@@ -348,7 +349,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 const isLive = isWorkItemRunningLive(item);
                 const isStalled = !isErr && !isLive && (Boolean(item.stalled) || (item.stage === "building" && workingNow === 0 && Date.now() - item.updatedAt >= 20 * 60_000));
                 const stageBadge = isErr ? "quarentena" : isStalled ? "parado" : item.stage === "verifying" ? "revisão L-01" : item.stage === "building" ? (isLive ? "execução" : "aguardando agente") : item.stage;
-                const subtitle = isStalled ? "⚠ Sem agente ativo e sem PR" : !isLive && item.stage === "building" ? "Atribuída · sem turno ativo agora" : item.note || stageBadge;
+                const notaLegivel = item.note ? lerNota(item.note) : null;
+                const subtitle = isStalled ? "⚠ Sem agente ativo e sem PR" : !isLive && item.stage === "building" ? "Atribuída · sem turno ativo agora" : (notaLegivel?.falta || item.note || stageBadge);
                 return h(
                   "button",
                   {
@@ -372,7 +374,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                   ),
                   h(
                     "div",
-                    { className: "of-muted", style: { fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", color: isStalled ? "var(--status-waiting)" : undefined }, title: subtitle },
+                    { className: "of-muted", style: { fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%", color: isStalled ? "var(--status-waiting)" : undefined }, title: item.note || subtitle },
                     subtitle
                   ),
                   h(
