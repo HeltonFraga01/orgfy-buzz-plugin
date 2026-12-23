@@ -370,7 +370,6 @@ export {
 } from "./factory/FactoryLiquidPlacar";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 export { montarInbox, ehAreaProtegida, parsePendenciasFundador, parseComentarios, comentarioOuSemDado, type PerguntaAberta, type ItemInbox, type FontePergunta } from "./services/inbox";
-export { renderFactoryInboxPage, type FactoryInboxPageProps } from "./factory/FactoryInboxPage";
 export { criarCardNoForgejo } from "./services/card-creator";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy

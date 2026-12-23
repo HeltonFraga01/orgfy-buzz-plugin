@@ -80,13 +80,12 @@ import {
   type BuzzWorkspaceDetails,
   type BuzzWorkspacesCatalog,
 } from "../services/buzz-workspace-live";
-import { openIssueInBuzz, openSystemUri, readOrgfyText } from "../services/orgfy-bridge";
+import { openIssueInBuzz, openSystemUri } from "../services/orgfy-bridge";
 import { fetchHoldingControlPlane, type HoldingControlPlaneSnapshot } from "../services/holding-service";
 import { executeCardProgress } from "../services/card-progress";
 import { buildLiveCrewPonte, getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 import { renderCommandPalette, renderFactorySidebar, type FactorySidebarProps } from "./FactorySidebar";
 import { buildAutomationFromSession, buildDefaultAutomations, DEFAULT_GUARDS, exportAutomationToBuzzWorkflowYaml, exportAutomationToMarkdown, ORGFY_AUTOMATION_TEMPLATES, type OrgfyAutomation } from "./AutomationEditor";
-import { parsePendenciasFundador, comentarioOuSemDado, type PerguntaAberta } from "../services/inbox";
 import { createQuestionCardsPanel } from "./QuestionCardsPanel";
 import {
   getOrgfyCrdtStore,
@@ -227,9 +226,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [cooUpdatesExpanded, setCooUpdatesExpanded] = React.useState<boolean>(false);
     const [sendingCooUpdates, setSendingCooUpdates] = React.useState<boolean>(false);
     const [questionCards, setQuestionCards] = React.useState<OrgfyQuestionCard[]>([]);
-    const [pendenciasFundadorQuestions, setPendenciasFundadorQuestions] = React.useState<PerguntaAberta[]>([]);
-    /** Comentários de issues/PRs do Forgejo (fonte "comentario" do inbox unificado). */
-    const [comentarioQuestions, setComentarioQuestions] = React.useState<PerguntaAberta[]>([]);
     const [councilDeliberations, setCouncilDeliberations] = React.useState<OrgfyCouncilDeliberation[]>([]);
     const [distributedLocks, setDistributedLocks] = React.useState<OrgfyDistributedLock[]>([]);
     const [nativeUsage, setNativeUsage] = React.useState<BuzzNativeUsageSnapshot | null>(null);
@@ -2302,65 +2298,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       });
     }, [refreshQuestionCards]);
 
-    // FM9-11-INBOX-UNICO: le PENDENCIAS_FUNDADOR.md pelo leitor do plugin
-    // (readOrgfyText, mesmo leitor de OUTBOX usado em outros pontos) e
-    // transforma cada secao nao resolvida numa pergunta da lista unificada.
-    // O arquivo vive em BUZZ_ROOT/OUTBOX, fora do checkout do plugin.
-    // Se a leitura falhar, seta flag "sem dado" para a UI avisar (risco principal:
-    // pergunta sumir da lista sem aviso). Diferencia "arquivo vazio" de "falha de leitura".
-    React.useEffect(() => {
-      let montado = true;
-      void (async () => {
-        try {
-          const texto = await readOrgfyText(ctx, "../OUTBOX/PENDENCIAS_FUNDADOR.md");
-          if (montado) {
-            if (texto === null || texto === undefined) {
-              // Falha de leitura distinta de arquivo vazio
-              setPendenciasFundadorQuestions([{ id: "sem-dado-pendencias", fonte: "pendencias_fundador", empresa: "orgfy", autor: "Fundador", texto: "[sem dado — falha ao ler PENDENCIAS_FUNDADOR.md]", criadoEm: Date.now() }]);
-            } else if (texto.trim() === "") {
-              setPendenciasFundadorQuestions([]);
-            } else {
-              setPendenciasFundadorQuestions(parsePendenciasFundador(texto));
-            }
-          }
-        } catch (err) {
-          if (montado) {
-            setPendenciasFundadorQuestions([{ id: "sem-dado-pendencias", fonte: "pendencias_fundador", empresa: "orgfy", autor: "Fundador", texto: `[sem dado — erro ao ler PENDENCIAS_FUNDADOR.md: ${String(err)}]`, criadoEm: Date.now() }]);
-          }
-        }
-      })();
-      return () => {
-        montado = false;
-      };
-    }, []);
-
-    // FM9-11-INBOX-UNICO: expõe comentários de arquivo (fonte "comentario" do inbox
-    // unificado) lidos pelo leitor do plugin (readOrgfyText, mesmo leitor de
-    // PENDENCIAS_FUNDADOR.md). Cada linha não vazia vira uma PerguntaAberta; a
-    // categorização (dinheiro/senha/plano/prazo_vencido -> Fundador, resto -> PO) e
-    // o dedup por id são feitos por montarInbox na tela. Se o arquivo existir mas
-    // estiver vazio, a lista fica vazia; se a leitura falhar (arquivo não existe ou
-    // erro), a fonte aparece como "sem dado" para o Fundador não perder a pergunta
-    // sem aviso (risco principal do card: pergunta sumir da lista silenciosamente).
-    React.useEffect(() => {
-      let montado = true;
-      void (async () => {
-        try {
-          const texto = await readOrgfyText(ctx, "../OUTBOX/COMENTARIOS.md");
-          if (montado) {
-            setComentarioQuestions(comentarioOuSemDado(texto, tenant));
-          }
-        } catch (err) {
-          if (montado) {
-            setComentarioQuestions([{ id: "sem-dado-comentarios", fonte: "comentario", empresa: tenant, autor: "Comentário", texto: `[sem dado — erro ao ler COMENTARIOS.md: ${String(err)}]`, criadoEm: Date.now() }]);
-          }
-        }
-      })();
-      return () => {
-        montado = false;
-      };
-    }, [tenant]);
-
     // Assina modo Focus nativo do Buzz (buzz-focus.v1)
     React.useEffect(() => subscribeBuzzFocus(setFocusState), []);
 
@@ -3467,8 +3404,6 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     runningAutomationId,
                     QuestionCardsPanel,
                     questionCards,
-                    pendenciasFundadorQuestions,
-                    comentarioQuestions,
                     crdtBackendInfo: crdtStore.getBackendInfo(),
                     onAnswerQuestionCard: handleAnswerQuestionCard,
                     onDismissQuestionCard: handleDismissQuestionCard,
