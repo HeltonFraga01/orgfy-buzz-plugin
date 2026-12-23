@@ -36,6 +36,22 @@ export function reposDaEmpresa(tenant: string): string[] {
   return [];
 }
 
+/** Identificadores (pubkeys e nomes de autor) de agentes que têm um card aberto desta empresa:
+ *  itens em andamento/backlog com repo dela, ou PR aberto dela. Chave em minúsculas. */
+export function chavesComCardDaEmpresa(status: FactoryStatusPayload, tenant: string): Set<string> {
+  const repos = new Set(reposDaEmpresa(tenant));
+  const chaves = new Set<string>();
+  const idDoCard = /^([\w.-]+)\/([\w.-]+)#\d+$/;
+  for (const w of [...(status.inProgress || []), ...(status.backlog || [])]) {
+    const m = idDoCard.exec(String(w.id || ""));
+    if (m && repos.has(`${m[1]}/${m[2]}`)) for (const pk of (w.executorPubkeys || [])) chaves.add(String(pk).toLowerCase());
+  }
+  for (const pr of (status.pullRequests || []) as Array<{ repo?: string; autor?: string }>) {
+    if (pr.repo && repos.has(pr.repo) && pr.autor) chaves.add(String(pr.autor).toLowerCase());
+  }
+  return chaves;
+}
+
 export const filtrarVivo = (v: ForgejoVivo | null, tenant: string): ForgejoVivo | null => (v ? { ...v, repos: v.repos.filter((r) => reposDaEmpresa(tenant).includes(r.repo)) } : null);
 
 const falhou = (e?: string) => e === "failure" || e === "error";
