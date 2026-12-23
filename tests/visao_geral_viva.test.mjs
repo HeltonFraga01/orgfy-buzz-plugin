@@ -118,3 +118,28 @@ describe("Visão geral viva", () => {
     assert.deepEqual(sorteados(null), []);
   });
 });
+
+describe("PR com agente na fila de lease", () => {
+  it("aparece como 'em correção com NOME' em vez de sumir dos pontos de atencao", () => {
+    const v = { ...vivo(repo("orgfy/orgfy", { abertos: [pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(2, { revisao: revisao("REQUEST_CHANGES") })] })), filaLease: { "orgfy/orgfy#1": "OrgFy Atlas" } };
+    const alertas = montarAlertas(v, null, [], undefined, null, AGORA);
+    const um = alertas.find((x) => x.area === "PR #1");
+    assert.ok(um, "PR #1 com agente na fila de lease deve aparecer");
+    assert.match(um.texto, /em correção com OrgFy Atlas/);
+    assert.equal(um.tom, "waiting");
+    assert.equal(alertas.filter((x) => x.area === "PR #2").length, 1);
+  });
+});
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PAINEL = path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/forgejo_painel.py");
+
+describe("servico aposentado nao volta à lista", () => {
+  it("com.orgfy.fila-ci nao esta na lista SERVICOS do painel", () => {
+    const texto = fs.readFileSync(PAINEL, "utf8");
+    assert.ok(!texto.includes("com.orgfy.fila-ci"), "com.orgfy.fila-ci nao pode constar da lista SERVICOS do forgejo_painel.py");
+  });
+});
