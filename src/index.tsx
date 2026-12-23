@@ -343,6 +343,7 @@ export { linhaDoTempo, renderFicha } from "./ficha/Ficha";
 export { abrirLista, blocos } from "./ficha/texto";
 export { lerMedidas, lerPassos, lerSecoes, percurso, situacao, tempoPorFase } from "./ficha/card";
 export { FLUXO_PADRAO, lerFluxo, noAtual, renderFluxo } from "./ficha/fluxo";
+export { lerNota } from "./overview/nota";
 export { checksReais, ehDoForgejo, idCurto, kpisVivos, quadroVivo, statusEmTodasAsAbas } from "./overview/verdade";
 export { aplicarForgejo, atividade, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, sorteados } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
