@@ -11,6 +11,8 @@ export { Lights } from "../factory/codeden-floor/floor/lights";
 export { Lote, caixaRedonda, chapa, cilindro, extrudar, osso, tubo } from "../factory/codeden-floor/floor/lote";
 export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/codeden-floor/floor/transporte";
 export { Robos } from "../factory/codeden-floor/floor/robo";
+/** Agentes: o registro das aparências e o contrato de um pacote. */
+export { APARENCIA_PADRAO, type Aparencia, aparenciaDe, aparencias, registrarAparencia } from "./aparencias";
 export { poseAt } from "../factory/codeden-floor/floor/figure-look";
 /** Claro e escuro. */
 export { aoMudarTema, escolhaDeTema, temaAtual, temaDoApp, trocarTema } from "./tema";

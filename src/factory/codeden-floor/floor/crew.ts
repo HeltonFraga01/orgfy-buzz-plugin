@@ -2,22 +2,16 @@
 import {
   AdditiveBlending,
   type BufferGeometry,
-  Euler,
   Group,
   type Material,
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  Quaternion,
   Vector3,
 } from "three";
-import { providerTone, type Tone } from "../provider-marks";
 import { oklchToSrgb, type Rgb } from "../oklch";
-import type { AgentRole } from "../scene/agents";
-import { crewGeometry, EYE_Y, type Part, TIP_Y } from "./crew-geometry";
-import { CONFETTI_S, confettiAt, smokeAt } from "./crew-moments";
+import { crewGeometry, type Part } from "./crew-geometry";
 import {
-  BLINK_OPEN,
   beaconRing,
   blendPose,
   blockedIcon,
@@ -33,43 +27,25 @@ import type { FigureFrame } from "./frames";
 import { colour, Kit, Pool } from "./kit";
 import type { FloorPalette } from "./palette";
 import { shadowCanvas, tierBadgeCanvas } from "./textures";
-import { resolveAvatarArchetype, resolveAvatarTierBadge, type AvatarTierKind } from "../../Avatar3DBuilder";
-import { TIER_RIM, WORN } from "../../crew-figure";
+import { resolveAvatarTierBadge, type AvatarTierKind } from "../../Avatar3DBuilder";
+import { TIER_RIM } from "../../crew-figure";
+import { type Aparencia, type Material as Acabamento, aparenciaDe } from "../../../mundo/aparencias";
+import { JEITO, materiaisDaFigura } from "../../../mundo/aparencias/materiais";
 
 /**
- * Floor mode's crew (#420, #476): every agent is the same small figure, toned by its provider,
- * dressed by its role, with a little seeded variation in size, shade and head tilt so each stays
- * recognisable. Its status shows on the figure itself: the light on its tip, its mouth and its
- * pose (see `figure-look.ts`). Every part is one instanced mesh refilled each frame, so the crew
+ * Floor mode's crew (#420, #476): every agent is drawn by its appearance pack (see
+ * `src/mundo/aparencias`), from the pose its status asks for (see `figure-look.ts`). Every part is one instanced mesh refilled each frame, so the crew
  * costs the same few draw calls however many agents there are.
  */
 
-/** Agents without a session yet: a neutral clay. */
-const NO_PROVIDER: Tone = { l: 0.76, c: 0.01, h: 260 };
 /** A tip that's off: dull glass. */
 const TIP_OFF = oklchToSrgb(0.5, 0.01, 260);
-const CONFETTI: Rgb[] = [
-  oklchToSrgb(0.8, 0.16, 70),
-  oklchToSrgb(0.68, 0.15, 240),
-  oklchToSrgb(0.66, 0.2, 25),
-  oklchToSrgb(0.72, 0.17, 155),
-];
 
-const toneRgb = (t: Tone, dl = 0): Rgb => oklchToSrgb(Math.min(1, Math.max(0, t.l + dl)), t.c, t.h);
 const mixRgb = (a: Rgb, b: Rgb, k: number): Rgb => [
   a[0] + (b[0] - a[0]) * k,
   a[1] + (b[1] - a[1]) * k,
   a[2] + (b[2] - a[2]) * k,
 ];
-
-type AccentColour = "accent" | "steel" | "ink";
-/** Accessories held in the right hand; the worn ones come from crew-figure, shared with the Tower. */
-const HELD: Partial<Record<AgentRole, { part: Part; colour: AccentColour }[]>> = {
-  rebaser: [{ part: "wrench", colour: "steel" }],
-  integrator: [{ part: "wrench", colour: "steel" }],
-  scout: [{ part: "spyglass", colour: "accent" }],
-  area: [{ part: "magnifier", colour: "accent" }],
-};
 
 /** What the crew remembers per figure between frames. */
 interface Memory {
@@ -80,10 +56,6 @@ interface Memory {
   /** The pose at the change, to ease from. */
   from: FigurePose | null;
   last: FigurePose | null;
-  tone: Rgb;
-  skin: Rgb;
-  hair: Rgb;
-  feet: Rgb;
   tierKind: AvatarTierKind;
   badgeLabel: string;
   size: number;
@@ -109,27 +81,19 @@ export class Crew {
   private readonly badges = new Map<string, Material>();
   private readonly memory = new Map<string, Memory>();
   private readonly anchors = new Map<string, Vector3>();
+  private readonly tops = new Map<string, number>();
+  private readonly pacotes = new Map<Aparencia, Record<string, BufferGeometry>>();
+  private readonly acabamentos = materiaisDaFigura(this.kit);
   private primed = false;
   private palette: FloorPalette | null = null;
   private readonly m = {
     clay: this.kit.matte(null),
     ink: this.kit.matte(null, { roughness: 0.5 }),
-    tip: this.kit.own(new MeshBasicMaterial()),
-    white: this.kit.own(new MeshBasicMaterial({ color: 0xffffff })),
     halo: this.kit.own(
       new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false }),
     ),
-    smoke: this.kit.matte(null, { transparent: true, opacity: 0.8, roughness: 1 }),
     ring: this.kit.own(
       new MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false }),
-    ),
-    lens: this.kit.own(
-      new MeshStandardMaterial({
-        transparent: true,
-        opacity: 0.4,
-        roughness: 0.1,
-        depthWrite: false,
-      }),
     ),
     shadow: this.kit.own(
       new MeshBasicMaterial({
@@ -161,12 +125,35 @@ export class Crew {
     return p;
   }
 
+  /** A peça de um pacote de aparência; a geometria dele só é feita quando alguém o usa. */
+  private peca(ap: Aparencia, nome: string, acabamento: Acabamento, mem: Memory): Pool {
+    const cracha = acabamento === "cracha", key = `${ap.id}:${nome}:${cracha ? `${mem.tierKind}:${mem.badgeLabel}` : acabamento}`;
+    let pool = this.pools.get(key);
+    if (!pool) {
+      let pecas = this.pacotes.get(ap);
+      if (!pecas) {
+        pecas = ap.pecas();
+        for (const g of Object.values(pecas)) this.kit.own(g);
+        this.pacotes.set(ap, pecas);
+      }
+      const geo = pecas[nome];
+      if (!geo) throw new Error(`a aparência ${ap.id} não tem a peça ${nome}`);
+      pool = new Pool(this.group, geo, cracha ? this.tierBadge(mem.tierKind, mem.badgeLabel) : this.acabamentos[acabamento], JEITO[acabamento]);
+      this.pools.set(key, pool);
+    }
+    return pool;
+  }
+
+  /** Altura do topo da figura, onde o balão se apoia. */
+  top(key: string): number {
+    return this.tops.get(key) ?? 0.76;
+  }
+
   setPalette(p: FloorPalette): void {
     this.palette = p;
+    this.acabamentos.pintar(p);
     this.m.ink.color = colour(p.ink);
     this.m.ring.color = colour(p.lane);
-    this.m.smoke.color = colour(p.dark ? [0.62, 0.64, 0.68] : [0.55, 0.56, 0.6]);
-    this.m.lens.color = colour(p.glass);
   }
 
   /** Marks `key` selected now: it hops. */
@@ -180,24 +167,18 @@ export class Crew {
     return this.anchors.get(key);
   }
 
-  private remember(f: FigureFrame, t: number, p: FloorPalette): Memory {
+  private remember(f: FigureFrame, t: number): Memory {
     let mem = this.memory.get(f.key);
     if (!mem) {
       const seed = f.agent.seed;
       const agentLabel = (f.agent as { label?: string }).label || f.agent.seed || f.key;
-      const arch = resolveAvatarArchetype(agentLabel, f.agent.role, p);
       const tier = resolveAvatarTierBadge(agentLabel, f.agent.role);
-      const fallbackTone = f.agent.providerId ? toneRgb(providerTone(f.agent.providerId)) : toneRgb(NO_PROVIDER);
       mem = {
         status: f.status,
         since: this.primed ? t : Number.NEGATIVE_INFINITY,
         selectedAt: Number.NEGATIVE_INFINITY,
         from: null,
         last: null,
-        tone: arch.shirtRgb || fallbackTone,
-        skin: arch.skinRgb,
-        hair: arch.hairRgb,
-        feet: arch.pantsRgb,
         tierKind: tier.tierKind,
         badgeLabel: tier.badgeLabel,
         size: 0.96 + seeded(seed, 1) * 0.08,
@@ -242,9 +223,9 @@ export class Crew {
 
   private figure(f: FigureFrame, ctx: CrewFrame, p: FloorPalette): void {
     const { t } = ctx;
-    const mem = this.remember(f, t, p);
+    const mem = this.remember(f, t);
     const still = ctx.still || ctx.reduced;
-    // A celebration shows as a merge's hop and confetti, from when it began.
+    // A celebration shows as the figure's `done`, from when it began.
     const status = f.celebrateAt !== null ? "done" : f.status;
     const since = f.celebrateAt ?? mem.since;
     let pose = poseAt({
@@ -257,9 +238,12 @@ export class Crew {
       reduced: ctx.reduced,
       desk: f.desk && f.stride === null,
     });
+    pose = this.moving(f, pose, t);
+    const ap = aparenciaDe(f.agent.aparencia);
+    const momento = { t, status, semente: f.agent.seed, papel: f.agent.role, parado: still, carregando: Boolean(f.carry) || f.stamping, passada: f.stride, mesa: f.desk && f.stride === null, sentado: false };
+    pose = ap.posar?.(pose, momento) ?? pose;
     if (mem.from && !still && t - mem.since < POSE_EASE_S)
       pose = blendPose(mem.from, pose, (t - mem.since) / POSE_EASE_S);
-    pose = this.moving(f, pose, t);
     mem.last = pose;
 
     const s = mem.size;
@@ -268,6 +252,7 @@ export class Crew {
       .multiply(new Matrix4().makeRotationY(f.facing))
       .multiply(new Matrix4().makeTranslation(pose.step.x, 0, pose.step.z));
     this.anchors.set(f.key, new Vector3().setFromMatrixPosition(base));
+    this.tops.set(f.key, ap.medidas.topo);
     const lifted = base.clone().multiply(new Matrix4().makeTranslation(0, pose.lift, 0));
     const lower = lifted.clone().multiply(new Matrix4().makeScale(s, s, s));
     const upper = lifted
@@ -285,59 +270,20 @@ export class Crew {
       base.clone().multiply(new Matrix4().makeScale(s * shrink, 1, s * shrink)),
     );
 
-    // Motor LEGO/Voxel instanciado calibrado (SPEC-0021): proporções exatas, mãos articuladas na mesa/ferramentas e paleta harmonizada com a Torre
-    const feet = this.pool("foot", this.m.clay, { colours: true, cast: true });
-    pose.feet.forEach((lift, i) => {
-      feet.push(atLocal(lower, [i === 0 ? -0.1 : 0.1, 0.035 + lift, 0.04]), mem.feet);
-    });
-    this.pool("body", this.m.clay, { colours: true, cast: true }).push(upper, mem.tone);
-    this.pool("shirtCollar", this.m.white).push(upper);
-    this.pool("tie", this.m.clay, { colours: true }).push(upper, p.accent[f.agent.role]);
-    this.pool("head", this.m.clay, { colours: true, cast: true }).push(upper, mem.skin);
-    this.pool("hair", this.m.clay, { colours: true, cast: true }).push(upper, mem.hair);
-    const sleeves = this.pool("sleeve", this.m.clay, { colours: true, cast: true });
-    sleeves.push(armMatrix(upper, [-0.185, 0.315, 0], pose.handL), mem.tone);
-    sleeves.push(armMatrix(upper, [0.185, 0.315, 0], pose.handR), mem.tone);
-    const hands = this.pool("hand", this.m.clay, { colours: true, cast: true });
-    hands.push(atLocal(upper, pose.handL), mem.skin);
-    hands.push(atLocal(upper, pose.handR), mem.skin);
-
-    // Rosto expressivo: olhos piscando em EYE_Y + boca correspondente ao estado
-    const eyes = atLocal(upper, [0, EYE_Y + pose.eyes.up, 0])
-      .multiply(new Matrix4().makeScale(1, pose.eyes.open, 1))
-      .multiply(new Matrix4().makeTranslation(0, -EYE_Y, 0));
-    this.pool("eyes", this.m.ink).push(eyes);
-    if (pose.eyes.open > BLINK_OPEN) this.pool("catchlights", this.m.white).push(eyes);
-    this.pool(`mouth:${pose.mouth}`, this.m.ink).push(upper);
-
-    // Farol luminoso acoplado diretamente no pino LEGO da cabeça (TIP_Y = 0.685)
     const glow = pose.tip.glow;
-    this.pool("tip", this.m.tip, { colours: true }).push(
-      upper,
-      mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow),
+    ap.montar(
+      {
+        ...momento,
+        pose: { ...pose, tip: { glow, colour: mixRgb(mixRgb(TIP_OFF, pose.tip.colour, 0.18), pose.tip.colour, glow) } },
+        inferior: lower,
+        superior: upper,
+        cores: { papel: p.accent[f.agent.role], aro: TIER_RIM[mem.tierKind] },
+        paleta: p,
+      },
+      (peca, material, onde, cor) => this.peca(ap, peca, material, mem).push(onde, cor),
     );
 
-    // Crachá funcional de tier (L-01 / CORE / T1-C) ancorado no peito (y = 0.225)
-    const accent = p.accent[f.agent.role];
-    this.pool("rim", this.m.clay, { colours: true }).push(upper, TIER_RIM[mem.tierKind]);
-    const badgeKey = `${mem.tierKind}:${mem.badgeLabel}`;
-    this.pool("badge", this.tierBadge(mem.tierKind, mem.badgeLabel), {}, `badge:${badgeKey}`).push(
-      upper,
-    );
-
-    // Acessórios vestidos na cabeça/pescoço (headset+mic, óculos, lenço, gola) e ferramentas na mão direita
-    const tint = (c: AccentColour) => (c === "accent" ? accent : c === "steel" ? p.steel : p.ink);
-    for (const a of WORN[f.agent.role] ?? [])
-      this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(upper, tint(a.colour));
-    const inHand = atLocal(upper, pose.handR);
-    if (!f.carry) {
-      for (const a of HELD[f.agent.role] ?? []) {
-        this.pool(a.part, this.m.clay, { colours: true, cast: true }).push(inHand, tint(a.colour));
-        if (a.part === "magnifier") this.pool("lens", this.m.lens, { order: 2 }).push(inHand);
-      }
-    }
-
-    this.extras(f, status, since, pose, upper, ctx, p);
+    this.extras(f, status, pose, upper, ctx, p, ap);
   }
 
   /** Walking, carrying and stamping change the pose a figure's status gives it. */
@@ -366,30 +312,25 @@ export class Crew {
   private extras(
     f: FigureFrame,
     status: FigureStatus,
-    since: number,
     pose: FigurePose,
     upper: Matrix4,
     ctx: CrewFrame,
     p: FloorPalette,
+    ap: Aparencia,
   ): void {
     const { t } = ctx;
-    const loops = !ctx.reduced && !ctx.still;
+    const loops = !ctx.reduced && !ctx.still, luz = ap.medidas.luz;
     const phase = phaseOf(f.agent.seed);
-    const tip = upper.clone().multiply(new Matrix4().makeTranslation(0, TIP_Y, 0));
+    const tip = upper.clone().multiply(new Matrix4().makeTranslation(0, luz, 0));
     const at = (m: Matrix4, v: Vec3) => m.clone().multiply(new Matrix4().makeTranslation(...v));
-    const age = t - since;
     const carried = f.carry ?? (f.stamping ? "crate" : null);
     if (carried && !f.caixaPropria)
       this.pool(carried, this.m.clay, { colours: true, cast: true }).push(
         at(upper, carried === "crate" ? [0, 0.32, 0.27] : [0, 0.31, 0.24]),
         carried === "crate" ? p.wood : p.paper,
       );
+    // O corpo já mostra o estado; em volta fica só o que chama você ou explica a espera.
     switch (status) {
-      case "thinking": {
-        const spin = loops ? ((t / 2.4 + phase) % 1) * Math.PI * 2 : 0;
-        this.pool("dots", this.m.ink).push(tip.clone().multiply(new Matrix4().makeRotationY(spin)));
-        break;
-      }
       case "approval": {
         if (!loops) break;
         const k = beaconRing(t, phase);
@@ -403,38 +344,11 @@ export class Crew {
         const icon = blockedIcon(f.agent.blockedOn);
         if (icon)
           this.pool(`icon:${icon}`, this.m.clay, { colours: true }).push(
-            at(upper, [0.17, TIP_Y - 0.02, 0.04]),
+            at(upper, [0.17, luz - 0.02, 0.04]),
             p.dark ? p.paper : p.ink,
           );
         break;
       }
-      case "failed":
-        if (loops)
-          for (const puff of smokeAt(f.agent.seed, age, phase))
-            if (puff.scale > 0)
-              this.pool("puff", this.m.smoke).push(
-                at(tip, puff.at).multiply(
-                  new Matrix4().makeScale(puff.scale, puff.scale, puff.scale),
-                ),
-              );
-        break;
-      case "done":
-        if (loops && age < CONFETTI_S)
-          for (const piece of confettiAt(f.agent.seed, age))
-            this.pool("confetti", this.m.clay, { colours: true }).push(
-              at(tip, piece.at)
-                .multiply(new Matrix4().makeRotationFromEuler(eulerOf(piece.spin)))
-                .multiply(new Matrix4().makeScale(piece.scale, piece.scale, piece.scale)),
-              CONFETTI[piece.colour],
-            );
-        break;
-      case "idle":
-        if (!carried)
-          this.pool("mug", this.m.clay, { colours: true, cast: true }).push(
-            at(upper, pose.handR),
-            p.paper,
-          );
-        break;
       default:
         break;
     }
@@ -458,24 +372,4 @@ export class Crew {
     this.badges.clear();
     this.memory.clear();
   }
-}
-
-const spinEuler = new Euler();
-const eulerOf = (spin: number) => spinEuler.set(spin, spin * 0.7, spin * 0.3);
-
-const _armUp = new Vector3(0, 1, 0);
-const _armStart = new Vector3();
-const _armEnd = new Vector3();
-const _armDir = new Vector3();
-const _armQuat = new Quaternion();
-const _armScale = new Vector3();
-function armMatrix(parent: Matrix4, shoulder: Vec3, hand: Vec3): Matrix4 {
-  _armStart.set(shoulder[0], shoulder[1], shoulder[2]);
-  _armEnd.set(hand[0], hand[1], hand[2]);
-  _armDir.subVectors(_armEnd, _armStart);
-  const len = Math.max(0.06, _armDir.length());
-  _armDir.multiplyScalar(1 / len);
-  _armQuat.setFromUnitVectors(_armUp, _armDir);
-  _armScale.set(1, len, 1);
-  return parent.clone().multiply(new Matrix4().compose(_armStart, _armQuat, _armScale));
 }

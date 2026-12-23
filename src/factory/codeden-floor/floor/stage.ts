@@ -11,7 +11,6 @@ import {
   type WebGLRenderTarget, PCFShadowMap, Scene as ThreeScene, WebGLRenderer } from "three";
 import type { StoreyFocus } from "../scene/storeys";
 import { CameraRig } from "./camera";
-import { HEAD_Y } from "./crew-geometry";
 import type { FigureStatus } from "./figure-look";
 import { bindInput } from "./input";
 import { BAY_CRATE } from "./props";
@@ -264,7 +263,7 @@ export class FloorStage {
     if (!at) return null;
     return {
       foot: screenAnchor(this.rig.camera, this.viewport, at),
-      head: screenAnchor(this.rig.camera, this.viewport, { x: at.x, y: at.y + HEAD_Y, z: at.z }),
+      head: screenAnchor(this.rig.camera, this.viewport, { x: at.x, y: at.y + this.world.crew.top(key), z: at.z }),
     };
   }
 

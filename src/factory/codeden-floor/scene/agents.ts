@@ -66,6 +66,8 @@ export interface SceneAgent {
   since: string | null;
   /** Seeds its look (palette, hair, hat): its session id, so it stays recognisable. */
   seed: string;
+  /** Nome do pacote de aparência escolhido no cadastro; sem ele, o padrão. */
+  aparencia?: string | null;
   area: DiscoveryArea | null;
 }
 
@@ -201,6 +203,7 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
       provider: s?.provider ?? null,
       providerId: s?.providerId ?? null,
       model: s?.model ?? null,
+      aparencia: s?.aparencia ?? null,
       progress: s?.progress ?? null,
     };
   };
@@ -248,6 +251,7 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
         provider: wf.provider,
         providerId: wf.providerId,
         model: wf.model,
+        aparencia: wf.aparencia,
         progress: wf.progress,
         since: null,
         seed: w.sessionId || w.key,
@@ -271,6 +275,7 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
     provider: pm.provider,
     providerId: pm.providerId,
     model: pm.model,
+    aparencia: pm.aparencia,
     progress: pm.progress,
     since: null,
     seed: pmSessionId ?? "pm",
@@ -294,6 +299,7 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
     provider: sc.provider,
     providerId: sc.providerId,
     model: sc.model,
+    aparencia: sc.aparencia,
     progress: sc.progress,
     since: scout.lastRoundAt,
     seed: scout.sessionId ?? "scout",
@@ -309,12 +315,13 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
       card: null,
       step: null,
       activity: `Reviewing ${AREA_LABEL[lens.area]}`,
-      status: lens.reported ? "done" : lens.active ? (live ?? "working") : "blocked",
-      blockedOn: lens.reported || lens.active ? null : "agent",
+      status: lens.reported ? "done" : lens.active ? (live ?? "working") : "idle",
+      blockedOn: null,
       failed: false,
       provider: a.provider,
       providerId: a.providerId,
       model: a.model,
+      aparencia: a.aparencia,
       progress: a.progress,
       since: null,
       seed: lens.sessionId,
