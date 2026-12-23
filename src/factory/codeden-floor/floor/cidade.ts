@@ -53,7 +53,7 @@ export class Cidade {
     }
     // Árvores de calçada, na beira de cada quadra do centro.
     for (const x of COLUNAS.slice(0, 4)) for (const z of LINHAS.slice(0, 3)) for (let k = 0; k < 5; k++) arvore(x + a / 2 + 0.75 + k * 1.18, z + a / 2 + 0.42, k * 31 + x * 7 + z);
-    const poste = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: p.dark ? 2 : 0.2, roughness: 0.4 }));
+    const poste = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: p.poste, roughness: 0.4 }));
     for (const z of LINHAS.slice(1, 3)) for (let x = -X + 3; x < X - 2; x += 4.4) if (longe(x, COLUNAS)) l.em(x, z - a / 2 - 0.16).poe(t.grafite, new CylinderGeometry(0.014, 0.026, 1.05, 8), 0, 0.5, 0).poe(t.grafite, tubo([[0, 1.02, 0], [0, 1.14, 0.05], [0, 1.18, 0.26]], 0.012, 8)).poe(poste, caixaRedonda(0.07, 0.025, 0.2, 0.01, 1), 0, 1.165, 0.32);
     l.fechar(this.grupo, kit);
     this.grupo.add(construirPredios(predios, p, kit, t));

@@ -1,6 +1,6 @@
 # Manual do mundo OrgFy
 
-Versão 2. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
+Versão 3. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
 
 ## Como uma empresa nova entra
 
@@ -50,9 +50,22 @@ O agente escolhe pelo cadastro, e sem escolha ou com nome desconhecido usa o pad
 - **Proporção:** quatro cabeças e meia de altura, ombro largo e perna curta. Corpo de proporção real fica miúdo ao lado de mesas, cadeiras e máquinas. No androide, tudo isso está em `PROPORCAO`.
 - **Tom:** alta tecnologia, sóbrio. O estado aparece na postura e no filete de luz, nunca em piada.
 
-## Claro e escuro
+### O que se lê no agente
 
-O botão de sol e lua fica no topo da fábrica e vale para todas as telas. Sem escolha, o OrgFy acompanha o aplicativo. Quem desenha usa `readPalette()` e escuta `aoMudarTema`. O que fica por cima da cena é vidro escuro nos dois temas e leva `data-sobre-cena`, para o texto nunca sumir.
+| Função | Equipamento | | Estado | Sinal ao lado da cabeça |
+| --- | --- | --- | --- | --- |
+| Coordena | Fone com microfone | | Sem tarefa | Cadeira |
+| Revisa ou analisa | Ocular no rosto | | Pensando | Lupa |
+| Constrói | Cinto de ferramentas | | Espera você | Mão |
+| Integra | Bobina nas costas | | Espera outra coisa | Ampulheta, cabo, ficha ou pessoa |
+| Pesquisa | Antena | | Falhou | Exclamação |
+| | | | Entrou na main | Visto |
+
+Trabalhando não leva sinal: a luz verde e as mãos no teclado já dizem. O equipamento é do pacote de aparência; o sinal é da fábrica e vale para qualquer pacote.
+
+## Claro, entardecer e noite
+
+O botão de tema fica entre os botões de cada cena e passa pelos três modos. Sem escolha, o OrgFy acompanha o aplicativo: claro ou entardecer. Quem desenha usa `readPalette()` e escuta `aoMudarTema`. O que tem luz própria multiplica por `brilho`, e nunca pergunta o tema. À noite entram no máximo duas luminárias por andar, porque cada uma pesa em todo pixel. O que fica por cima da cena é vidro escuro em todo tema e leva `data-sobre-cena`, para o texto nunca sumir.
 
 ## O que não se negocia
 

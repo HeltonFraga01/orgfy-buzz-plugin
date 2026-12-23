@@ -100,6 +100,7 @@ export class FloorWorld {
       this.lights.hemi,
       this.lights.sun,
       this.lights.sun.target,
+      this.lights.noturnas,
       this.workshop,
       this.lookoutRoot,
       this.chute,

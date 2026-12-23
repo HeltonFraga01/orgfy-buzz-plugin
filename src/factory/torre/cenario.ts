@@ -51,7 +51,7 @@ export class CenarioDaTorre {
     for (let i = 0; i < 6; i++) l.caixa(sinal, 0.28, 0.012, larg - 0.4, -0.95 + i * 0.54, Y - 0.012, rz, 0.004);
     // Canteiros, postes e árvores.
     const folhas = m.folhas.map((c) => kit.matte(c, { roughness: 0.95 })), tronco = kit.matte(m.tronco, { roughness: 1 });
-    const difusor = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: escuro ? 2.2 : 0.25, roughness: 0.4 }));
+    const difusor = kit.own(new MeshStandardMaterial({ color: 0xfff3dc, emissive: 0xffd9a0, emissiveIntensity: p.poste, roughness: 0.4 }));
     for (const x of [-W / 2 + 0.4, -2.9, 3.6, W / 2 - 0.2]) {
       l.em(x, D / 2 + 1.75).caixa(t.branco, 2.1, 0.36, 0.62, 0, Y, 0, 0.07).caixa(terra, 1.92, 0.03, 0.44, 0, Y + 0.34, 0, 0.01);
       for (let k = 0; k < 6; k++) l.poe(folhas[k % 2]!, new IcosahedronGeometry(0.2 + acaso(k + x * 3) * 0.09, 2), -0.8 + k * 0.32, Y + 0.5 + acaso(k * 5 + x) * 0.07, 0);

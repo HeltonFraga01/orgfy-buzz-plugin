@@ -84,6 +84,13 @@ export function tipColour(status: FigureStatus): Rgb {
 /** The small icon by a blocked figure's tip, by what it waits on; none for the others. */
 export type BlockedIcon = "hourglass" | "cable" | "ticket" | "person" | "chair";
 
+/** O sinal ao lado da cabeça diz o que o agente faz ou espera, para se ler de longe. Trabalhando não tem: a luz e as mãos já dizem. */
+export type Sinal = BlockedIcon | "lupa" | "mao" | "alerta" | "certo";
+export function sinalDe(status: FigureStatus, on: BlockedOn | null): Sinal | null {
+  if (status === "blocked") return blockedIcon(on);
+  return ({ idle: "chair", thinking: "lupa", approval: "mao", failed: "alerta", done: "certo", working: null } as const)[status];
+}
+
 export function blockedIcon(on: BlockedOn | null): BlockedIcon | null {
   switch (on) {
     case "ci":

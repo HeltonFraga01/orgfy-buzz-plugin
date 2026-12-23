@@ -1,7 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/palette.ts
 import { cssToSrgb, oklchToSrgb, type Rgb } from "../oklch";
 import type { AgentRole } from "../scene/agents";
-import { temaAtual, temaDoApp } from "../../../mundo/tema";
+import { type Tema, temaAtual, temaDoApp } from "../../../mundo/tema";
 
 /**
  * Floor mode's colours (#420), from the app's theme: the accents are the theme's own tokens, read
@@ -11,6 +11,12 @@ import { temaAtual, temaDoApp } from "../../../mundo/tema";
 
 export interface FloorPalette {
   dark: boolean;
+  /** Noite fechada: quem ilumina são os postes, as janelas e as luzes do galpão. */
+  noite: boolean;
+  /** Força do que tem luz própria: janela e letreiro. */
+  brilho: number;
+  /** Lâmpada do poste: só enfeite, sem clarão em volta. */
+  poste: number;
   floor: Rgb;
   wall: Rgb;
   /** Painted lane lines: the theme's primary colour. */
@@ -68,10 +74,10 @@ function token(style: CSSStyleDeclaration | null, name: string, fallback: Rgb): 
 /** The palette for the document's current theme (Buzz Desktop defaults to dark). */
 export function readPalette(
   root: HTMLElement | null = globalThis.document?.documentElement,
-  escuro?: boolean,
+  tema: Tema = root === globalThis.document?.documentElement ? temaAtual() : temaDoApp(root),
 ): FloorPalette {
   const style = root ? getComputedStyle(root) : null;
-  const dark = escuro ?? (root === globalThis.document?.documentElement ? temaAtual() : temaDoApp(root)) === "escuro";
+  const dark = tema !== "claro", noite = tema === "noite";
   const primary =
     token(style, "--affordance-accent-prominent", null as any) ||
     token(style, "--accent-9", null as any) ||
@@ -81,10 +87,13 @@ export function readPalette(
   const chart4 = token(style, "--chart-4", ok(0.68, 0.16, 300));
   return {
     dark,
+    noite,
+    brilho: noite ? 1.9 : dark ? 1 : 0.12,
+    poste: dark ? 0.45 : 0.1,
     floor: dark ? ok(0.64, 0.034, 252) : ok(0.9, 0.008, 220),
     wall: dark ? ok(0.84, 0.03, 225) : ok(0.96, 0.008, 215),
     lane: primary,
-    paint: dark ? "rgba(28, 42, 58, 0.62)" : "rgba(40, 56, 70, 0.45)",
+    paint: noite ? "rgba(150, 170, 205, 0.4)" : dark ? "rgba(28, 42, 58, 0.62)" : "rgba(40, 56, 70, 0.45)",
     sky: ok(0.98, 0.012, 85),
     steel: dark ? ok(0.62, 0.02, 250) : ok(0.68, 0.012, 255),
     desk: dark ? ok(0.74, 0.07, 70) : ok(0.76, 0.06, 70),
@@ -114,7 +123,9 @@ export function readPalette(
       area: ok(0.74, 0.09, 195),
     },
     crate: { retry: ok(0.8, 0.16, 70), stuck: ok(0.65, 0.2, 25), merge: primary },
-    light: dark
+    light: noite
+      ? { hemi: 0.5, sun: 0.62, corSol: ok(0.78, 0.07, 262), corCeu: ok(0.5, 0.1, 266), corChao: ok(0.3, 0.04, 266), ceu: ["#0b1126", "#27325c"], exposicao: 0.92 }
+      : dark
       ? { hemi: 1.05, sun: 3.6, corSol: ok(0.85, 0.105, 64), corCeu: ok(0.68, 0.1, 264), corChao: ok(0.5, 0.05, 40), ceu: ["#4c62a0", "#f3b795"], exposicao: 0.92 }
       : { hemi: 1.7, sun: 3.2, corSol: ok(0.97, 0.035, 85), corCeu: ok(0.88, 0.05, 235), corChao: ok(0.75, 0.03, 90), ceu: ["#a9cfe6", "#eaf3f2"], exposicao: 1.0 },
     maquina: ok(0.52, 0.085, 214),

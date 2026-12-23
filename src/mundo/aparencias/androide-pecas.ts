@@ -2,7 +2,7 @@
 // Medidas em altura cheia (0,945 do chão ao topo); `androide.ts` reduz tudo pela mesma escala.
 import { type BufferGeometry, CapsuleGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, PlaneGeometry, Shape, SphereGeometry, TorusGeometry, Vector2 } from "three";
 import { merged, placed } from "../../factory/codeden-floor/floor/crew-geometry";
-import { caixaRedonda } from "../../factory/codeden-floor/floor/lote";
+import { caixaRedonda, tubo } from "../../factory/codeden-floor/floor/lote";
 
 export const OSSO = { braco: 0.168, antebraco: 0.16, coxa: 0.21, canela: 0.2 } as const;
 export const JUNTA = { ombro: [0.134, 0.733, -0.004], quadril: [0.056, 0.462, 0], pescoco: 0.786, tornozelo: 0.058 } as const;
@@ -11,7 +11,7 @@ const D90 = Math.PI / 2, CORTE = 1.13;
 
 const torno = (perfil: [number, number][], voltas = 22): BufferGeometry => new LatheGeometry(perfil.map(([r, y]) => new Vector2(r, y)), voltas);
 const cil = (r: number, h: number, seg = 18, r2 = r): BufferGeometry => new CylinderGeometry(r2, r, h, seg);
-const aro = (r: number, t: number, seg = 26): BufferGeometry => new TorusGeometry(r, t, 7, seg);
+const aro = (r: number, t: number, seg = 26, arco = Math.PI * 2): BufferGeometry => new TorusGeometry(r, t, 7, seg, arco);
 const bola = (r: number, x: number, y: number, z: number, e: [number, number, number] = [1, 1, 1]): BufferGeometry => placed(new SphereGeometry(r, 18, 12), x, y, z, undefined, e);
 
 /** Placa de contorno convexo; a borda macia cresce para fora, e é o que dá cara de carroceria ao peito. */
@@ -75,6 +75,14 @@ export function pecasDoAndroide() {
     canela: placed(torno([[0.001, 0.03], [0.022, 0.031], [0.031, 0.045], [0.0355, 0.072], [0.031, 0.112], [0.0235, 0.156], [0.0195, 0.172], [0.001, 0.172]]), 0, 0, -0.002, undefined, [0.92, 1, 1.14]),
     canelaMiolo: merged([placed(cil(0.0165, 0.04, 14), 0, 0.182, 0), bola(0.019, 0, OSSO.canela, 0), placed(caixaRedonda(0.024, 0.07, 0.018, 0.007, 2), 0, 0.088, -0.036)]),
     pe: merged([placed(caixaRedonda(0.056, 0.038, 0.118, 0.018, 4), 0, 0.027, 0.02), placed(caixaRedonda(0.06, 0.012, 0.13, 0.0055, 2), 0, 0.006, 0.02), placed(cil(0.022, 0.03, 16, 0.018), 0, 0.05, -0.008)]),
+    // Função: equipamento de trabalho, sempre no lugar. A cor vem do papel.
+    fone: merged([placed(aro(0.0625, 0.0052, 26, Math.PI), 0, 0, 0).scale(1, 1.24, 1).translate(0, CABECA.y - 0.002, -0.006), ...nosDois((s) => [placed(cil(0.0235, 0.017, 24), s * 0.0645, CABECA.y - 0.006, -0.006, [0, 0, D90])])]),
+    haste: merged([placed(tubo([[-0.07, CABECA.y - 0.018, 0.004], [-0.066, CABECA.y - 0.046, 0.044], [-0.034, CABECA.y - 0.056, 0.082]], 0.0034, 12), 0, 0, 0), bola(0.0098, -0.03, CABECA.y - 0.056, 0.084, [1.35, 0.9, 0.9])]),
+    ocular: merged([placed(cil(0.0195, 0.02, 24), 0.0265, CABECA.y + 0.012, 0.064, [D90, 0, 0]), placed(aro(0.0195, 0.0042, 24), 0.0265, CABECA.y + 0.012, 0.075), placed(caixaRedonda(0.034, 0.008, 0.009, 0.003, 1), 0.05, CABECA.y + 0.012, 0.036, [0, 0.95, 0])]),
+    lenteDaOcular: placed(new CircleGeometry(0.0165, 22), 0.0265, CABECA.y + 0.012, 0.0762),
+    cinto: merged([placed(caixaRedonda(0.126, 0.02, 0.094, 0.009, 2), 0, 0.51, 0), ...[-0.043, 0.004, 0.042].map((x, i) => placed(caixaRedonda(0.03, 0.034, 0.02, 0.006, 2), x, 0.497, 0.052 - i * 0.001)), placed(cil(0.0052, 0.052, 8), 0.05, 0.528, 0.05, [0.12, 0, -0.12])]),
+    bobina: merged([placed(caixaRedonda(0.084, 0.09, 0.034, 0.012, 3), 0, 0.69, -0.086), ...[-0.012, 0, 0.012].map((z) => placed(aro(0.031, 0.006, 24), 0, 0.69, -0.112 + z * 0.8))]),
+    antena: merged([placed(cil(0.0032, 0.085, 8), 0.0625, CABECA.y + 0.05, -0.01), bola(0.0075, 0.0625, CABECA.y + 0.094, -0.01), placed(cil(0.0165, 0.014, 20), 0.0625, CABECA.y - 0.002, -0.01, [0, 0, D90])]),
     // Painel do pulso: moldura e três linhas de dado, só de luz.
     painel: merged([new PlaneGeometry(0.12, 0.074)]),
     linhas: merged([[0.02, 0.07], [0.004, 0.086], [-0.012, 0.05]].map(([y, w]) => placed(new PlaneGeometry(w!, 0.005), (w! - 0.092) / 2, y!, 0.001))),
