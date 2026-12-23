@@ -135,9 +135,9 @@ def test_duracao_e_saida_de_erro(monkeypatch, capsys):
 
 
 def test_servicos_dizem_o_estado_real():
-    s = {x["nome"]: x for x in fp.servicos("PID\tStatus\tLabel\n10\t-15\txyz.orgfy.despachante\n-\t0\txyz.orgfy.revisor-ronda\n-\t1\tcom.orgfy.fila-ci\n")}
-    assert [s[n]["estado"] for n in ("xyz.orgfy.despachante", "xyz.orgfy.revisor-ronda", "com.orgfy.fila-ci", "xyz.orgfy.coord-avisos")] == ["rodando", "em_espera", "falhou", "ausente"]
-    assert s["com.orgfy.fila-ci"]["saida"] == "1"
+    s = {x["nome"]: x for x in fp.servicos("PID\tStatus\tLabel\n10\t-15\txyz.orgfy.despachante\n-\t0\txyz.orgfy.revisor-ronda\n")}
+    assert [s[n]["estado"] for n in ("xyz.orgfy.despachante", "xyz.orgfy.revisor-ronda", "xyz.orgfy.coord-avisos")] == ["rodando", "em_espera", "ausente"]
+    assert "com.orgfy.fila-ci" not in s
     assert fp.servicos("") == []
 
 
@@ -335,3 +335,23 @@ def test_sem_acesso_a_fila_o_painel_nao_inventa(tmp_path, monkeypatch):
 def test_sem_ci_pendente_nao_consulta_a_fila(monkeypatch):
     monkeypatch.setattr(fp, "api", lambda *a, **k: pytest.fail("consulta desnecessária"))
     fp._marcar_fase("orgfy/orgfy", {"a" * 40: {"estado": "success", "checks": []}})
+
+
+def test_fila_lease_repo_com_hifen_vem_do_payload(tmp_path, monkeypatch):
+    """repository.full_name resolve repositorios com hifen no nome (plugin, lumen-iptv)."""
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    (tmp_path / "fila_lease.json").write_text(json.dumps({"cards": {
+        "orgfy-orgfy-buzz-plugin-110": {"payload": {"repository": {"full_name": "orgfy/orgfy-buzz-plugin"}, "correcao": {"pr": 110, "agente": "OrgFy Atlas"}}},
+        "orgfy-lumen-iptv-5": {"payload": {"repository": {"full_name": "orgfy/lumen-iptv"}, "correcao": {"pr": 5, "agente": "OrgFy Otto"}}},
+    }}))
+    assert fp._fila_lease() == {"orgfy/orgfy-buzz-plugin#110": "OrgFy Atlas", "orgfy/lumen-iptv#5": "OrgFy Otto"}
+
+
+def test_fila_lease_fallback_casma_cid_contra_repos(tmp_path, monkeypatch):
+    """Sem repository.full_name, o cid e casma contra a lista de repositorios (mais longo primeiro)."""
+    monkeypatch.setattr(fp, "ESTADO", tmp_path)
+    (tmp_path / "fila_lease.json").write_text(json.dumps({"cards": {
+        "orgfy-orgfy-buzz-plugin-110": {"payload": {"correcao": {"pr": 110, "agente": "OrgFy Atlas"}}},  # sem repository.full_name
+        "orgfy-orgfy-7": {"payload": {"correcao": {"pr": 7, "agente": "OrgFy Hugo"}}},  # orgfy/orgfy (menor: nao casma no de buzz-plugin)
+    }}))
+    assert fp._fila_lease() == {"orgfy/orgfy-buzz-plugin#110": "OrgFy Atlas", "orgfy/orgfy#7": "OrgFy Hugo"}
