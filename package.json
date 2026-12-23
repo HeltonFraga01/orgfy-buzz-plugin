@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc && vite build",
     "check": "tsc --noEmit",
-    "test": "node --test \"*.test.mjs\" \"src/**/*.test.mjs\" \"skills/**/*.test.mjs\" \"tests/**/*.test.mjs\""
+    "test": "vite build && node --test \"*.test.mjs\" \"src/**/*.test.mjs\" \"skills/**/*.test.mjs\" \"tests/**/*.test.mjs\""
   },
   "dependencies": {
     "three": "0.187.0"

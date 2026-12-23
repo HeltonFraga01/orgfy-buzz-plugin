@@ -100,13 +100,16 @@ jobs:
           echo '=== build ===' >> "$PLUGIN_CI_LOG"
           pnpm build 2>&1 | tee -a "$PLUGIN_CI_LOG"
 
-      - name: Verificar plugin.js atualizado
+      - name: Verificar que plugin.js não está versionado
         working-directory: run-${{ github.run_id }}/.buzz/REPOS/orgfy-buzz-plugin
         run: |
           set -o pipefail
-          echo '=== diff plugin.js ===' >> "$PLUGIN_CI_LOG"
-          git diff --stat plugin.js 2>&1 | tee -a "$PLUGIN_CI_LOG"
-          git diff --exit-code plugin.js
+          echo '=== plugin.js fora do git ===' >> "$PLUGIN_CI_LOG"
+          if git ls-files --error-unmatch plugin.js >/dev/null 2>&1; then
+            echo "ERRO: plugin.js está versionado no git (o pacote montado não deve entrar no repositório)" | tee -a "$PLUGIN_CI_LOG"
+            exit 1
+          fi
+          echo "OK: plugin.js não é rastreado pelo git; montado por pnpm build antes dos testes" | tee -a "$PLUGIN_CI_LOG"
 
       - name: Testes Node.js (njs)
         working-directory: run-${{ github.run_id }}/.buzz/REPOS/orgfy-buzz-plugin
