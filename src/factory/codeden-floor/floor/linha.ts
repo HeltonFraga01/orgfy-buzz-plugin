@@ -19,9 +19,11 @@ export class Linha {
   readonly cena = new Map<string, CaixaEmCena>();
   private layout: WorkshopLayout | null = null;
   private antes = 0;
+  private planta = "";
 
   atualizar(layout: WorkshopLayout, caixas: readonly Caixa[], parado: boolean): void {
-    const primeira = !this.layout, mudouPlanta = this.layout !== layout;
+    const primeira = !this.layout, mudouPlanta = this.layout !== layout, chave = JSON.stringify([layout.bounds, layout.vagas, layout.zones]), obra = chave !== this.planta;
+    this.planta = chave;
     this.layout = layout;
     const agora = new Map(caixasNoLugar(layout, caixas).map((c) => [c.caixa.id, c]));
     let viagens = 0;
@@ -34,7 +36,8 @@ export class Linha {
       const novoRumo = distancia(c.destino, destino) > 0.001 || (!tinha && !primeira);
       c.destino = destino;
       if (!novoRumo && !mudouPlanta) continue;
-      if (parado || primeira || (c.onde !== para && ++viagens > MAX_VIAGENS)) { Object.assign(c, { pos: destino, onde: para, rota: [], andou: 0 }); continue; }
+      // A baia mudou de tamanho: quem já está nela vai junto com o móvel.
+      if (parado || primeira || (obra && c.onde === para && !c.rota.length) || (c.onde !== para && ++viagens > MAX_VIAGENS)) { Object.assign(c, { pos: destino, onde: para, rota: [], andou: 0 }); continue; }
       const noAr = c.rota[0] && c.rota[0].meio !== "esteira" && c.rota[0].meio !== "desliza";
       // No meio de um braço ou do trilho, termina o trecho antes de mudar de rumo.
       if (noAr) { const t = c.rota[0]!; c.rota = [t, ...trajeto(layout, t.ate, t.zona ?? null, para, destino)]; }

@@ -5,6 +5,7 @@ import type { Rgb } from "../oklch";
 import type { WorkshopLayout } from "../scene/layout";
 import { type Kit, Pool, at, canvasOf } from "./kit";
 import { Lote, caixaRedonda, extrudar, tubo } from "./lote";
+import { Transito } from "./transito";
 import type { Tintas } from "./transporte";
 import type { FloorPalette } from "./palette";
 
@@ -71,13 +72,18 @@ export class Mundo {
   private readonly fumaca: Pool;
   private readonly caminhao = new Group();
   private readonly carros: Group[] = [];
+  private readonly rua: Transito;
   private readonly doca: { x: number; z: number };
   private partida = -1;
   private readonly chamine: Vector3;
   private readonly papelao: MeshStandardMaterial;
 
-  constructor(private readonly l: WorkshopLayout, private readonly p: FloorPalette, kit: Kit, private readonly tinta: Tintas) {
+  constructor(private readonly l: WorkshopLayout, private readonly p: FloorPalette, kit: Kit, private readonly tinta: Tintas, antes?: Mundo | null) {
     const { x0, x1, z0, z1 } = l.bounds, m = p.mundo, g = this.grupo;
+    // O galpão cresce com os carros na rua: cada um segue de onde estava, e o caminhão também.
+    const L = x1 + RUA.lateral - 1.6 - (x0 - MARGEM.esq + 0.9), carro = (mao: number, i: number, k: number, ritmo: number) => ({ s: (antes ? antes.rua.faixas[mao]!.carros[i]!.s / antes.rua.faixas[mao]!.L : k) * L, ritmo: ritmo * L });
+    this.rua = new Transito([{ L, esquinas: [], carros: [carro(0, 0, 0.13, 0.045), carro(0, 1, 0.87, 0.063)] }, { L, esquinas: [], carros: [carro(1, 0, 0.5, 0.054)] }]);
+    if (antes) this.partida = antes.partida;
     const X0 = x0 - MARGEM.esq, X1 = x1 + MARGEM.dir, Z0 = z0 - MARGEM.fundo, Z1 = z1 + MARGEM.frente, larg = X1 - X0, fundo = Z1 - Z0, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
     const cubo = kit.own(new BoxGeometry(1, 1, 1));
     const poe = (geo: BoxGeometry, rgb: Rgb, x: number, y: number, z: number, w: number, h: number, d: number, pai: Group = g, extra = {}) => {
@@ -202,11 +208,12 @@ export class Mundo {
     else { c.position.set(ruaX + (x - ruaX) * volta, 0, z); c.rotation.y = 0; }
     if (this.p.dark && !some && k > 0) { const a = c.rotation.y, fx = c.position.x + Math.cos(a) * 3.3, fz = c.position.z - Math.sin(a) * 3.3; this.brilhos.push(disco(fx, 0.35, fz, 0.9), [1, 0.86, 0.6]); }
   }
-  /** Carros na rua da frente: um por faixa e sentido, cada um com a sua velocidade. */
+  /** Carros na rua da frente: a mão de ida e a de volta. */
   private transito(t: number, parado: boolean): void {
-    const { x0, x1, z1 } = this.l.bounds, de = x0 - MARGEM.esq + 0.9, ate = x1 + RUA.lateral - 1.6, vao = ate - de;
+    this.rua.andar(t, parado);
+    const { x0, x1, z1 } = this.l.bounds, de = x0 - MARGEM.esq + 0.9, ate = x1 + RUA.lateral - 1.6;
     this.carros.forEach((c, i) => {
-      const volta = i === 1, k = ((parado ? 0 : t * (0.045 + i * 0.009)) + 0.13 + i * 0.37) % 1, x = volta ? ate - k * vao : de + k * vao, ponta = Math.min(1, Math.min(k, 1 - k) * 16);
+      const volta = i === 1, f = this.rua.faixas[volta ? 1 : 0]!, s = f.carros[i >> 1]!.s, x = volta ? ate - s : de + s, ponta = Math.min(1, (Math.min(s, f.L - s) / f.L) * 16);
       c.position.set(x, -0.02, z1 + RUA.centro + (volta ? -1 : 1) * RUA.largura * 0.25);
       c.rotation.y = volta ? Math.PI : 0;
       c.scale.setScalar(Math.max(0.001, ponta));

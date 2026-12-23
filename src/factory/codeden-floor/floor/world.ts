@@ -131,6 +131,7 @@ export class FloorWorld {
     this.content = content;
     const hallKey = JSON.stringify([
       layout.bounds,
+      layout.vagas,
       layout.zones,
       floorSeats(layout).length,
       palette,
@@ -141,7 +142,7 @@ export class FloorWorld {
       this.hallKit = new Kit();
       this.hall.add(buildWorkshop(layout, palette, this.hallKit));
       const cores = tintas(palette, this.hallKit);
-      this.mundo = new Mundo(layout, palette, this.hallKit, cores);
+      this.mundo = new Mundo(layout, palette, this.hallKit, cores, this.mundo);
       this.transporte = new Transporte(layout, palette, this.hallKit, cores);
       this.hall.add(this.mundo.grupo, this.transporte.grupo);
       this.crew.setPalette(palette);

@@ -1,6 +1,6 @@
 // A porta única do mundo OrgFy. Quem desenha empresa, fábrica ou cidade importa daqui; o manual é `docs/MANUAL_DO_MUNDO.md`.
 /** Sobe a cada mudança que se vê. Toda empresa usa este código, então a versão nova chega a todas na mesma instalação. */
-export const MUNDO_VERSAO = 3;
+export const MUNDO_VERSAO = 4;
 
 /** Cor e luz: `readPalette` segue o tema do aplicativo. */
 export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/palette";
@@ -27,5 +27,8 @@ export { MapaDaCidade } from "../factory/codeden-floor/floor/mapa";
 export { naMainDaHolding, situacaoDoPredio } from "./MapaDaHolding";
 /** Entorno enxuto da fábrica: rua, doca e umas árvores. */
 export { MARGEM, Mundo, RUA } from "../factory/codeden-floor/floor/mundo";
+/** Quantas vagas cada baia tem agora, e o trânsito de quem roda na rua. */
+export { REGRA, vagasPara, type Vagas } from "../factory/codeden-floor/scene/vagas";
+export { Transito, type Faixa } from "../factory/codeden-floor/floor/transito";
 /** Painel por cima da cena. */
 export { cartoesVivos, painelVivo } from "../factory/codeden-floor/PainelVivo";

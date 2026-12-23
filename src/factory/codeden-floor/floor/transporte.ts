@@ -1,6 +1,7 @@
 // Transportadores e túneis do CI: longarina, pés com sapata, rolo de ponta, motor, sensor e a lona que corre.
 import { type CanvasTexture, Group, type Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, Shape } from "three";
 import { ALTURA_ESTEIRA, PALETEIRO, maquinas, xDaEstante, zona } from "../scene/esteira";
+import { FUNDO_ESPERA, POR_ESTANTE, colunasDe } from "../scene/vagas";
 import { FRENTE, type WorkshopLayout, faixaDaEsteira } from "../scene/layout";
 import { type Kit, canvasOf } from "./kit";
 import { Lote, chapa, extrudar } from "./lote";
@@ -83,15 +84,18 @@ export class Transporte {
     this.textura.wrapS = RepeatWrapping;
     const correr = kit.own(new MeshStandardMaterial({ map: this.textura, roughness: 0.8 }));
     this.linha(lote, f.x0, f.x1, (f.z0 + f.z1) / 2, f.z1 - f.z0, correr, kit, true);
-    // Estoques: duas esteiras curtas, de frente para o fundo.
-    for (const id of ["pronto", "fila"]) for (const dx of [0.45, 1.2]) { lote.em(zona(l, id).x0 + dx, -(FRENTE + 1.2), Math.PI / 2); trecho(lote, this.t, 2.4, 0.46, parada); }
+    // Estoques: uma esteira curta por coluna, de frente para o fundo, do tamanho da espera.
+    for (const id of ["pronto", "fila"] as const) {
+      const n = l.vagas[id], c = colunasDe(n, 2, FUNDO_ESPERA), L = Math.ceil(n / c) * 0.85 - 0.15;
+      for (let i = 0; i < c; i++) { lote.em(zona(l, id).x0 + 0.45 + i * 0.75, -(FRENTE + L / 2), Math.PI / 2); trecho(lote, this.t, L, 0.46, parada); }
+    }
     const linhas = new Map<number, number[]>();
     for (const s of l.seats.merge) if (s.desk) linhas.set(s.desk.z, [...(linhas.get(s.desk.z) ?? []), s.desk.x]);
     for (const [z, xs] of linhas) { const a = Math.min(...xs) - 0.45, b = Math.max(...xs) + 0.45; lote.em((a + b) / 2, z); trecho(lote, this.t, b - a, 0.46, parada); }
     for (const m of maquinas(l)) { lote.em(m.x, m.z); tunel(lote, this.t, m.faixa === "main", parada); }
     // Porta-paletes da main: montantes, longarinas no acento e a chapa de cada andar.
     const P = PALETEIRO, fundoP = P.colunas * P.passo, meioP = l.bounds.z0 + P.fundo + ((P.colunas - 1) * P.passo) / 2, altoP = P.base + P.andares * P.alto + 0.05;
-    for (let e = 0; e < P.estantes; e++) {
+    for (let e = 0; e < l.vagas.main / POR_ESTANTE; e++) {
       lote.em(xDaEstante(l, e), meioP);
       for (let k = 0; k <= 3; k++) for (const s of [-1, 1]) lote.caixa(this.t.grafite, 0.035, altoP, 0.035, s * 0.2, 0, -fundoP / 2 + (fundoP * k) / 3, 0.006);
       for (let a = 0; a < P.andares; a++) {

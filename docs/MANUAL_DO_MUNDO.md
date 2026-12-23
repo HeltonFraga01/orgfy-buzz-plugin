@@ -1,6 +1,6 @@
 # Manual do mundo OrgFy
 
-Versão 3. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
+Versão 4. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
 
 ## Como uma empresa nova entra
 
@@ -76,7 +76,9 @@ O botão de tema fica entre os botões de cada cena e passa pelos três modos. S
 5. **Silhueta antes de detalhe.** De longe, cada empresa se reconhece pela forma.
 6. **Um número aparece num lugar só, e nada o tapa.** Na fábrica, cartões, barra e rodapé somem todos no botão Números. Número solto sobre a linha polui e não volta.
 7. **Tem que ser leve.** Orçamento: 16 ms por quadro a 1600 por 930 com nitidez 1,6, medido na sua máquina antes do PR. Tela parada também gasta: a fábrica cai de 24 para 10 quadros por segundo sem foco ou após um minuto sem toque, e o mapa para de vez.
-8. **O caminho fica livre.** Estante, placa e máquina não ficam na frente nem atrás da escada do Mirante.
+8. **A baia tem o tamanho do trabalho.** Mesa, esteira, máquina e estante nascem de `vagasPara` (`scene/vagas.ts`), que conta os cards de cada etapa. Cresce na hora e encolhe deixando uma fileira de folga. Quantidade fixa no desenho esconde trabalho e não volta.
+9. **Ninguém atravessa ninguém.** Tudo o que roda na rua anda por `Transito` (`floor/transito.ts`): mantém distância do da frente e só entra na esquina livre.
+10. **O caminho fica livre.** Estante, placa e máquina não ficam na frente nem atrás da escada do Mirante.
 
 ## Catálogo de prédios
 

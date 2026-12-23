@@ -26,7 +26,7 @@ import {
   type WorkshopLayout,
   faixaDaEsteira,
 } from "../scene/layout";
-import { ESTANTE, TRILHO, fimDaEstante, meio, xDaPlaca, zona } from "../scene/esteira";
+import { ESTANTE, TRILHO, fimDaEstante, meio, porAndarDaEstante, xDaPlaca, zona } from "../scene/esteira";
 import { hasLaptop } from "./desk-props";
 import { at, type Kit, setColour } from "./kit";
 import { caixaRedonda } from "./lote";
@@ -239,7 +239,7 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   // Prontos e Fila do CI: duas esteiras de espera cada. CI: um túnel por vaga do servidor.
   const pronto = zona(layout, "pronto"), fila = zona(layout, "fila"), zEstoque = -(FRENTE + 1.2);
   // Ideias: estante na parede da esquerda, um card por vaga.
-  const fimE = fimDaEstante(layout), largoE = ESTANTE.porAndar * ESTANTE.passo, zE = fimE - largoE / 2;
+  const fimE = fimDaEstante(layout), largoE = porAndarDaEstante(layout) * ESTANTE.passo, zE = fimE - largoE / 2;
   for (let a = 0; a < ESTANTE.andares; a++) darkParts.push({ x: ESTANTE.x, y: ESTANTE.base + a * ESTANTE.alto - 0.02, z: zE, w: 0.44, h: 0.03, d: largoE + 0.06 });
   for (const z of [fimE + 0.02, zE, fimE - largoE - 0.02]) for (const x of [ESTANTE.x - 0.2, ESTANTE.x + 0.2]) steelParts.push({ x, y: 0.75, z, w: 0.035, h: 1.5, d: 0.035 });
   // Faixa pintada na parede, janelas altas e pilares: dão escala ao galpão.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { CABEM, FAIXAS_CI, maquinas, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, numerosDaLinha, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { REGRA, vagasPara, FAIXAS_CI, maquinas, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, numerosDaLinha, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -44,16 +44,36 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual([tem(status()), tem(status([ABERTOS[0]]))], [true, false]);
   });
 
-  it("caixas não se sobrepõem, ficam dentro do galpão e o excesso só conta na placa", () => {
-    const { layout } = cena(status());
-    const muitas = Object.keys(CABEM).flatMap((lugar) => Array.from({ length: CABEM[lugar] + 3 }, (_, i) => ({ id: `${lugar}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "", faixa: i < FAIXAS_CI.main ? "main" : "prs" })));
-    const postas = caixasNoLugar(layout, muitas), b = layout.bounds;
-    assert.equal(postas.length, Object.values(CABEM).reduce((a, n) => a + n, 0));
-    for (const [i, p] of postas.entries()) {
-      assert.ok(p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, `${p.caixa.id} fora do galpão`);
-      for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > (p.caixa.lugar === "ideia" ? 0.35 : 0.45) || Math.abs(p.y - q.y) > 0.25, `${p.caixa.id} em cima de ${q.caixa.id}`);
+  const LUGARES = ["ideia", "pronto", "conserto", "fila", "rodando", "revisao", "aprovado", "main"];
+  const lote = (lugar, n, faixa) => Array.from({ length: n }, (_, i) => ({ id: `${lugar}${faixa || ""}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "", faixa }));
+  const planta = (caixas, antes) => workshopLayout(6, {}, vagasPara({ caixas }, antes?.vagas));
+
+  it("cada baia mostra tudo o que tem, seja qual for a que encheu, sem sobrepor nem sair do galpão", () => {
+    const casos = [...LUGARES.map((cheia) => LUGARES.flatMap((l) => lote(l, l === cheia ? 11 : 1, "prs"))), LUGARES.flatMap((l) => lote(l, 0)), LUGARES.flatMap((l) => lote(l, 17, "prs")).filter((c) => c.lugar !== "rodando" || c.numero < 12), lote("main", 70), lote("ideia", 50), [...lote("rodando", 3, "main"), ...lote("rodando", 7, "prs")]];
+    for (const caixas of casos) {
+      const layout = planta(caixas), postas = caixasNoLugar(layout, caixas), b = layout.bounds;
+      assert.equal(postas.length, caixas.length, "nenhuma caixa some");
+      for (const [i, p] of postas.entries()) {
+        const z = layout.zones[["intake", "pronto", "conserto", "bench", "fila", "ci", "review", "merge", "ship"].indexOf({ ideia: "intake", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" }[p.caixa.lugar] || p.caixa.lugar)];
+        assert.ok(p.x > z.x0 - 0.2 && p.x < z.x1 + 0.1 && p.z > b.z0 + 0.1 && p.z < b.z1, `${p.caixa.id} fora da baia`);
+        for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > (p.caixa.lugar === "ideia" ? 0.35 : 0.45) || Math.abs(p.y - q.y) > 0.25, `${p.caixa.id} em cima de ${q.caixa.id}`);
+      }
     }
-    assert.equal(numerosDaLinha({ ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
+  });
+
+  it("a baia cresce na hora, encolhe depois e não vai e volta por uma caixa", () => {
+    const mesas = (l) => l.seats.review.length;
+    const vazia = planta([]), cheia = planta(lote("revisao", 7), vazia), menos = planta(lote("revisao", 6), cheia), quase = planta([], menos);
+    assert.deepEqual([vazia, cheia, menos, planta(lote("revisao", 7), menos), quase].map((l) => l.vagas.revisao), [2, 8, 8, 8, 4]);
+    assert.ok(mesas(cheia) >= 7 && mesas(quase) < mesas(cheia));
+    assert.ok(planta(lote("fila", 20)).bounds.x1 > vazia.bounds.x1, "fila grande alarga a baia");
+    assert.equal(planta(lote("rodando", 5, "prs")).vagas.ciPrs, 5, "CI com mais jobs ganha máquina");
+  });
+
+  it("acima do teto a cena para de crescer e a placa segue com o total", () => {
+    const muitas = lote("fila", REGRA.fila[2] + 9), layout = planta(muitas);
+    assert.equal(caixasNoLugar(layout, muitas).length, REGRA.fila[2]);
+    assert.equal(numerosDaLinha({ ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, REGRA.fila[2] + 9);
   });
 
   it("cada card leva o tipo e a urgência dele, também no PR, e tipo desconhecido não vira outro", () => {
@@ -91,7 +111,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), ["ideia", "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", "main"]);
     assert.equal(adaptStatusFor3D(status([]), [], undefined, null).esteira.naMainHoje, 1);
     const cheio = status([pr(1, { ci: ci("pending", "rodando") }), pr(2, { ci: ci("pending", "rodando") })]), noCi = adaptStatusFor3D(cheio, [], undefined, 5).esteira.caixas.filter((c) => c.lugar === "rodando");
-    assert.deepEqual([noCi.length, noCi.at(-1).titulo], [FAIXAS_CI.prs, "Demonstração"], "com o CI cheio, a demonstração ainda aparece na máquina");
+    assert.deepEqual([noCi.length, noCi.at(-1).titulo, vagasPara({ caixas: noCi }).ciPrs], [3, "Demonstração", 3], "com o CI cheio, a demonstração ganha máquina e nenhum PR de verdade some");
   });
 
   const caixa = (id, lugar) => ({ id, numero: 1, titulo: "", lugar, cor: "verde", motivo: "" });
@@ -150,7 +170,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
 
   it("a main tem máquina própria, e os PRs dividem as outras duas", () => {
     const layout = workshopLayout(4, {}, null), nomes = maquinas(layout).map((m) => m.nome);
-    assert.deepEqual([nomes, CABEM.rodando], [["MAIN", "PR 1", "PR 2"], 3]);
+    assert.deepEqual(nomes, ["MAIN", "PR 1", "PR 2"]);
     const andar = (repo, fase, prs) => status(prs, { repos: [{ repo, main: { sha: "a", ci: ci("pending", fase), historico: [{ sha: "a", titulo: "t", em: S, url: "u", ci: ci("pending", fase) }] }, abertos: prs, mesclados: [] }] }).andar.caixas;
     const rodando = (n) => pr(n, { ci: ci("pending", "rodando") }), espera = pr(9, { ci: ci("pending", "fila") });
     const motivo = (cs, n) => cs.find((c) => (n ? c.numero === n : c.rotulo === "main")).motivo;

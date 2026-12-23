@@ -5,15 +5,36 @@ import { type Kit, canvasOf } from "./kit";
 import { Lote, caixaRedonda, tubo } from "./lote";
 import { acaso, montarCarro } from "./mundo";
 import type { FloorPalette } from "./palette";
+import { CARRO, Transito } from "./transito";
 import { type Predio, QUADRA, construirPredios } from "./predios";
 import type { Tintas } from "./transporte";
 
 export const CIDADE = { x: 19.6, z: 13.6, avenida: 1.5 } as const;
 const COLUNAS = [-2, -1, 0, 1, 2].map((i) => i * QUADRA.x), LINHAS = [-1.5, -0.5, 0.5, 1.5].map((i) => i * QUADRA.z);
 
+/** Onde o asfalto acaba, no mapa. */
+const PONTA = { x: CIDADE.x - 0.9, z: CIDADE.z - 0.9 };
+
+/** As mãos de cada avenida, com as esquinas e os carros delas. */
+export function ruasDaCidade() {
+  const ruas = [true, false].flatMap((vertical) => (vertical ? COLUNAS : LINHAS).flatMap((rua, i) => [false, true].map((volta) => {
+    const meia = vertical ? PONTA.z : PONTA.x;
+    return { vertical, rua, volta, L: 2 * meia, carros: [] as { s: number; ritmo: number }[], esquinas: (vertical ? LINHAS : COLUNAS).map((o, j) => ({ id: vertical ? `${i},${j}` : `${j},${i}`, s: meia + (volta ? -1 : 1) * (vertical ? -o : o) })).filter((e) => e.s > CARRO && e.s < 2 * meia - CARRO) };
+  })));
+  const carros = Array.from({ length: 14 }, (_, i) => {
+    const vertical = i % 3 === 2, volta = i % 2 === 1, rua = vertical ? COLUNAS[(i * 2 + 1) % 5]! : LINHAS[i % 4]!, f = ruas.find((r) => r.vertical === vertical && r.rua === rua && r.volta === volta)!;
+    const onde = { s: 0, ritmo: (0.018 + (i % 4) * 0.004) * f.L };
+    f.carros.push(onde);
+    return { vertical, rua, volta, onde };
+  });
+  for (const [k, f] of ruas.entries()) f.carros.forEach((c, i) => { c.s = ((i + 0.5 + (k % 3) * 0.12) / f.carros.length) * f.L; });
+  return { ruas, carros };
+}
+
 export class Cidade {
   readonly grupo = new Group();
-  private readonly carros: { g: Group; vertical: boolean; faixa: number; volta: boolean; ritmo: number; fase: number }[] = [];
+  private readonly carros: { g: Group; vertical: boolean; rua: number; volta: boolean; onde: { s: number } }[] = [];
+  private readonly transito: Transito;
   private readonly balao = new Group();
   constructor(readonly predios: Predio[], p: FloorPalette, kit: Kit, t: Tintas, naMain: number | null) {
     const l = new Lote(), m = p.mundo, X = CIDADE.x, Z = CIDADE.z, a = CIDADE.avenida;
@@ -59,7 +80,9 @@ export class Cidade {
     this.grupo.add(construirPredios(predios, p, kit, t));
 
     const modelos = m.carros.map((cor) => { const c = new Group(); montarCarro(c, kit, t, kit.matte(cor, { roughness: 0.3, metalness: 0.1 })); c.traverse((o) => { o.castShadow = false; }); return c; });
-    for (let i = 0; i < 14; i++) { const vertical = i % 3 === 2, g = modelos[i % 3]!.clone(); this.carros.push({ g, vertical, faixa: vertical ? COLUNAS[(i * 2 + 1) % 5]! : LINHAS[i % 4]!, volta: i % 2 === 1, ritmo: 0.018 + (i % 4) * 0.004, fase: i * 0.29 }); this.grupo.add(g); }
+    const { ruas, carros } = ruasDaCidade();
+    this.transito = new Transito(ruas, a / 2);
+    carros.forEach((c, i) => { const g = modelos[i % 3]!.clone(); this.carros.push({ g, ...c }); this.grupo.add(g); });
     if (naMain !== null) this.montarBalao(kit, t, p, naMain);
   }
 
@@ -83,12 +106,12 @@ export class Cidade {
   }
 
   andar(t: number): void {
-    const X = CIDADE.x - 0.9, Z = CIDADE.z - 0.9;
-    for (const { g, vertical, faixa, volta, ritmo, fase } of this.carros) {
-      const k = (t * ritmo + fase) % 1, s = volta ? 1 - k : k, desvio = (volta ? -1 : 1) * CIDADE.avenida * 0.24, ponta = Math.min(1, Math.min(k, 1 - k) * 24);
-      if (vertical) { g.position.set(faixa + desvio, -0.015, Z - 2 * Z * s); g.rotation.y = volta ? -Math.PI / 2 : Math.PI / 2; }
-      else { g.position.set(-X + 2 * X * s, -0.015, faixa + desvio); g.rotation.y = volta ? Math.PI : 0; }
-      g.scale.setScalar(Math.max(0.001, ponta));
+    this.transito.andar(t);
+    for (const { g, vertical, rua, volta, onde: { s } } of this.carros) {
+      const meia = vertical ? PONTA.z : PONTA.x, p = (volta ? -1 : 1) * (s - meia), desvio = (volta ? -1 : 1) * CIDADE.avenida * 0.24;
+      if (vertical) { g.position.set(rua + desvio, -0.015, -p); g.rotation.y = volta ? -Math.PI / 2 : Math.PI / 2; }
+      else { g.position.set(p, -0.015, rua + desvio); g.rotation.y = volta ? Math.PI : 0; }
+      g.scale.setScalar(Math.max(0.001, Math.min(1, (Math.min(s, 2 * meia - s) / meia) * 12)));
     }
     this.balao.position.set(-11.2 + Math.sin(t * 0.05) * 1.2, 6.4 + Math.sin(t * 0.5) * 0.16, -7.4);
     this.balao.rotation.y = t * 0.06;

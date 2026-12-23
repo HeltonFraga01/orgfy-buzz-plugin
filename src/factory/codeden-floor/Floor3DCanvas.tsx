@@ -19,10 +19,11 @@ import {
 } from "./contracts-shim";
 import { painelVivo } from "./PainelVivo";
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
+import { vagasPara } from "./scene/vagas";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
 import { corDoTipo, nomeDoTipo } from "./scene/tipos";
-import { ESTEIRA_VAZIA, NOME_LUGAR, type Caixa, type Esteira, FAIXAS_CI, zona } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, type Caixa, type Esteira, zona } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -170,14 +171,11 @@ export function adaptStatusFor3D(
     sessions.set(primaryExec.key, { status: "running", progress: demoItem.title, progressAt: new Date().toISOString(), provider: primaryExec.provider, providerId: primaryExec.provider, model: primaryExec.model, workKey: null });
     stages.building.push(cartao(demoItem, "building", primaryExec.key));
   }
-  // A caixa da demonstração precisa de uma máquina: com todas ocupadas, a última de verdade sai da tela só enquanto ela está lá.
-  const ocupadas = real.caixas.filter((c) => c.lugar === "rodando" && c.faixa !== "main");
-  const reais = passo?.caixa?.lugar === "rodando" ? real.caixas.filter((c) => ocupadas.indexOf(c) < FAIXAS_CI.prs - 1) : real.caixas;
   const esteira: Esteira = {
     ...real,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
-    caixas: passo?.caixa ? [...reais, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", ...passo.caixa }] : real.caixas,
+    caixas: passo?.caixa ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", ...passo.caixa }] : real.caixas,
   };
   // O robô revisor só aparece quando há PR para ler.
   const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
@@ -402,7 +400,8 @@ export function createFloor3DComponent(ctx: Context) {
       [status, liveCrew, telemetry, demoPhase],
     );
     const { scene, layout } = React.useMemo(() => {
-      let nextLayout = layoutRef.current;
+      const vagas = vagasPara(adapted.esteira, layoutRef.current?.vagas);
+      let nextLayout: WorkshopLayout | null = null;
       const nextScene = sceneOf(
         {
           f: adapted.f,
@@ -414,11 +413,11 @@ export function createFloor3DComponent(ctx: Context) {
         },
         seatingRef.current,
         (demand) => {
-          nextLayout = workshopLayout(adapted.f.limits.maxConcurrentSessions, demand, layoutRef.current);
+          nextLayout = workshopLayout(adapted.f.limits.maxConcurrentSessions, demand, vagas);
           return nextLayout.stations;
         }
       );
-      const finalLayout = nextLayout || workshopLayout(adapted.f.limits.maxConcurrentSessions, {}, layoutRef.current);
+      const finalLayout = nextLayout || workshopLayout(adapted.f.limits.maxConcurrentSessions, {}, vagas);
       layoutRef.current = finalLayout;
       seatingRef.current = nextScene.seating;
       return { scene: nextScene, layout: finalLayout };

@@ -15,6 +15,8 @@ import type { StationId, StationTable, Tile } from "./stations";
  * back in). Pure.
  */
 
+import { FUNDO_CI, FUNDO_ESPERA, FUNDO_MESAS, POR_ESTANTE, type Vagas, colunasDe, vagasPara } from "./vagas";
+
 export type ZoneId = "intake" | "pronto" | "conserto" | "bench" | "fila" | "ci" | "review" | "merge" | "ship";
 
 /** Seats sit this far apart in x. */
@@ -40,8 +42,16 @@ const AREA_SEATS = 14;
 
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
-/** Zonas só de caixas, sem lugar para boneco. */
-const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, conserto: 2.5, fila: 1.65, ci: 3.2 };
+/** Zonas só de caixas, sem lugar para boneco: largura e até onde vão para o fundo, pelas vagas de agora. */
+function baiasDeCaixas(v: Vagas): Partial<Record<ZoneId, { w: number; fundo: number }>> {
+  const espera = (n: number) => { const c = colunasDe(n, 2, FUNDO_ESPERA); return { w: 0.9 + (c - 1) * 0.75, fundo: 0.65 + (Math.ceil(n / c) - 1) * 0.85 }; };
+  const c = colunasDe(v.conserto, 3, FUNDO_ESPERA), ci = Math.min(FUNDO_CI, Math.max(v.ciMain, v.ciPrs));
+  return {
+    pronto: espera(v.pronto), fila: espera(v.fila),
+    conserto: { w: 0.9 + (c - 1) * 0.8, fundo: 1.05 + (Math.ceil(v.conserto / c) - 1) * 0.9 },
+    ci: { w: 1.5 + Math.ceil(v.ciPrs / FUNDO_CI) * 1.7, fundo: 0.87 + (ci - 1) * 1.3 },
+  };
+}
 const LEFT_MARGIN = 0.3;
 const RIGHT_MARGIN = 0.4;
 /** Room behind the last row of figures, before the back wall. */
@@ -124,6 +134,8 @@ export function cellAt(grid: WalkGrid, p: Point): Tile {
 }
 
 export interface WorkshopLayout {
+  /** Quantas vagas cada baia tem nesta planta. */
+  vagas: Vagas;
   /** The agent limit its starting seats came from (clamped). */
   n: number;
   zones: LayoutZone[];
@@ -179,7 +191,7 @@ export function startingSeats(n: number): Record<StationId, number> {
   const N = clampLimit(n);
   return {
     bench: N,
-    review: 4,
+    review: 2,
     merge: 2,
     ship: 2,
     pm: 1,
@@ -188,20 +200,7 @@ export function startingSeats(n: number): Record<StationId, number> {
   };
 }
 
-/** Seats per row for a station that starts with `start` seats. */
-function colsFor(station: StationId, start: number): number {
-  if (station === "pm" || station === "scout") return 1;
-  return station === "bench" ? Math.min(ROW_SEATS, Math.max(2, start)) : 2;
-}
-
-/** Enough seats for `want`, adding whole rows past `have`. */
-function grow(have: number, want: number, cols: number): number {
-  return want <= have ? have : Math.ceil(want / cols) * cols;
-}
-
 const rowsOf = (seats: number, cols: number) => Math.ceil(seats / cols);
-const zoneWidth = (id: ZoneId, cols: number) =>
-  LARGURA_CAIXAS[id] ?? (id === "intake" ? INTAKE_W : id === "merge" ? TOWER_W + cols * SEAT_PITCH : cols * SEAT_PITCH);
 
 /** The z of a row's desk centre; rows go back from the front walkway. */
 export const deskZ = (row: number) => -(FRENTE + DESK.d / 2) - row * ROW_PITCH;
@@ -210,23 +209,15 @@ export const deskZ = (row: number) => -(FRENTE + DESK.d / 2) - row * ROW_PITCH;
 const depthFor = (rows: number) =>
   -deskZ(Math.max(0, rows - 1)) + STAND_BEHIND + 0.22 + BACK_CLEARANCE;
 
-/**
- * The Workshop for agent limit `n`, with room for `demand` agents per station. With `prev` (the
- * layout already on screen) every seat it had keeps its place: zones keep their widths and only
- * gain rows, and nothing shrinks.
- */
-export function workshopLayout(
-  n: number,
-  demand: Partial<StationDemand>,
-  prev: WorkshopLayout | null,
-): WorkshopLayout {
-  const start = startingSeats(prev ? Math.max(prev.n, clampLimit(n)) : n);
+/** A planta para o limite `n` de agentes, com lugar para `demand` em cada estação e para as `vagas` de caixa de agora. */
+export function workshopLayout(n: number, demand: Partial<StationDemand>, vagasAgora: Vagas | null): WorkshopLayout {
+  const vagas = vagasAgora ?? vagasPara({ caixas: [] }), baias = baiasDeCaixas(vagas), start = startingSeats(n);
   const cols = {} as Record<StationId, number>;
   const counts = {} as Record<StationId, number>;
   for (const s of STATION_ORDER) {
-    cols[s] = prev ? (zoneOf(prev, s)?.cols ?? colsFor(s, start[s])) : colsFor(s, start[s]);
-    const had = prev ? prev.seats[s].length : 0;
-    counts[s] = grow(Math.max(had, start[s]), Math.max(start[s], demand[s] ?? 0), cols[s]);
+    const quer = Math.max(start[s], demand[s] ?? 0, s === "review" ? vagas.revisao : s === "merge" ? vagas.aprovado : 0);
+    cols[s] = s === "pm" || s === "scout" ? 1 : colunasDe(quer, s === "bench" ? Math.min(ROW_SEATS, Math.max(2, start.bench)) : 2, FUNDO_MESAS);
+    counts[s] = quer > start[s] || s === "review" || s === "merge" ? Math.ceil(quer / cols[s]) * cols[s] : quer;
   }
 
   // Along +x: the zones in board order with walkways between them, then the PM's booth.
@@ -234,25 +225,17 @@ export function workshopLayout(
   let x = LEFT_MARGIN;
   for (const z of ZONES) {
     const c = z.station ? cols[z.station] : 0;
-    const w = prev ? prevWidth(prev, z.id) : zoneWidth(z.id, c);
-    zones.push({
-      ...z,
-      x0: x,
-      x1: x + w,
-      cols: c,
-      rows: z.station ? rowsOf(counts[z.station], c) : 0,
-    });
+    const w = baias[z.id]?.w ?? (z.id === "intake" ? INTAKE_W : z.id === "ship" ? Math.max(c * SEAT_PITCH, 0.68 + (vagas.main / POR_ESTANTE) * 0.66) : (z.id === "merge" ? TOWER_W : 0) + c * SEAT_PITCH);
+    zones.push({ ...z, x0: x, x1: x + w, cols: c, rows: z.station ? rowsOf(counts[z.station], c) : 0 });
     x += w + WALKWAY;
   }
   const boothX0 = x - WALKWAY / 2;
   const x1 = boothX0 + BOOTH.w + RIGHT_MARGIN;
 
   const deepest = Math.max(...zones.map((z) => z.rows));
-  const depth = Math.max(MIN_DEPTH, depthFor(deepest), prev ? -prev.bounds.z0 : 0);
+  const depth = Math.max(MIN_DEPTH, depthFor(deepest), 0.46 + vagas.ideia / 10, ...Object.values(baias).map((q) => FRENTE + q.fundo + BACK_CLEARANCE));
   const bounds: Box = { x0: 0, x1, z0: -depth, z1: 0 };
-  // The booth stays against the back wall it was first built at, so the PM never moves.
-  const boothZ0 = prev ? prev.booth.z0 : bounds.z0;
-  const booth: Box = { x0: boothX0, x1: boothX0 + BOOTH.w, z0: boothZ0, z1: boothZ0 + BOOTH.d };
+  const booth: Box = { x0: boothX0, x1: boothX0 + BOOTH.w, z0: bounds.z0, z1: bounds.z0 + BOOTH.d };
 
   const seats = {} as Record<StationId, LayoutSeat[]>;
   const tile = (s: StationId, i: number): Tile => ({ c: STATION_ORDER.indexOf(s), r: i });
@@ -306,14 +289,15 @@ export function workshopLayout(
     z1: bounds.z0 + 1.25,
   };
   const conserto = zones.find((z) => z.id === "conserto") as LayoutZone;
-  const bay: Box = { x0: conserto.x0, x1: conserto.x1, z0: -(FRENTE + 1.95), z1: -FRENTE };
+  const bay: Box = { x0: conserto.x0, x1: conserto.x1, z0: -(FRENTE + baias.conserto!.fundo), z1: -FRENTE };
 
   const stations = {} as Record<StationId, { seats: Tile[]; queue: Tile[] }>;
   for (const s of STATION_ORDER)
     stations[s] = { seats: seats[s].map((seat) => seat.tile), queue: [] };
 
   const layout: WorkshopLayout = {
-    n: Math.max(prev?.n ?? 0, clampLimit(n)),
+    vagas,
+    n: clampLimit(n),
     zones,
     seats,
     stations,
@@ -333,15 +317,6 @@ export function workshopLayout(
   return layout;
 }
 
-function zoneOf(layout: WorkshopLayout, s: StationId): LayoutZone | undefined {
-  return layout.zones.find((z) => z.station === s);
-}
-
-function prevWidth(layout: WorkshopLayout, id: ZoneId): number {
-  const z = layout.zones.find((zone) => zone.id === id) as LayoutZone;
-  return z.x1 - z.x0;
-}
-
 /** A esteira principal, das ideias até a main. */
 export function faixaDaEsteira(layout: Pick<WorkshopLayout, "zones">): Box {
   const meio = (id: ZoneId) => { const z = layout.zones.find((x) => x.id === id) as LayoutZone; return (z.x0 + z.x1) / 2; };
@@ -351,7 +326,8 @@ export function faixaDaEsteira(layout: Pick<WorkshopLayout, "zones">): Box {
 /** The furniture nobody walks through: desks and belts, the pallet, the repair bay, the booth. */
 export function furniture(layout: WorkshopLayout): Box[] {
   const out: Box[] = [layout.pallet, layout.bay, layout.booth];
-  for (const z of layout.zones) if (LARGURA_CAIXAS[z.id]) out.push({ x0: z.x0, x1: z.x1, z0: -(FRENTE + 2.85), z1: -FRENTE });
+  const baias = baiasDeCaixas(layout.vagas);
+  for (const z of layout.zones) { const q = baias[z.id]; if (q) out.push({ x0: z.x0, x1: z.x1, z0: -(FRENTE + q.fundo), z1: -FRENTE }); }
   out.push(faixaDaEsteira(layout));
   for (const s of ["bench", "review", "merge"] as const) {
     for (const seat of layout.seats[s]) {
