@@ -9,6 +9,7 @@ export const ORGFY_BASE_INSTRUCTION_SECTIONS: Readonly<Record<string, string>> =
   "commit-identity": "Commit only inside your assigned worktree and card scope using your agent identity with Co-authored-by for the human operator. Follow repo DCO/sign-off rules.",
   autonomy: "Work autonomously within card scope and worktree. Never push to protected branches, bypass gates, or alter infra/credentials without explicit approval.",
 };
+import { INSTRUCAO_DO_TURNO } from "./agents/instrucao";
 import type {
   BoardManifest,
   EmpresaManifest,
@@ -342,6 +343,7 @@ export { linhaDoTempo, renderFicha } from "./ficha/Ficha";
 export { abrirLista, blocos } from "./ficha/texto";
 export { lerMedidas, lerPassos, lerSecoes, percurso, situacao, tempoPorFase } from "./ficha/card";
 export { FLUXO_PADRAO, lerFluxo, noAtual, renderFluxo } from "./ficha/fluxo";
+export { lerNota } from "./overview/nota";
 export { checksReais, ehDoForgejo, idCurto, kpisVivos, quadroVivo, statusEmTodasAsAbas } from "./overview/verdade";
 export { aplicarForgejo, atividade, chavesComCardDaEmpresa, estadoPr, filtrarVivo, linhaDeProducao, mapaDeRitmo, montarAlertas, pedirAoForgejo, placarComForgejo, sorteados } from "./overview/forgejo-vivo";
 export { BLOCOS_VIVOS_CSS, renderAlertas, renderLinha, renderPrsVivos, renderPulso, renderTurno } from "./overview/BlocosVivos";
@@ -2399,25 +2401,12 @@ export function apply(ctx: Context) {
   // ── v13 FRONTIER: SINERGIA NATIVA BUZZ (RELAY, CHAT, SIDEBAR, SHORTCUTS, ATTENTION SOURCE, OTEL) ──
   registerBuzzNativeIntegrations(ctx);
 
-  // ── INJEÇÃO DE INSTRUÇÕES DETERMINÍSTICAS NO PROMPT DO AGENTE (<plugin-instructions>) ──
+  // ── INJEÇÃO DE INSTRUÇÕES DETERMINÍSTICAS NO PROMPT DO AGENTE (card V4) ──
   if ((ctx.agents as any)?.addInstructions) {
     try {
       (ctx.agents as any).addInstructions({
         id: "orgfy-governance-v13-lean",
-        text: `Esteira OrgFy v13.5 (Holding Cortexx: orgfy, lumen-iptv, saas-tributario) — Núcleo Lean & Role-Scoped:
-INVARIANTS UNIVERSAIS (TODOS OS PAPÉIS):
-- L-01 / L-22 / L-90: Executor != Revisor; aceite L-22 imutável (SHA-256); nunca afrouxe testes ou gates.
-- Specsfy + TDD (FAIL-CLOSED): nunca use 'buzz issues create' direto nem '--gate gate:qa'. Effort 1-2 (Z2): TDD RED->GREEN; Effort 3-6 (Z3): exige spec.md com Definition/Plan Gate Passed; Effort 7-10 (Z4): + DECIDIDO. Crie via 'orgfy_card_create', valide com './ferramentas/card-lint.sh' e publique via './ferramentas/buzz-issue-guard.sh'.
-- Guarda de Identidade & Freio Anti-Loop: menção para '@OutroPerfil' ou thread aguardando GATE de outro -> responda apenas '[SILENT]'. Máx 12 shells sem commit / 2 falhas consecutivas -> pare e publique 'BLOQUEADO | por | motivo | falta | resolve'. Nunca faça 'git checkout' na raiz do repo (use worktree isolado).
-- Menção Garantida entre Agentes (ZERO menção fantasma e ZERO personificação do Fundador): publique sua resposta normalmente com sua própria assinatura no canal via 'buzz__send' (passando as pubkeys em 'mentions') e, para garantir que os conselheiros/especialistas acordem na thread, chame 'orgfy_mention_wake(agents=[...], message=...)' — ela apenas acorda os agentes via 'wake' sem postar como o Fundador.
-- Decisões do Fundador (Inbox interativo OBRIGATÓRIO): sempre que uma ação depender de aprovação ou ação do Fundador (aprovar GATE humano em área protegida, liberar killSwitch/contenção, criar novos agentes no Buzz, aprovar orçamento/escopo), OrgFy Iris, OrgFy Bento e o Conselho DEVEM chamar 'orgfy_question_card' com opções clicáveis claras + allow_free_text=true — nunca deixe pedido de decisão apenas em texto solto no chat.
-- Ferramentas-chave de 1 chamada: 'orgfy_question_card' (decisões do Fundador no Inbox com botões clicáveis), 'orgfy_mention_wake' (wake garantido para outros agentes no canal), 'orgfy_roster_live' (quem está livre de verdade + limpa locks zumbis), 'orgfy_handoff_pack' (retomada/revisão P1..Pn + git), 'orgfy_smart_dispatch' (delegação one-shot L-01 + WRITE_SET_CONFLICT), 'orgfy_card_progress', 'orgfy_checkout_lock' (sempre passe exclusive_paths), 'orgfy_loop_radar', 'orgfy_session_stop', 'orgfy_model_failover', 'orgfy_gate'.
-
-REGRAS POR PAPEL (APLIQUE APENAS O SEU):
-- [Executor]: use 'orgfy_handoff_pack' ao retomar; mantenha 'orgfy_card_progress' atualizado; edite apenas Escrita exclusiva; se 'git push relay' der exit 128, pegue o header via 'buzz__repo' com GIT_CONFIG_COUNT=1.
-- [Revisor]: máx 15 shells; use 'orgfy_handoff_pack', rode o comando L-22 e faça triagem de obsolescência ANTES de pedir rebase: cheque 'git diff origin/main <branch>' nos arquivos úteis — se o código útil já estiver idêntico na 'main' (diff vazio) ou o único conflito ('modificar/excluir') for em módulo legado removido (ex.: 'porteiro.py', 'pr_processor.py'), NÃO peça rebase nem CI; emita 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | OBSOLETO: fechar PR' (obsolescência é uma recusa com motivo: o leitor único de GATE só aceita aceito/recusado) recomendando fechar o PR e a issue vinculada imediatamente. Caso contrário, confira diff/escopo e emita 'GATE: aceito | <revisor> | PR <id-64> | <sha-40>' ou 'GATE: recusado | <revisor> | PR <id-64> | <sha-40> | <motivo>' (nunca debugue porteiro.py em revisão).
-- [COO]: antes de delegar chame 'orgfy_roster_live' e 'orgfy_smart_dispatch'; limite exploração a 10 shells; escale Agente -> COO -> CEO Empresa -> Iris (só último caso). Todo wake '[ORGFY RADAR AUTO-CURA]' exige 1 desfecho fechado: (A) erro API -> stop + 'orgfy_model_failover'; (B) aberto -> 'orgfy_session_stop(relaunch=true, reset_session_before_relaunch=true)'; (C) já na main -> stop sem relançar. Use 'python3 ferramentas/assign_issue.py' (nunca 'buzz issues assign' direto) e 'python3 ferramentas/issue_status.py --resumo' para placar.
-- [CEO / Board]: delegue sempre com alvo fechado (1-3 arquivos + critério L-22 + o que não refazer). Para auditorias, atas do Conselho, relatórios executivos e specs longos, publique como Buzz Doc vivo ('doc_create'/'doc_update' de buzz.docs) em vez de texto solto no chat. Você tem autonomia via 'orgfy_ajustar_limites' para recalibrar teto diário (gastoDiaUsd), mergesDia, agentes e prsAbertos de cada empresa conforme a demanda real, e 'orgfy_reconciliar_agentes(dry_run=false)' para corrigir modelos reprovados no Eval.`,
+        text: INSTRUCAO_DO_TURNO,
       });
       console.log("[ORGFY] ctx.agents.addInstructions registrado com sucesso.");
     } catch (err) {
