@@ -54,6 +54,8 @@ export interface CompanyReadinessItem {
   locksAtivos: number;
   pendenciasOnboarding: string[];
   agentes: HoldingAgentNode[];
+  /** Escolha de prédio e cor do cadastro; sem ela, a cidade decide. */
+  mundo?: { predio?: string; cor?: number };
 }
 
 export interface BoardApprovalItem {
@@ -434,6 +436,7 @@ export async function fetchHoldingControlPlane(ctx: Context): Promise<HoldingCon
       locksAtivos: agentes.filter((a) => a.activeLock !== null).length,
       pendenciasOnboarding: pendencias,
       agentes,
+      ...(man?.mundo && typeof man.mundo === "object" ? { mundo: man.mundo } : {}),
     };
   };
 

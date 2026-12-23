@@ -34,6 +34,7 @@ import { createCodeDenInspectorDrawer } from "../components/CodeDenInspectorDraw
 import { createFloor3DComponent } from "./codeden-floor/Floor3DCanvas";
 import { createBoardroom3DComponent } from "./Boardroom3DCanvas";
 import { createHoldingTower3DComponent } from "./HoldingTower3DCanvas";
+import { createHoldingViewComponent } from "../mundo/MapaDaHolding";
 import { renderFactorySecondaryPage } from "./FactoryPages";
 import {
   dismissErrorTurn,
@@ -136,7 +137,7 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
   const h = React.createElement;
   const Floor3D = createFloor3DComponent(ctx);
   const Boardroom3D = createBoardroom3DComponent(ctx);
-  const HoldingTower3D = createHoldingTower3DComponent(ctx);
+  const HoldingTower3D = createHoldingViewComponent(ctx, createHoldingTower3DComponent(ctx));
   const AgentActivityDrawer = createAgentActivityDrawer(ctx);
   const CodeDenInspectorDrawer = createCodeDenInspectorDrawer(React);
   const FichaDoCard = criarFichaDoCard(React);

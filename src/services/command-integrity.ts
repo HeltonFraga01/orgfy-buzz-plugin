@@ -75,7 +75,7 @@ export const PINNED_HOST_COMMANDS: readonly PinnedHostCommandSpec[] = Object.fre
   {
     id: "orgfy-holding-scaffold",
     scriptPath: "ferramentas/esteira/holding_scaffold.py",
-    sha256: "7afa5411c40c4fb7779a0f4675d5479fe4f378614fab83fe3f2dda74e197b3c7",
+    sha256: "c74cfd7b4a5a050af433d533810bd79aa6f5b630853910ca5cd43aa19d1f9a72",
   },
   {
     id: "orgfy-card-write",
