@@ -30,7 +30,7 @@ export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: 
 /** Quantas caixas cada lugar desenha; o resto aparece só no número da placa. */
 export const CABEM: Record<LugarCaixa, number> = { ideia: 28, pronto: 6, conserto: 6, fila: 6, rodando: VAGAS_CI, revisao: 4, aprovado: 2, main: 48 };
 export const LADO_CAIXA = 0.32;
-export const ALTURA_ESTEIRA = 0.24;
+export const ALTURA_ESTEIRA = 0.32;
 /** A zona de cada lugar, na ordem do processo. */
 export const ZONA_DO_LUGAR: Record<LugarCaixa, ZoneId> = { ideia: "intake", pronto: "pronto", conserto: "conserto", fila: "fila", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" };
 
@@ -44,6 +44,13 @@ const FUNDO = -(FRENTE + 0.35);
 /** A estante das ideias, na parede da esquerda: vagas por prateleira e altura de cada uma. */
 export const ESTANTE = { porAndar: 7, andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
 export const fimDaEstante = (l: WorkshopLayout): number => Math.min(-FRENTE - 0.15, l.bounds.z0 + 0.35 + ESTANTE.porAndar * ESTANTE.passo);
+
+/** Centro das placas de parede: a da main fica à direita do porta-paletes, que senão a taparia. */
+export const xDaPlaca = (l: WorkshopLayout, id: ZoneId): number => meio(l, id) + (id === "ship" ? 0.46 : 0);
+
+/** O estoque da main: duas estantes de frente para o corredor, na ordem em que os PRs entraram. */
+export const PALETEIRO = { estantes: 2, colunas: 6, andares: 4, passo: 0.46, alto: 0.4, base: 0.07, fundo: 0.42 } as const;
+export const xDaEstante = (l: WorkshopLayout, i: number): number => zona(l, "ship").x0 + 0.14 + i * 0.66;
 
 /** As máquinas do CI: a coluna da esquerda é só da main; a da direita, dos PRs. */
 export const maquinas = (l: WorkshopLayout): (Point & { faixa: FaixaCi; nome: string })[] => Array.from({ length: VAGAS_CI }, (_, i) => {
@@ -62,8 +69,8 @@ export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): {
     case "fila": return { ...grade(zona(l, "fila").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
     case "rodando": return { ...maquinas(l)[i]!, y: ALTURA_ESTEIRA };
     case "revisao": { const m = l.seats.review[i]!.desk!; return { x: m.x + 0.22, y: DESK.h, z: m.z }; }
-    // Pilhas de três, do fundo para a frente, na ordem em que entraram.
-    case "main": { const pilha = Math.floor(i / 3); return { x: zona(l, "ship").x0 + 0.25 + (pilha % 4) * 0.5, y: (i % 3) * LADO_CAIXA * 0.82, z: l.bounds.z0 + 0.5 + Math.floor(pilha / 4) * 0.5 }; }
+    // Porta-paletes: enche o andar de baixo das duas estantes antes de subir.
+    case "main": { const P = PALETEIRO, porAndar = P.estantes * P.colunas, n = i % porAndar; return { x: xDaEstante(l, Math.floor(n / P.colunas)), y: P.base + Math.floor(i / porAndar) * P.alto, z: l.bounds.z0 + P.fundo + (n % P.colunas) * P.passo }; }
     case "aprovado": { const m = l.seats.merge[i]!.desk!; return { ...m, y: ALTURA_ESTEIRA }; }
   }
 }

@@ -9,8 +9,8 @@ import {
   PlaneGeometry,
 } from "three";
 import type { Rgb } from "../oklch";
-import type { WorkshopLayout } from "../scene/layout";
-import { CABEM, type LugarCaixa, VAGAS_CI, maquinas, quantas, zona } from "../scene/esteira";
+import type { WorkshopLayout, ZoneId } from "../scene/layout";
+import { CABEM, type LugarCaixa, VAGAS_CI, maquinas, quantas, xDaPlaca } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { buildDeskProps } from "./desk-meshes";
 import { type SeatUse, seatKey } from "./desk-props";
@@ -152,8 +152,7 @@ export function buildProps(
   const e = scene.esteira;
   const placas: [string, number, string][] = [["pronto", quantas(e, "pronto"), "PRONTOS"], ["conserto", quantas(e, "conserto"), "NO CONSERTO"], ["bench", scene.board.working, "TRABALHANDO"], ["fila", quantas(e, "fila"), "NA FILA"], ["ci", quantas(e, "rodando"), `DE ${Math.max(VAGAS_CI, quantas(e, "rodando"))} VAGAS`], ["review", quantas(e, "revisao"), "PARA REVISAR"], ["merge", quantas(e, "aprovado"), "APROVADOS"], ["ship", e.naMainHoje, "HOJE"]];
   for (const [id, total, nome] of placas) {
-    const z = zona(layout, id);
-    add(display(kit, displayCanvas(String(total), nome, p), 1.08, 0.54, (z.x0 + z.x1) / 2, 0.79, layout.bounds.z0 + 0.05, 0));
+    add(display(kit, displayCanvas(String(total), nome, p), 1.08, 0.54, xDaPlaca(layout, id as ZoneId), 0.79, layout.bounds.z0 + 0.05, 0));
   }
 
   for (const m of maquinas(layout)) add(display(kit, placaDaMaquina(m.nome, m.faixa === "main", p), 0.72, 0.2, m.x - 0.14, 1.19, m.z + 0.33, 0));
