@@ -117,12 +117,14 @@ describe("CI Workflow - FM9-24-PACOTE-FORA-DO-GIT", () => {
     }
   }
 
+  const temLinha = (texto, testeLinha) => texto.split("\n").some(testeLinha);
+
   it(".gitignore ignora plugin.js (pacote montado por pnpm build)", () => {
-    assert.ok(gitignore.split("\n").some((l) => l.trim() === "plugin.js"), ".gitignore deve listar plugin.js");
+    assert.ok(temLinha(gitignore, (l) => l.trim() === "plugin.js"), ".gitignore deve listar plugin.js");
   });
 
   it(".gitattributes não marca plugin.js como linguist-generated", () => {
-    assert.ok(!gitattributes.split("\n").some((l) => l.includes("plugin.js")), ".gitattributes não deve conter plugin.js");
+    assert.ok(!temLinha(gitattributes, (l) => l.includes("plugin.js")), ".gitattributes não deve conter plugin.js");
   });
 
   it("plugin.js não está versionado no git", () => {
