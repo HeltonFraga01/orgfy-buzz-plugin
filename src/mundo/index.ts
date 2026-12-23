@@ -1,12 +1,14 @@
 // A porta única do mundo OrgFy. Quem desenha empresa, fábrica ou cidade importa daqui; o manual é `docs/MANUAL_DO_MUNDO.md`.
 /** Sobe a cada mudança que se vê. Toda empresa usa este código, então a versão nova chega a todas na mesma instalação. */
-export const MUNDO_VERSAO = 4;
+export const MUNDO_VERSAO = 5;
 
 /** Cor e luz: `readPalette` segue o tema do aplicativo. */
 export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/palette";
 export { Acabamento } from "../factory/codeden-floor/floor/acabamento";
 export { ritmoDe } from "../factory/codeden-floor/floor/stage";
 export { Lights } from "../factory/codeden-floor/floor/lights";
+export { Luminarias, luminariasDe, pontosDeLuz } from "../factory/codeden-floor/floor/luminarias";
+export { Folego, NITIDEZ } from "../factory/codeden-floor/floor/folego";
 /** Peças: a oficina de formas chanfradas, os materiais e as máquinas. */
 export { Lote, caixaRedonda, chapa, cilindro, extrudar, osso, tubo } from "../factory/codeden-floor/floor/lote";
 export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/codeden-floor/floor/transporte";
@@ -27,8 +29,7 @@ export { MapaDaCidade } from "../factory/codeden-floor/floor/mapa";
 export { naMainDaHolding, situacaoDoPredio } from "./MapaDaHolding";
 /** Entorno enxuto da fábrica: rua, doca e umas árvores. */
 export { MARGEM, Mundo, RUA } from "../factory/codeden-floor/floor/mundo";
-/** Quantas vagas cada baia tem agora, e o trânsito de quem roda na rua. */
+/** Quantas vagas cada baia tem agora. */
 export { REGRA, vagasPara, type Vagas } from "../factory/codeden-floor/scene/vagas";
-export { Transito, type Faixa } from "../factory/codeden-floor/floor/transito";
 /** Painel por cima da cena. */
 export { cartoesVivos, painelVivo } from "../factory/codeden-floor/PainelVivo";
