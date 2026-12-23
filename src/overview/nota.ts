@@ -35,7 +35,7 @@ function tipoDaMarca(marca: string): NotaTipo {
 }
 
 /** Divide a nota preservando cada byte: marcas abrem um novo trecho, nunca somem. */
-export function partirNota(nota: string): NotaTrecho[] {
+function partirNota(nota: string): NotaTrecho[] {
   const trechos: NotaTrecho[] = [];
   let campo: NotaTipo = "contexto";
   let ultimo = 0;
@@ -79,11 +79,11 @@ export function lerNota(nota: string | null | undefined): NotaPartes {
   for (const trecho of trechos) {
     if (trecho.tipo === "falta" && !falta) {
       falta = fraseFalta(semMarcaInicial(trecho.texto));
-    } else if (temMarcas && (trecho.tipo === "contexto" || trecho.tipo === "feito")) {
-      feito += trecho.texto;
-    } else if (temMarcas && trecho.tipo === "prova") {
-      prova += trecho.texto;
+      continue;
     }
+    if (!temMarcas) continue;
+    if (trecho.tipo === "contexto" || trecho.tipo === "feito") feito += trecho.texto;
+    else if (trecho.tipo === "prova") prova += trecho.texto;
   }
   if (!falta) falta = texto;
   return { original: texto, trechos, falta, feito, prova };
