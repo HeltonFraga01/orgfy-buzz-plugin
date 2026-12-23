@@ -105,7 +105,7 @@ describe("CI Workflow - FM9-24-PACOTE-FORA-DO-GIT", () => {
     : "";
   const ci = readFileSync(join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml"), "utf8");
 
-  function pluginNaoVersionado() {
+  function pluginVersionado() {
     try {
       execSync("git ls-files --error-unmatch plugin.js", {
         cwd: PROJECT_ROOT,
@@ -128,7 +128,7 @@ describe("CI Workflow - FM9-24-PACOTE-FORA-DO-GIT", () => {
   });
 
   it("plugin.js não está versionado no git", () => {
-    assert.equal(pluginNaoVersionado(), false, "plugin.js não deve ser rastreado pelo git");
+    assert.equal(pluginVersionado(), false, "plugin.js não deve ser rastreado pelo git");
   });
 
   it("ci.yml verifica que plugin.js não está versionado (não confia em diff de arquivo gerado)", () => {
