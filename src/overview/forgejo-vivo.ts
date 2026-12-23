@@ -97,7 +97,7 @@ export function montarAlertas(v: ForgejoVivo | null, erro: string | null, cards:
       const e = estadoPr(pr);
       if (!e.corrigir) continue;
       const chave = `${r.repo}#${pr.numero}`;
-      if (v.filaLease?.[chave]) continue; // ja tem agente em correcao na fila de lease
+      if (v?.filaLease?.[chave]) continue; // ja tem agente em correcao na fila de lease
       a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url, pr });
     }
   }

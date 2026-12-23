@@ -118,3 +118,12 @@ describe("Visão geral viva", () => {
     assert.deepEqual(sorteados(null), []);
   });
 });
+
+describe("PR com agente na fila de lease não pede atenção", () => {
+  it("sai dos pontos de atenção quem tem agente na fila_lease.json", () => {
+    const v = { ...vivo(repo("orgfy/orgfy", { abertos: [pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(2, { revisao: revisao("REQUEST_CHANGES") })] })), filaLease: { "orgfy/orgfy#1": "OrgFy Atlas" } };
+    const alertas = montarAlertas(v, null, [], undefined, null, AGORA);
+    assert.deepEqual(alertas.filter((x) => x.area === "PR #1"), []);
+    assert.equal(alertas.filter((x) => x.area === "PR #2").length, 1);
+  });
+});
