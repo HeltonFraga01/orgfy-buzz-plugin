@@ -16,6 +16,7 @@ import type {
   OrgfyQuestionCard,
   QuestionCardAnswer,
 } from "../services/orgfy-crdt-store";
+import type { PerguntaAberta } from "../services/inbox";
 import type { BuzzNativeUsageSnapshot } from "../services/buzz-usage-live";
 import type { BuzzFocusState } from "../services/buzz-focus";
 import type { CommandIntegrityAuditSummary } from "../services/command-integrity";
@@ -112,6 +113,10 @@ export interface FactorySecondaryPagesProps {
   runningAutomationId?: string | null;
   QuestionCardsPanel?: any;
   questionCards?: OrgfyQuestionCard[];
+  /** Perguntas vindas de comentários em canais (fonte "comentario"). */
+  comentarioQuestions?: PerguntaAberta[];
+  /** Perguntas vindas de PENDENCIAS_FUNDADOR.md (fonte "pendencias_fundador"). */
+  pendenciasFundadorQuestions?: PerguntaAberta[];
   crdtBackendInfo?: CrdtBackendInfo;
   onAnswerQuestionCard?: (card: OrgfyQuestionCard, answer: QuestionCardAnswer) => Promise<void> | void;
   onDismissQuestionCard?: (card: OrgfyQuestionCard) => Promise<void> | void;
@@ -845,6 +850,8 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
       onOpenSession: onOpenAgentDm,
       QuestionCardsPanel: props.QuestionCardsPanel,
       questionCards: props.questionCards,
+      comentarioQuestions: props.comentarioQuestions,
+      pendenciasFundadorQuestions: props.pendenciasFundadorQuestions,
       crdtBackendInfo: props.crdtBackendInfo,
       onAnswerQuestionCard: props.onAnswerQuestionCard,
       onDismissQuestionCard: props.onDismissQuestionCard,
