@@ -48,8 +48,12 @@ export interface FloorPalette {
   accent: Record<AgentRole, Rgb>;
   /** Repair bay crates by kind. */
   crate: { retry: Rgb; stuck: Rgb; merge: Rgb };
-  /** Light strengths for this theme. */
-  light: { hemi: number; sun: number };
+  /** Luz do cenário: sol quente, céu e rebatida frios. */
+  light: { hemi: number; sun: number; corSol: Rgb; corCeu: Rgb; corChao: Rgb; ceu: [string, string]; exposicao: number };
+  /** Base das máquinas do CI e a faixa pintada na parede. */
+  maquina: Rgb;
+  rodape: Rgb;
+  mundo: { grama: Rgb; terra: Rgb; asfalto: Rgb; calcada: Rgb; guia: Rgb; carros: Rgb[]; parede: Rgb; vidro: Rgb; tronco: Rgb; folhas: Rgb[]; predioA: Rgb; predioB: Rgb; predioC: Rgb; lampada: Rgb };
 }
 
 const ok = (l: number, c: number, h: number): Rgb => oklchToSrgb(l, c, h);
@@ -63,9 +67,10 @@ function token(style: CSSStyleDeclaration | null, name: string, fallback: Rgb): 
 /** The palette for the document's current theme (Buzz Desktop defaults to dark). */
 export function readPalette(
   root: HTMLElement | null = globalThis.document?.documentElement,
+  escuro?: boolean,
 ): FloorPalette {
   const style = root ? getComputedStyle(root) : null;
-  const dark = !(
+  const dark = escuro ?? !(
     root?.dataset?.colorMode === "light" ||
     root?.classList.contains("light") ||
     style?.colorScheme === "light"
@@ -79,18 +84,18 @@ export function readPalette(
   const chart4 = token(style, "--chart-4", ok(0.68, 0.16, 300));
   return {
     dark,
-    floor: dark ? ok(0.3, 0.008, 264) : ok(0.93, 0.006, 80),
-    wall: dark ? ok(0.36, 0.008, 264) : ok(0.97, 0.005, 80),
+    floor: dark ? ok(0.64, 0.034, 252) : ok(0.9, 0.008, 220),
+    wall: dark ? ok(0.84, 0.03, 225) : ok(0.96, 0.008, 215),
     lane: primary,
-    paint: dark ? "rgba(214, 220, 232, 0.34)" : "rgba(70, 64, 56, 0.3)",
+    paint: dark ? "rgba(28, 42, 58, 0.62)" : "rgba(40, 56, 70, 0.45)",
     sky: ok(0.98, 0.012, 85),
-    steel: dark ? ok(0.52, 0.012, 255) : ok(0.68, 0.012, 255),
-    desk: dark ? ok(0.6, 0.06, 65) : ok(0.76, 0.06, 70),
-    bench: dark ? ok(0.5, 0.03, 240) : ok(0.62, 0.03, 240),
-    laptop: ok(0.33, 0.01, 260),
+    steel: dark ? ok(0.62, 0.02, 250) : ok(0.68, 0.012, 255),
+    desk: dark ? ok(0.74, 0.07, 70) : ok(0.76, 0.06, 70),
+    bench: dark ? ok(0.9, 0.012, 240) : ok(0.62, 0.03, 240),
+    laptop: ok(0.72, 0.012, 250),
     wood: dark ? ok(0.58, 0.08, 65) : ok(0.7, 0.08, 70),
     paper: ok(0.97, 0.01, 90),
-    belt: ok(0.27, 0.006, 260),
+    belt: ok(0.32, 0.014, 262),
     glass: ok(0.86, 0.04, 215),
     sign: ok(0.27, 0.012, 264),
     signInk: "#f5f3ee",
@@ -112,7 +117,16 @@ export function readPalette(
       area: ok(0.74, 0.09, 195),
     },
     crate: { retry: ok(0.8, 0.16, 70), stuck: ok(0.65, 0.2, 25), merge: primary },
-    light: dark ? { hemi: 1.5, sun: 1.6 } : { hemi: 1.9, sun: 1.9 },
+    light: dark
+      ? { hemi: 1.05, sun: 3.6, corSol: ok(0.85, 0.105, 64), corCeu: ok(0.68, 0.1, 264), corChao: ok(0.5, 0.05, 40), ceu: ["#4c62a0", "#f3b795"], exposicao: 0.92 }
+      : { hemi: 1.7, sun: 3.2, corSol: ok(0.97, 0.035, 85), corCeu: ok(0.88, 0.05, 235), corChao: ok(0.75, 0.03, 90), ceu: ["#a9cfe6", "#eaf3f2"], exposicao: 1.0 },
+    maquina: ok(0.52, 0.085, 214),
+    rodape: ok(0.46, 0.022, 255),
+    mundo: {
+      grama: ok(0.55, 0.115, 145), terra: ok(0.45, 0.055, 48), asfalto: ok(0.43, 0.03, 268), calcada: ok(0.8, 0.01, 240), guia: ok(0.9, 0.006, 240), carros: [ok(0.62, 0.15, 30), ok(0.93, 0.005, 240), ok(0.55, 0.11, 245)], parede: ok(0.86, 0.02, 215), vidro: ok(0.35, 0.05, 240), tronco: ok(0.42, 0.05, 55),
+      folhas: [ok(0.55, 0.1, 145), ok(0.6, 0.11, 132), ok(0.5, 0.08, 165), ok(0.7, 0.13, 78)],
+      predioA: ok(0.5, 0.05, 220), predioB: ok(0.72, 0.045, 75), predioC: ok(0.6, 0.04, 170), lampada: ok(0.86, 0.12, 75),
+    },
   };
 }
 

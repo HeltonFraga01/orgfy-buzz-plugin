@@ -18,9 +18,9 @@ import type { FloorPalette } from "./palette";
  * factory is stopped. And a storey's own dimming while the other one is focused.
  */
 
-const SHADOW_MAP = 1024;
+const SHADOW_MAP = 3072;
 /** Toward the sun: from the upper left front, as the camera sees the hall. */
-const SUN = new Vector3(-0.2, 1.5, 1).normalize();
+const SUN = new Vector3(-0.75, 1.05, 0.95).normalize();
 /** The hall's lights while the factory is stopped. */
 export const STOPPED_LIGHT = 0.4;
 
@@ -31,7 +31,7 @@ export class Lights {
   constructor() {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
-    this.sun.shadow.radius = 4;
+    this.sun.shadow.radius = 2.5;
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.02;
   }
@@ -39,10 +39,10 @@ export class Lights {
   /** Lights `boxes` in `p`'s colours, dimmed when the factory is stopped. */
   set(boxes: readonly Box3D[], p: FloorPalette, stopped: boolean): void {
     const dim = stopped ? STOPPED_LIGHT : 1;
-    this.hemi.color = colour(p.sky);
-    this.hemi.groundColor = colour(p.floor);
+    this.hemi.color = colour(p.light.corCeu);
+    this.hemi.groundColor = colour(p.light.corChao);
     this.hemi.intensity = p.light.hemi * dim;
-    this.sun.color = colour(p.sky);
+    this.sun.color = colour(p.light.corSol);
     this.sun.intensity = p.light.sun * dim;
     if (boxes.length === 0) return;
     // Aim the sun at the middle of everything and fit its shadow camera around it.

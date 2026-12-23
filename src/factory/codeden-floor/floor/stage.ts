@@ -1,5 +1,14 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/stage.ts
-import { PCFShadowMap, Scene as ThreeScene, WebGLRenderer } from "three";
+import { Acabamento } from "./acabamento";
+import { canvasOf } from "./kit";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  ACESFilmicToneMapping,
+  CanvasTexture,
+  SRGBColorSpace,
+  type Texture,
+  PMREMGenerator,
+  type WebGLRenderTarget, PCFShadowMap, Scene as ThreeScene, WebGLRenderer } from "three";
 import type { StoreyFocus } from "../scene/storeys";
 import { CameraRig } from "./camera";
 import { HEAD_Y } from "./crew-geometry";
@@ -41,11 +50,13 @@ export interface StageEvents {
   onFrame: (figures: readonly ScreenFigure[], pxPerUnit: number, width: number) => void;
 }
 
-const MAX_DPR = 2;
+const MAX_DPR = 1.6;
+/** A sombra do sol é refeita no máximo a esta taxa: quem anda, anda devagar. */
+const SOMBRA_FPS = 12;
 /** How long a lost context may take to come back before the view gives up on it. */
 const RESTORE_MS = 3000;
 /** Idle loops draw at most this often. */
-export const IDLE_FPS = 30;
+export const IDLE_FPS = 24;
 
 export class FloorStage {
   private readonly renderer: WebGLRenderer;
@@ -69,6 +80,8 @@ export class FloorStage {
   private readonly unbind: () => void;
   private readonly resize: ResizeObserver;
   private readonly intersect: IntersectionObserver | null;
+  private readonly ambiente: WebGLRenderTarget;
+  private readonly acabamento: Acabamento;
   private viewport = { width: 1, height: 1 };
   /** Frames drawn, for the dev stats overlay. */
   drawn = 0;
@@ -102,6 +115,15 @@ export class FloorStage {
     this.renderer.shadowMap.type = PCFShadowMap;
     // Shadows follow the crew at its idle rate; a moving camera alone doesn't redraw them.
     this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    // Reflexo do céu nos metais: um ambiente pequeno, assado uma vez.
+    const forno = new PMREMGenerator(this.renderer), sala = new RoomEnvironment();
+    this.acabamento = new Acabamento(this.renderer, this.scene, this.rig.camera);
+    this.ambiente = forno.fromScene(sala, 0.04);
+    this.scene.environment = this.ambiente.texture;
+    this.scene.environmentIntensity = 0.12;
+    sala.dispose();
+    forno.dispose();
     this.scene.add(this.world.root);
 
     canvas.addEventListener("webglcontextlost", this.lost);
@@ -111,7 +133,11 @@ export class FloorStage {
       moved: this.invalidate,
       fit: () => this.fit(true),
       hover: (at) => this.events.onHover(at ? this.pick(at.x, at.y) : null, at),
-      tap: (at) => this.events.onTap(this.pick(at.x, at.y)),
+      tap: (at) => {
+        const alvo = this.pick(at.x, at.y), caixa = alvo?.startsWith("caixa:") ? this.world.crateTargets().find((c) => c.key === alvo) : null;
+        if (caixa) this.rig.flyTo({ x: caixa.x, y: caixa.y + 0.3, z: caixa.z });
+        this.events.onTap(alvo);
+      },
     });
     this.resize = new ResizeObserver(() => this.measure());
     this.resize.observe(host);
@@ -149,12 +175,27 @@ export class FloorStage {
   /** Shows `content`, rebuilding only what changed. */
   update(content: StageContent): void {
     this.content = content;
+    const { ceu, exposicao } = content.palette.light;
+    this.renderer.toneMappingExposure = exposicao;
+    this.pintarCeu(ceu);
     this.world.update(content, this.clock(), this.reducedMotion);
     this.shadowsDirty = true;
     this.frame3d(false);
     const { scene } = content;
     if (this.selected && !scene.agents.some((a) => a.key === this.selected)) this.selected = null;
     this.invalidate();
+  }
+
+  private ceuAtual = "";
+  private pintarCeu(ceu: [string, string]): void {
+    if (this.ceuAtual === ceu.join()) return;
+    this.ceuAtual = ceu.join();
+    const c = canvasOf(4, 256), x = c.getContext("2d");
+    if (x) { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, ceu[0]); g.addColorStop(1, ceu[1]); x.fillStyle = g; x.fillRect(0, 0, 4, 256); }
+    (this.scene.background as Texture | null)?.dispose();
+    const textura = new CanvasTexture(c);
+    textura.colorSpace = SRGBColorSpace;
+    this.scene.background = textura;
   }
 
   /** Focuses a storey, or both: the other slides aside and dims, and the camera refits. */
@@ -186,6 +227,12 @@ export class FloorStage {
       const at = this.world.crew.anchor(key) ?? this.world.frames.find((f) => f.key === key);
       if (at) this.rig.flyTo({ x: at.x, y: at.y + 0.35, z: at.z });
     }
+    this.invalidate();
+  }
+
+  /** Leva a câmera a um ponto do galpão. */
+  irPara(p: { x: number; y: number; z: number }): void {
+    this.rig.flyTo(p);
     this.invalidate();
   }
 
@@ -293,12 +340,13 @@ export class FloorStage {
   private drawFrame(): void {
     if (this.content) this.world.draw(this.clock(), this.reducedMotion, this.selected);
     const now = performance.now();
-    if (this.shadowsDirty || now - this.lastShadow >= 1000 / IDLE_FPS - 4) {
+    const refazer = this.shadowsDirty || now - this.lastShadow >= 1000 / SOMBRA_FPS - 4;
+    if (refazer) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadow = now;
       this.shadowsDirty = false;
     }
-    this.renderer.render(this.scene, this.rig.camera);
+    this.acabamento.desenhar(refazer);
     this.world.flushRetired();
     this.drawn += 1;
     const figures: ScreenFigure[] = [];
@@ -328,6 +376,7 @@ export class FloorStage {
     this.viewport = { width: w, height: h };
     this.renderer.setPixelRatio(Math.min(MAX_DPR, window.devicePixelRatio || 1));
     this.renderer.setSize(w, h, false);
+    this.acabamento.tamanho(w, h, this.renderer.getPixelRatio());
     this.rig.setViewport(w, h);
     if (this.framing) this.rig.fit(false);
     this.invalidate();
@@ -364,6 +413,8 @@ export class FloorStage {
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.canvas.removeEventListener("webglcontextrestored", this.restored);
     this.world.dispose();
+    this.ambiente.dispose();
+    this.acabamento.dispose();
     this.renderer.dispose();
     // Hand the context back now (browsers allow only a few at once), and drop the canvas.
     this.renderer.forceContextLoss();
