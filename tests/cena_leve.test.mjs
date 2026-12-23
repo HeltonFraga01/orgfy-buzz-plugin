@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
-import { APARENCIA_PADRAO, Folego, Luminarias, NITIDEZ, aparenciaDe, pontosDeLuz } from "../plugin.js";
+import { ShaderLib } from "three";
+import { APARENCIA_PADRAO, Folego, Kit, Luminarias, NITIDEZ, aparenciaDe, luminariasDe, pontosDeLuz } from "../plugin.js";
 
 const raiz = new URL("../src/", import.meta.url), ler = (c) => readFileSync(new URL(c, raiz), "utf8");
 
@@ -9,7 +10,7 @@ describe("Cena leve", () => {
   it("a tela 3D diz a própria largura: sem isso ela sai maior que a casa e as etiquetas descolam", () => {
     const palco = ler("factory/codeden-floor/floor/stage.ts");
     assert.match(palco, /ESTILO_DA_TELA = "[^"]*inset:0;width:100%;height:100%/);
-    assert.match(palco, /canvas\.style\.cssText = ESTILO_DA_TELA/);
+    assert.match(palco, /canvas\.style\.cssText = ESTILO_DA_TELA;/);
     assert.doesNotMatch(palco, /canvas\.className/, "classe do CodeDen não existe no app");
   });
 
@@ -37,6 +38,16 @@ describe("Cena leve", () => {
     l.acender([], [1, 1, 1], 4);
     assert.equal(l.uniforms.uLumN.value, 0);
     assert.doesNotMatch(ler("factory/codeden-floor/floor/lights.ts"), /PointLight/, "lâmpada do motor pesa em todo pixel");
+  });
+
+  it("a luz chega de verdade ao material: o sombreador do three recebe a conta e as luminárias daquela cena", () => {
+    const cena = {}, outra = {}, s = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+    new Kit().matte([1, 1, 1]).onBeforeCompile(s, cena);
+    assert.match(s.vertexShader, /vLum = \(modelMatrix \* pLum\)\.xyz/);
+    assert.match(s.fragmentShader, /#include <lights_fragment_end>\nif \(uLumN > 0\) reflectedLight\.directDiffuse \+= /);
+    luminariasDe(cena).acender([{ x0: 0, x1: 6, y0: 0, y1: 2, z0: 0, z1: 4 }], [1, 1, 1], 4);
+    assert.equal(s.uniforms.uLumN.value, 1, "acender depois alcança o material já montado");
+    assert.equal(luminariasDe(outra).uniforms.uLumN.value, 0, "e não vaza para outra cena");
   });
 
   it("o androide cabe no orçamento de malha", () => {

@@ -2826,7 +2826,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
             "div",
             { className: "of-muted", style: { fontSize: "11px", lineHeight: 1.4 } },
             settingsForm.mode === "manual" || settingsForm.mode === "assisted"
-              ? "Disponível apenas nos modos Fábrica de Software e Dark Factory. Em Manual/Assistido todo merge exige GATE humano."
+              ? "Disponível apenas nos modos Fábrica de Software e Dark Factory. Em Assistido, PR aprovado com CI verde entra sozinho; GATE humano só em áreas protegidas."
               : "Quando ligado, PRs com CI + Revisor L-01 verdes integram sozinhos na main. Áreas protegidas (CI/runner/segurança) continuam exigindo GATE humano."
           )
         )
@@ -2908,7 +2908,7 @@ export function renderFactorySecondaryPage(props: FactorySecondaryPagesProps) {
       h(
         "div",
         { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", paddingTop: "6px", borderTop: "1px solid var(--border)" } },
-        h("span", { className: "of-muted" }, `Gravado em controle-${tenant}.json. O despachante e o merge ainda não leem estes limites (card #466).`),
+        h("span", { className: "of-muted" }, `Gravado em controle-${tenant}.json. Limites lidos: agentes ao mesmo tempo, parar e esvaziar. Não lidos pelo despachante nem pelo merge: outras regras (card #466).`),
         h("button", { type: "button", className: "of-btn", "data-variant": "primary", onClick: onSaveSettings }, "Salvar configurações")
       )
     ),

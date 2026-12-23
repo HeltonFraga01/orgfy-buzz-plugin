@@ -2484,3 +2484,5 @@ export type { PmAgenteNoApp, PmInfo, LiveCrewAgent as PmLiveCrewAgent } from "./
 export { caixasDoAndar, caminho } from "./factory/torre/linha-do-andar";
 export { cartoes } from "./factory/torre/telao";
 export { linhaDaEmpresa } from "./overview/verdade";
+export { Kit } from "./factory/codeden-floor/floor/kit";
+export { luminariasDe } from "./factory/codeden-floor/floor/luminarias";
