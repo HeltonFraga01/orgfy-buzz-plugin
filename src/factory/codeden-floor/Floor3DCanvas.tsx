@@ -42,7 +42,7 @@ function podLabelForAgent(papel: string, name: string): string {
 
 const DEMO_CARD_ID = "demo-cycle-card-01";
 const ROBO_REVISOR = "robo-revisor";
-const DEMO_PASSO_MS = 6000;
+const DEMO_PASSO_MS = 4500;
 const caixasEm = (e: Esteira): Caixa[] => [...e.caixas, ...(e.comAgente ?? [])];
 type Nomes = { po: string; dev: string; qa: string };
 /** O ciclo de hoje, com a volta pelo conserto. `caixa` diz onde o PR está; sem ela, o trabalho está com alguém. */
@@ -376,7 +376,8 @@ export function createFloor3DComponent(ctx: Context) {
       let timer = 0;
       const tenta = () => {
         if (stageRef.current?.contando()) { timer = window.setTimeout(tenta, 400); return; }
-        setDemoPhase((cur) => (cur === null || cur >= DEMO_PASSOS.length ? null : cur + 1));
+        // Chegou: um respiro para se ver o trabalho da estação.
+        timer = window.setTimeout(() => setDemoPhase((cur) => (cur === null || cur >= DEMO_PASSOS.length ? null : cur + 1)), 1500);
       };
       timer = window.setTimeout(tenta, DEMO_PASSO_MS);
       return () => window.clearTimeout(timer);
