@@ -15,7 +15,7 @@ export const prsNaLinha = (e: Esteira): number => e.caixas.filter((c) => c.numer
 export function cartoes(a: AndarDoTelao, modo: ModoTelao, gastoHoje: number | null | undefined, holding?: HoldingControlPlaneSnapshot | null): Cartao[] {
   const e = a.linha, semRepo = "sem repo no Forgejo";
   if (modo === 1) return [
-    { k: "CI RODANDO", v: e ? `${quantas(e, "rodando")}/${VAGAS_CI}` : SEM_DADO, sub: e ? `${quantas(e, "fila")} na fila` : semRepo },
+    { k: "CI RODANDO", v: e ? `${quantas(e, "rodando")}/${Math.max(VAGAS_CI, quantas(e, "rodando"))}` : SEM_DADO, sub: e ? `${quantas(e, "fila")} na fila` : semRepo },
     { k: "NO CONSERTO", v: n(e && quantas(e, "conserto")), sub: e ? "voltam ao agente" : semRepo },
     { k: "EM REVISÃO", v: n(e && quantas(e, "revisao")), sub: e ? `${quantas(e, "aprovado")} aprovados` : semRepo },
   ];

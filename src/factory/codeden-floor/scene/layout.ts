@@ -41,7 +41,7 @@ const AREA_SEATS = 8;
 const INTAKE_W = 2.6;
 const TOWER_W = 0.6;
 /** Zonas só de caixas, sem lugar para boneco. */
-const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, conserto: 2.5, fila: 1.65, ci: 1.5 };
+const LARGURA_CAIXAS: Partial<Record<ZoneId, number>> = { pronto: 1.65, conserto: 2.5, fila: 1.65, ci: 3.2 };
 const LEFT_MARGIN = 0.3;
 const RIGHT_MARGIN = 0.4;
 /** Room behind the last row of figures, before the back wall. */

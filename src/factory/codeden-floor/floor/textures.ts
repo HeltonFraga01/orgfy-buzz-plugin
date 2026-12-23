@@ -186,6 +186,20 @@ export function quadroDeTipos(total: number, tipos: readonly [TipoCard | null, n
   return canvas;
 }
 
+/** A plaquinha em cima de cada máquina do CI: de quem é a vaga. */
+export function placaDaMaquina(nome: string, daMain: boolean, p: FloorPalette): HTMLCanvasElement {
+  const canvas = canvasOf(256, 72), ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.fillStyle = hex(daMain ? p.lane : p.sign);
+  ctx.fillRect(0, 0, 256, 72);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = daMain ? hex(p.sign) : p.signInk;
+  ctx.font = `700 46px ${FONT}`;
+  ctx.fillText(nome, 128, 38);
+  return canvas;
+}
+
 export function displayCanvas(value: string, caption: string, p: FloorPalette): HTMLCanvasElement {
   const canvas = canvasOf(256, 128);
   const ctx = canvas.getContext("2d");
