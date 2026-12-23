@@ -10,7 +10,7 @@ import { renderTurno } from "../overview/BlocosVivos";
 import { renderCooUpdatesFeedCard, type CooUpdateEntry } from "./FactoryCooUpdatesFeed";
 
 import { foraDoApp, type ScorecardVivo } from "../overview/scorecard";
-import { nomeCurto, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
+import { chavesComCardDaEmpresa, nomeCurto, reposDaEmpresa, sorteados, tituloLimpo, type ForgejoVivo } from "../overview/forgejo-vivo";
 import { idCurto } from "../overview/verdade";
 import { lerNota } from "../overview/nota";
 
@@ -145,6 +145,9 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const budgetUsd = status.limits.dailyBudget?.usd ?? 50;
   const readyCount = status.inProgress.filter((w) => w.step === "merge" && w.stage === "verifying").length;
   const qualidade = status.kpis?.qualidade || null;
+  // Empresa sem repositório no Forgejo não herda número de outra: mostra "sem dado".
+  const temMedicao = reposDaEmpresa(tenant).length > 0;
+  const mostra = (valor: string) => (temMedicao ? valor : "sem dado");
   const economia = status.kpis?.economia || null;
   const modelos = status.modelos || [];
   const custo7d = (economia as any)?.por_janela?.["7d"]?.custo_usd ?? null;
@@ -168,9 +171,16 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const topModelName = porModelo[0]?.modelo ? String(porModelo[0].modelo) : (tenantAgents[0]?.model || PT_BR.labels.unavailable);
 
   const liveActiveTurns = activeTurns.filter((t) => t.state !== "error");
+  // "Com agente" conta só quem tem um card aberto desta empresa (card em andamento/backlog ou PR aberto no Forgejo).
+  const chavesComCard = chavesComCardDaEmpresa(status, tenant);
+  const ativosDaEmpresa = liveActiveTurns.filter((t) => {
+    const pk = (t.agentPubkey || "").toLowerCase();
+    const nm = (t.agentName || "").trim().toLowerCase();
+    return (pk && chavesComCard.has(pk)) || (nm && chavesComCard.has(nm));
+  });
   const activeTurnPubkeys = liveActiveTurns.map((t) => (t.agentPubkey || "").toLowerCase()).filter(Boolean);
   const activeTurnPkSet = new Set(activeTurnPubkeys);
-  const workingNow = typeof props.workingNowCount === "number" ? props.workingNowCount : liveActiveTurns.length;
+  const workingNow = ativosDaEmpresa.length;
   const isWorkItemRunningLive = (item: FactoryWorkItem): boolean => {
     if (workingNow <= 0) return false;
     if (Array.isArray(item.executorPubkeys) && item.executorPubkeys.length > 0 && activeTurnPkSet.size > 0) {
@@ -183,7 +193,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
   const nowCardsTotal = activeTurns.length + status.inProgress.length;
   const queuedCount = status.backlog.length;
 
-  const tenantCoordLabel = status.launchAgent || (tenant === "orgfy" ? "xyz.orgfy.esteira-minima" : `xyz.${tenant.split("-")[0]}.esteira-minima`);
+  // O coordenador mostrado é o despachante, o mesmo da OrgFy — nunca um serviço de esteira antiga da empresa.
+  const tenantCoordLabel = status.launchAgent || "xyz.orgfy.despachante";
   const enabledTenantAutomations = (props.automations || []).filter((a) => a.enabled);
   const nextScheduleRows: Array<{ id: string; title: string; when: string; action: () => void }> = [
     {
@@ -330,7 +341,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 className: "of-now-cards",
                 "data-now-two-rows": "true",
               },
-              activeTurns.map((t) => {
+              ativosDaEmpresa.map((t) => {
                 const membro = (props.liveCrew || []).find((c) => c.pubkey?.toLowerCase() === t.agentPubkey.toLowerCase());
                 return renderTurno(h, {
                   turno: t,
@@ -637,21 +648,21 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
             label: "Gasto hoje",
             value: status.spendToday.usd,
             max: budgetUsd,
-            display: `$${status.spendToday.usd.toFixed(2)} / $${budgetUsd.toFixed(0)}`,
+            display: mostra(`$${status.spendToday.usd.toFixed(2)} / $${budgetUsd.toFixed(0)}`),
             warn: true,
           }),
           Meter(h, {
             label: "Trabalhando agora",
-            value: typeof props.workingNowCount === "number" ? props.workingNowCount : 0,
+            value: workingNow,
             max: status.limits.maxConcurrentSessions,
-            display: `${typeof props.workingNowCount === "number" ? props.workingNowCount : 0} / ${status.limits.maxConcurrentSessions}`,
+            display: mostra(`${workingNow} / ${status.limits.maxConcurrentSessions}`),
             warn: false,
           }),
           Meter(h, {
             label: "PRs em andamento",
             value: status.wip.openPrs,
             max: status.wip.limit,
-            display: `${status.wip.openPrs} / ${status.wip.limit}`,
+            display: mostra(`${status.wip.openPrs} / ${status.wip.limit}`),
             warn: false,
           }),
           status.limits.autoMerge
@@ -659,21 +670,23 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 label: "Merges hoje (7d: " + status.stats.merged7d + ")",
                 value: status.mergesToday,
                 max: status.limits.maxMergesPerDay,
-                display: `${status.mergesToday} / ${status.limits.maxMergesPerDay}`,
+                display: mostra(`${status.mergesToday} / ${status.limits.maxMergesPerDay}`),
                 warn: false,
               })
             : Meter(h, {
                 label: "FPY real",
                 value: typeof qualidade?.fpy_real_pct === "number" ? qualidade.fpy_real_pct : 0,
                 max: 100,
-                display: typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado",
+                display: mostra(
+                  typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado"
+                ),
                 warn: false,
               }),
           Meter(h, {
             label: "Falhas seguidas",
             value: status.consecutiveFailures,
             max: status.limits.pauseAfterConsecutiveFailures,
-            display: `${status.consecutiveFailures} / ${status.limits.pauseAfterConsecutiveFailures}`,
+            display: mostra(`${status.consecutiveFailures} / ${status.limits.pauseAfterConsecutiveFailures}`),
             warn: true,
           })
         ),
@@ -1502,7 +1515,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 h(
                   "div",
                   { className: "of-muted", style: { borderTop: "1px solid var(--border)", padding: "10px 12px", fontSize: "11.5px", lineHeight: 1.55 } },
-                  `Resumo diário de ${tenant}: ${digMerges} merges hoje (${dig?.merges7d ?? status.stats.merged7d} nos últimos 7d) · FPY ${typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "—"} · ${status.wip.openPrs} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.${digAutoRebases !== null ? ` Auto-rebases: ${digAutoRebases}.` : ""}`
+                  `Resumo diário de ${tenant}: ${temMedicao ? digMerges : "sem dado"} integrados, ${temMedicao ? digFailures : "sem dado"} recusados (últimos 7d: ${dig?.merges7d ?? status.stats.merged7d}) · FPY ${temMedicao && typeof qualidade?.fpy_real_pct === "number" ? `${qualidade.fpy_real_pct.toFixed(1)}%` : "sem dado"} · ${temMedicao ? status.wip.openPrs : "sem dado"} PR(s) abertos · quarentena: ${status.quarentenaCount ?? 0}.${digAutoRebases !== null ? ` Auto-rebases: ${digAutoRebases}.` : ""}`
                 )
               );
             })(),
@@ -1550,7 +1563,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
           "div",
           null,
           h("div", { className: "of-muted", style: { fontSize: "11px" } }, "Hoje"),
-          h("div", { className: "of-num", style: { fontSize: "20px", fontWeight: 700, marginTop: "2px" } }, `$${status.spendToday.usd.toFixed(2)}`)
+          h("div", { className: "of-num", style: { fontSize: "20px", fontWeight: 700, marginTop: "2px" } }, mostra(`$${status.spendToday.usd.toFixed(2)}`))
         ),
         h(
           "div",
@@ -1559,7 +1572,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
           h(
             "div",
             { className: "of-num", style: { fontSize: "20px", fontWeight: 700, marginTop: "2px" } },
-            typeof custo7d === "number" ? `$${custo7d.toFixed(2)}` : "sem dado"
+            mostra(typeof custo7d === "number" ? `$${custo7d.toFixed(2)}` : "sem dado")
           )
         ),
         h(
@@ -1579,7 +1592,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
         "div",
         { className: "of-section-head" },
         h("span", { className: "of-section-label" }, "SESSÕES & AGENTES"),
-        h("span", { className: "of-pill", "data-tone": activeTurns.length > 0 ? "running" : "idle" }, `Ativos · ${activeTurns.length}`),
+        h("span", { className: "of-pill", "data-tone": ativosDaEmpresa.length > 0 ? "running" : "idle" }, `Com agente · ${ativosDaEmpresa.length}`),
         h("span", { className: "of-muted", style: { fontSize: "11px" } }, `Plantel · ${tenantAgents.length}`),
         onNavigateTab &&
           h(
@@ -1744,7 +1757,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
           : [
           {
             id: "launch-agent",
-            name: status.launchAgent || "com.orgfy.esteira-minima",
+            name: status.launchAgent || "xyz.orgfy.despachante",
             desc: "Coordenador da esteira (respeita Kill Switch, Dreno e limites de controle-<tenant>.json)",
             tone: status.coordenador === "ativo" ? "done" : "failed",
             badge: status.coordenador === "ativo" ? "Ativo" : "Parado",
