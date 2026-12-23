@@ -1,6 +1,8 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/floor-scene.tsx, roster.tsx, cards.tsx
 // Componente React que monta o motor 3D Three.js oficial do CodeDen (Workshop + Lookout isométrico) 1:1 isolado por empresa do OrgFy.
 
+import { createBotaoDeTema } from "../../mundo/BotaoDeTema";
+import { aoMudarTema } from "../../mundo/tema";
 import type { Context } from "@buzz/author";
 import type { FactoryStatusPayload, FactoryWorkItem as OrgfyWorkItem } from "../factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "../buzz-live-telemetry";
@@ -20,7 +22,7 @@ import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
 import { corDoTipo, nomeDoTipo } from "./scene/tipos";
-import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, FAIXAS_CI, zona } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, type Caixa, type Esteira, FAIXAS_CI, zona } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -85,8 +87,9 @@ export function adaptStatusFor3D(
           provider: a.provider,
           running: a.running,
           papel: a.papel,
+          aparencia: a.aparencia ?? null,
         }))
-      : liveCrew.map((a) => ({ ...a, pubkey: a.pubkey || "", papel: "" }));
+      : liveCrew.map((a) => ({ ...a, pubkey: a.pubkey || "", papel: "", aparencia: null }));
 
   // Prioridade estrita por papel real: COO no posto PM; PO (ou Oráculo) na mesa central do Mirante
   const cooAgent = pool.find((a) => a.papel === "coo") || pool.find((a) => /bento|coo/i.test(a.name)) || null;
@@ -122,6 +125,7 @@ export function adaptStatusFor3D(
       providerId: agent.provider || "claude",
       model: agent.model || null,
       workKey: null,
+      aparencia: agent.aparencia,
     });
   }
 
@@ -342,14 +346,14 @@ function formatBubbleClock(tsMs?: number | null): string {
   return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
-const CHAVE_NUMEROS = "orgfy_andar_numeros";
-/** Acima deste zoom (px por unidade) as placas da parede já se leem sozinhas. */
-const PX_PLACA_3D = 75;
+/** Os números por cima da cena começam ligados; quem desliga fica só com a fábrica. */
+const CHAVE_NUMEROS = "orgfy.andar.painel";
 const COR_ETIQUETA: Record<Caixa["cor"], string> = { papel: "#8b919c", espera: "#f0b43c", rodando: "#6aa0ff", verde: "#3ecf8e", vermelho: "#ff6b60" };
 
 export function createFloor3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
+  const BotaoDeTema = createBotaoDeTema(ctx);
 
   return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenAgentActivity, onOpenTurnInSideChat }: Floor3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
@@ -358,8 +362,7 @@ export function createFloor3DComponent(ctx: Context) {
     const layoutRef = React.useRef<WorkshopLayout | null>(null);
     const bubbleNodesRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
     const lastFiguresRef = React.useRef<readonly ScreenFigure[]>([]);
-    const pxRef = React.useRef<number>(0);
-    const [numeros, setNumeros] = React.useState<boolean>(() => { try { return localStorage.getItem(CHAVE_NUMEROS) === "1"; } catch { return false; } });
+    const [numeros, setNumeros] = React.useState<boolean>(() => { try { return localStorage.getItem(CHAVE_NUMEROS) !== "0"; } catch { return true; } });
     const etiquetasRef = React.useRef<Map<string, HTMLElement>>(new Map());
     const prevActiveByPubkeyRef = React.useRef<Record<string, LiveAgentTurn>>({});
     const [webglLost, setWebglLost] = React.useState<boolean>(false);
@@ -471,9 +474,9 @@ export function createFloor3DComponent(ctx: Context) {
       for (const f of figures) byKey.set(f.key, f);
 
       for (const [chave, no] of etiquetasRef.current) {
-        const alvo = chave.startsWith("placa:") && pxRef.current > PX_PLACA_3D ? undefined : byKey.get(chave);
+        const alvo = byKey.get(chave);
         no.style.opacity = alvo?.head.inView ? "1" : "0";
-        no.style.pointerEvents = alvo?.head.inView && !chave.startsWith("placa:") ? "auto" : "none";
+        no.style.pointerEvents = alvo?.head.inView ? "auto" : "none";
         if (alvo) no.style.transform = `translate3d(${Math.round(alvo.head.x)}px, ${Math.round(alvo.head.y)}px, 0) translate(-50%, -100%)`;
       }
       const candidates: Array<{ node: HTMLDivElement; cx: number; bottom: number; w: number; h: number }> = [];
@@ -565,7 +568,6 @@ export function createFloor3DComponent(ctx: Context) {
             }
           },
           onFrame: (figures, px) => {
-            pxRef.current = px;
             lastFiguresRef.current = figures;
             positionBubblesRef.current(figures);
           },
@@ -582,16 +584,7 @@ export function createFloor3DComponent(ctx: Context) {
       };
     }, []);
 
-    React.useEffect(() => {
-      const root = globalThis.document?.documentElement;
-      if (!root || typeof MutationObserver === "undefined") return;
-      const obs = new MutationObserver(() => setThemeVersion((v) => v + 1));
-      obs.observe(root, {
-        attributes: true,
-        attributeFilter: ["class", "style", "data-accent", "data-color-mode", "data-color-level"],
-      });
-      return () => obs.disconnect();
-    }, []);
+    React.useEffect(() => aoMudarTema(() => setThemeVersion((v) => v + 1)), []);
 
     const [estreito, setEstreito] = React.useState<boolean>(false);
     React.useEffect(() => {
@@ -922,6 +915,7 @@ export function createFloor3DComponent(ctx: Context) {
         "div",
         {
           ref: hostRef,
+          "data-sobre-cena": "true",
           style: {
             position: "relative",
             flex: 1,
@@ -974,11 +968,6 @@ export function createFloor3DComponent(ctx: Context) {
         h(
           "div",
           { "data-andar-etiquetas": "true", style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
-          numeros && placas(layout, scene.esteira, scene.board.working).map((p) =>
-            h("div", {
-              key: `placa-${p.id}`, "data-andar-placa": p.id, ref: (no: HTMLElement | null) => { if (no) etiquetasRef.current.set(`placa:${p.id}`, no); else etiquetasRef.current.delete(`placa:${p.id}`); },
-              style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" },
-            }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
           // Na estante cabem dezenas: ali o número só aparece no card urgente e no apontado.
           scene.esteira.caixas.filter((c) => !c.numero || (c.lugar !== "main" && (c.lugar !== "ideia" || c.urgente || hoveredKey === `caixa:${c.id}`))).map((c) =>
             h("button", {
@@ -987,10 +976,10 @@ export function createFloor3DComponent(ctx: Context) {
               style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums" },
             }, c.rotulo ?? (c.numero ? `#${c.numero}` : "demo")))
         ),
-        ...painelVivo(h, {
+        ...(numeros ? painelVivo(h, {
           esteira: scene.esteira, trabalhando: workingNowCount, comAgente: scene.board.working, equipe: tenantAgents.length, estreito, recuo: rosterOpen ? 264 : 0,
           irPara: (id) => { const z = zona(layout, id); stageRef.current?.irPara({ x: (z.x0 + z.x1) / 2, y: 0.5, z: -2 }); },
-        }),
+        }) : []),
         // Camada de balões de chat ao vivo ancorados sobre a cabeça dos bonequinhos 3D
         h(
           "div",
@@ -1781,11 +1770,12 @@ export function createFloor3DComponent(ctx: Context) {
               "data-andar-numeros": String(numeros),
               "aria-pressed": numeros,
               style: { background: numeros ? "rgba(70, 76, 90, 0.95)" : "rgba(18, 20, 26, 0.88)" },
-              title: numeros ? "Esconder os números na frente da linha" : "Mostrar os números também na frente da linha",
-              onClick: () => { const novo = !numeros; setNumeros(novo); try { localStorage.setItem(CHAVE_NUMEROS, novo ? "1" : "0"); } catch {} stageRef.current?.invalidate(); },
+              title: numeros ? "Esconder os números e ficar só com a fábrica" : "Mostrar os números da linha",
+              onClick: () => { const novo = !numeros; setNumeros(novo); try { localStorage.setItem(CHAVE_NUMEROS, novo ? "1" : "0"); } catch {} },
             },
             "Números"
           ),
+          h(BotaoDeTema, { naCena: true }),
           h(
             "button",
             {
@@ -1822,7 +1812,8 @@ export function createFloor3DComponent(ctx: Context) {
           )
         )
       ),
-      h(
+      // Repete em palavras o que os cartões mostram, então some junto com eles.
+      numeros && h(
         "div",
         { className: "of-muted", style: { textAlign: "center", fontSize: "11px" } },
         (() => {

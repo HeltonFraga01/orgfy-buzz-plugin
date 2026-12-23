@@ -199,6 +199,8 @@ export interface TenantAgentSpec {
   running: boolean;
   inBuzz: boolean;
   agentKey: string;
+  /** Nome do pacote de aparência no cadastro (`agentes.<nome>.aparencia`). */
+  aparencia?: string | null;
 }
 
 export interface TenantManifestInfo {
@@ -1119,6 +1121,7 @@ async function hydrateFactoryStatusFromFiles(ctx: Context, slug: string): Promis
       running: isRunning,
       inBuzz: Boolean(live),
       agentKey: liveKey || `manifest:${slug}:${agName}`,
+      aparencia: typeof info?.aparencia === "string" ? info.aparencia : null,
     });
   }
 

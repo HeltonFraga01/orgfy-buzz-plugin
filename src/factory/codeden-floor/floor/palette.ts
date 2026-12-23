@@ -1,6 +1,7 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/palette.ts
 import { cssToSrgb, oklchToSrgb, type Rgb } from "../oklch";
 import type { AgentRole } from "../scene/agents";
+import { temaAtual, temaDoApp } from "../../../mundo/tema";
 
 /**
  * Floor mode's colours (#420), from the app's theme: the accents are the theme's own tokens, read
@@ -70,11 +71,7 @@ export function readPalette(
   escuro?: boolean,
 ): FloorPalette {
   const style = root ? getComputedStyle(root) : null;
-  const dark = escuro ?? !(
-    root?.dataset?.colorMode === "light" ||
-    root?.classList.contains("light") ||
-    style?.colorScheme === "light"
-  );
+  const dark = escuro ?? (root === globalThis.document?.documentElement ? temaAtual() : temaDoApp(root)) === "escuro";
   const primary =
     token(style, "--affordance-accent-prominent", null as any) ||
     token(style, "--accent-9", null as any) ||

@@ -116,8 +116,5 @@ export function numerosDaLinha(e: Esteira, comAgente: number): NumeroDaLinha[] {
   return lista.map(([id, nome, total]) => ({ id, nome, total, alerta: id === "conserto" && total > 0 }));
 }
 
-export interface Placa extends NumeroDaLinha { x: number; y: number; z: number }
-/** Os números da linha no chão, à frente de cada estação. */
-export const placas = (l: WorkshopLayout, e: Esteira, comAgente: number): Placa[] => numerosDaLinha(e, comAgente).map((n) => ({ ...n, x: meio(l, n.id), y: 0, z: 1.25 }));
 
 export const quantas = (e: Esteira, lugar: LugarCaixa): number => e.caixas.filter((c) => c.lugar === lugar).length;

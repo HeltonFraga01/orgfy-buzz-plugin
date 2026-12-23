@@ -1,8 +1,10 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/*
 // Sala de Reunião do Conselho da Holding (Boardroom 3D) reconstruída no mesmo motor isométrico,
-// iluminação com sombras suaves, paleta dinâmica do Buzz (readPalette + MutationObserver) e
-// o boneco único do crew-figure (crewGeometry), o mesmo do Andar 3D.
+// iluminação com sombras suaves, paleta dinâmica do Buzz (readPalette + aoMudarTema) e
+// a figura única do crew-figure, a mesma do Andar 3D.
 
+import { createBotaoDeTema } from "../mundo/BotaoDeTema";
+import { aoMudarTema } from "../mundo/tema";
 import * as THREE from "three";
 import type { Context } from "@buzz/author";
 import { readPalette, type FloorPalette } from "./codeden-floor/floor/palette";
@@ -515,6 +517,7 @@ function buildCornerPlant(kit: Kit, p: FloorPalette): THREE.Group {
 export function createBoardroom3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
+  const BotaoDeTema = createBotaoDeTema(ctx);
 
   return function Boardroom3DCanvas(props: Boardroom3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
@@ -546,16 +549,7 @@ export function createBoardroom3DComponent(ctx: Context) {
     const [, setClockTick] = React.useState(0);
 
     // Observa trocas ao vivo de acento/tema no Buzz Desktop (igual ao Andar 3D)
-    React.useEffect(() => {
-      const root = globalThis.document?.documentElement;
-      if (!root || typeof MutationObserver === "undefined") return;
-      const obs = new MutationObserver(() => setThemeVersion((v) => v + 1));
-      obs.observe(root, {
-        attributes: true,
-        attributeFilter: ["class", "style", "data-accent", "data-color-mode", "data-color-level"],
-      });
-      return () => obs.disconnect();
-    }, []);
+    React.useEffect(() => aoMudarTema(() => setThemeVersion((v) => v + 1)), []);
 
     React.useEffect(() => {
       const currentMap = props.telemetry?.byPubkey || {};
@@ -1527,6 +1521,7 @@ export function createBoardroom3DComponent(ctx: Context) {
         "div",
         {
           ref: hostRef,
+          "data-sobre-cena": "true",
           style: {
             position: "relative",
             flex: 1,
@@ -2032,6 +2027,7 @@ export function createBoardroom3DComponent(ctx: Context) {
         h(
           "div",
           { style: { position: "absolute", right: "12px", bottom: "12px", zIndex: 20, display: "inline-flex", gap: "6px" } },
+          h(BotaoDeTema, { naCena: true }),
           h(
             "button",
             {

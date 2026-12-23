@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { CABEM, FAIXAS_CI, maquinas, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { CABEM, FAIXAS_CI, maquinas, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, numerosDaLinha, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -52,7 +53,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
       assert.ok(p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1, `${p.caixa.id} fora do galpão`);
       for (const q of postas.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > (p.caixa.lugar === "ideia" ? 0.35 : 0.45) || Math.abs(p.y - q.y) > 0.25, `${p.caixa.id} em cima de ${q.caixa.id}`);
     }
-    assert.equal(placas(layout, { ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
+    assert.equal(numerosDaLinha({ ...status().andar, caixas: muitas }, 0).find((p) => p.id === "fila").total, 9);
   });
 
   it("cada card leva o tipo e a urgência dele, também no PR, e tipo desconhecido não vira outro", () => {
@@ -114,7 +115,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
   }
 
   it("as estações seguem a ordem do processo, com o conserto ao lado dos agentes", () => {
-    const { layout, scene } = cena(status()), xs = placas(layout, scene.esteira, 0);
+    const { layout, scene } = cena(status()), xs = numerosDaLinha(scene.esteira, 0).map(({ id }) => ({ id, x: layout.zones.find((z) => z.id === id).x0 }));
     assert.deepEqual(xs.map((p) => p.id), ["intake", "pronto", "conserto", "bench", "fila", "ci", "review", "merge", "ship"]);
     for (const [i, p] of xs.slice(1).entries()) assert.ok(p.x > xs[i].x, `${p.id} fora de ordem`);
   });
@@ -192,5 +193,17 @@ describe("Mirante", () => {
     const ler = (f) => readFileSync(new URL(`../src/factory/codeden-floor/${f}`, import.meta.url), "utf8");
     for (const f of ["floor/lookout.ts", "scene/lookout.ts"]) for (const x of ["PAUTA-0002", "PROTOCOLO A2A", "LUMEN 100%", "CFO / EVM"]) assert.ok(!ler(f).includes(x), `${f} ainda diz "${x}"`);
     assert.ok(ler("floor/lookout.ts").includes("numerosDaLinha(") && ler("floor/textures.ts").includes("numerosDaLinha("), "maquete e telão leem os mesmos números da fábrica");
+  });
+});
+
+describe("Os números por cima da cena", () => {
+  const tela = readFileSync(new URL("../src/factory/codeden-floor/Floor3DCanvas.tsx", import.meta.url), "utf8");
+  it("aparecem num lugar só, e o botão esconde todos de uma vez", () => {
+    assert.doesNotMatch(tela, /data-andar-placa/, "nenhum número solto sobre a linha");
+    assert.match(tela, /\.\.\.\(numeros \? painelVivo\(/, "cartões e barra dependem do botão");
+  });
+  it("toda cena 3D tem o sol e a lua entre os botões dela", () => {
+    for (const f of ["factory/codeden-floor/Floor3DCanvas.tsx", "factory/Boardroom3DCanvas.tsx", "factory/HoldingTower3DCanvas.tsx", "mundo/MapaDaHolding.tsx"])
+      assert.match(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"), /h\(BotaoDeTema, \{ naCena: true \}\)/, f);
   });
 });

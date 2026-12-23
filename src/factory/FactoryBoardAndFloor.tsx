@@ -46,6 +46,7 @@ export interface BoardAndFloorProps {
   loading: boolean;
   Floor3D?: any;
   HoldingTower3D?: any;
+  BotaoDeTema?: any;
   /** A linha de uma empresa no Forgejo, para a Torre. */
   linhaDe?: (slug: string) => unknown;
   holding?: any;
@@ -247,6 +248,9 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
               )
             )
           ),
+
+        // Na cena 3D ele já está entre os botões dela.
+        viewMode !== "floor" && props.BotaoDeTema && h(props.BotaoDeTema),
 
         props.onToggleKillSwitch &&
           h(

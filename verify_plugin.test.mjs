@@ -2654,12 +2654,13 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
 
     const paletteSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "codeden-floor", "floor", "palette.ts"), "utf8");
     assert.ok(paletteSrc.includes("--affordance-accent-prominent"), "palette.ts deve ler --affordance-accent-prominent do Buzz");
-    assert.ok(paletteSrc.includes("colorMode"), "palette.ts deve detectar data-color-mode=light do Buzz");
+    const temaSrc = fs.readFileSync(path.resolve(__dirname, "src", "mundo", "tema.ts"), "utf8");
+    assert.ok(paletteSrc.includes("temaAtual()") && temaSrc.includes("colorMode"), "a paleta segue o tema, que detecta data-color-mode=light do Buzz");
     assert.ok(!paletteSrc.includes("--accent-primary"), "palette.ts não deve ler --accent-primary inexistente");
     assert.ok(!paletteSrc.includes("--green-11"), "palette.ts não deve fixar --green-11 no Andar 3D");
 
     const floorSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "codeden-floor", "Floor3DCanvas.tsx"), "utf8");
-    assert.ok(floorSrc.includes("MutationObserver") && floorSrc.includes("data-accent"), "Floor3DCanvas.tsx deve observar trocas de data-accent em tempo real");
+    assert.ok(floorSrc.includes("aoMudarTema(") && temaSrc.includes("MutationObserver") && temaSrc.includes("data-accent"), "Floor3DCanvas.tsx deve observar trocas de data-accent em tempo real");
 
     const overviewSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "FactoryOverviewPanel.tsx"), "utf8");
     assert.ok(!overviewSrc.includes("rgba(245, 158, 11"), "FactoryOverviewPanel.tsx não deve conter borda âmbar hardcoded no Digest");
@@ -2669,9 +2670,9 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
     const bundle = fs.readFileSync(path.resolve(__dirname, "plugin.js"), "utf8");
     const boardSrc = fs.readFileSync(path.resolve(__dirname, "src", "factory", "Boardroom3DCanvas.tsx"), "utf8");
     assert.ok(bundle.includes("data-boardroom-codeden-v2"), "Novo Boardroom 3D CodeDen v2 deve estar no bundle");
-    assert.ok(boardSrc.includes("crewGeometry"), "Boardroom3DCanvas deve usar os bonequinhos oficiais crewGeometry do Andar 3D");
+    assert.ok(boardSrc.includes("buildCustomAvatar3D("), "Boardroom3DCanvas deve usar a figura única do Andar 3D");
     assert.ok(boardSrc.includes("readPalette"), "Boardroom3DCanvas deve herdar a paleta dinâmica do Buzz via readPalette()");
-    assert.ok(boardSrc.includes("MutationObserver") && boardSrc.includes("data-accent"), "Boardroom3DCanvas deve reagir ao vivo à troca de acento do Buzz");
+    assert.ok(boardSrc.includes("aoMudarTema("), "Boardroom3DCanvas deve reagir ao vivo à troca de acento do Buzz");
     assert.ok(boardSrc.includes("OrthographicCamera"), "Boardroom3DCanvas deve usar câmera ortográfica isométrica igual ao Andar 3D");
     assert.ok(boardSrc.includes("PCFSoftShadowMap"), "Boardroom3DCanvas deve ativar sombras suaves PCFSoftShadowMap");
   });

@@ -163,6 +163,7 @@ export interface SessionInfo {
   providerId: string;
   model: string | null;
   workKey: string | null;
+  aparencia?: string | null;
 }
 
 export interface ViewCard {
