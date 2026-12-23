@@ -1,5 +1,6 @@
 // O botão de tema: sol, pôr do sol e lua. Mostra o tema de agora; cada clique passa para o próximo.
 import type { Context } from "@buzz/author";
+import { ESTILO_DO_BOTAO } from "./BotaoDaCena";
 import { TEMAS, type Tema, aoMudarTema, temaAtual, trocarTema } from "./tema";
 
 export function usarTema(React: any): ReturnType<typeof temaAtual> {
@@ -20,7 +21,7 @@ export function createBotaoDeTema(ctx: Context) {
   /** `naCena`: entre os botões de uma cena 3D, com o vidro escuro deles. */
   return function BotaoDeTema({ naCena }: { naCena?: boolean }) {
     const tema: Tema = usarTema(React), proximo = TEMAS[(TEMAS.indexOf(tema) + 1) % TEMAS.length]!, rotulo = `Modo ${TEMA[tema].nome}. Clique para o modo ${TEMA[proximo].nome}`;
-    return h("button", { type: "button", className: naCena ? "of-btn" : "of-icon-circle-btn", ...(naCena ? { style: { background: "rgba(18, 20, 26, 0.88)", display: "inline-flex", alignItems: "center" } } : {}), "data-botao-tema": tema, title: rotulo, "aria-label": rotulo, onClick: trocarTema },
+    return h("button", { type: "button", className: naCena ? undefined : "of-icon-circle-btn", ...(naCena ? { style: ESTILO_DO_BOTAO } : {}), "data-botao-tema": tema, title: rotulo, "aria-label": rotulo, onClick: trocarTema },
       h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, h("path", { d: TEMA[tema].traco })));
   };
 }

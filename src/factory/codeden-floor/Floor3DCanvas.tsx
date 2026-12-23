@@ -17,7 +17,9 @@ import {
   type ViewPipeline,
   type ViewStageId,
 } from "./contracts-shim";
-import { painelVivo } from "./PainelVivo";
+import { VIDRO, painelVivo } from "./PainelVivo";
+import { botaoDaCena, colunaDeBotoes, telaCheia } from "../../mundo/BotaoDaCena";
+import { type Pessoa, acoesDoBuzz, colunaDaEquipe, equipeAoVivo, prenderNaCena, rostosNaCena } from "../../mundo/EquipeAoVivo";
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { vagasPara } from "./scene/vagas";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
@@ -306,18 +308,8 @@ interface CompletedBubbleTurn {
   dismissed?: boolean;
 }
 
-interface SpeechBubbleEntry {
-  figureKey: string;
-  agentKey: string;
-  agentPubkey: string;
-  agentName: string;
-  picture?: string;
-  kind: "working" | "error" | "done";
-  turn: LiveAgentTurn;
-  /** Todos os turnos simultâneos deste agente (evita empilhar vários balões no mesmo bonequinho) */
-  turns: LiveAgentTurn[];
-  finishedAt?: number;
-}
+/** Quem aparece no painel e, se tiver boneco na cena, também por cima dele. */
+interface AgenteVivo extends Pessoa<LiveAgentTurn> { agentKey: string; pubkey: string }
 
 const COMPLETED_BUBBLE_TTL_MS = 3 * 60 * 1000;
 
@@ -334,18 +326,8 @@ function formatElapsedStep(tsMs?: number | string | null): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-function formatBubbleClock(tsMs?: number | null): string {
-  if (!tsMs || !Number.isFinite(tsMs)) return "0s";
-  const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
-  if (diffSec < 60) return `${diffSec}s`;
-  const mins = Math.floor(diffSec / 60);
-  const rem = diffSec % 60;
-  if (mins < 60) return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
-  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
-}
-
 /** Os números por cima da cena começam ligados; quem desliga fica só com a fábrica. */
-const CHAVE_NUMEROS = "orgfy.andar.painel";
+const CHAVE_NUMEROS = "orgfy.andar.painel", CHAVE_EQUIPE = "orgfy.andar.equipe";
 const COR_ETIQUETA: Record<Caixa["cor"], string> = { papel: "#8b919c", espera: "#f0b43c", rodando: "#6aa0ff", verde: "#3ecf8e", vermelho: "#ff6b60" };
 
 export function createFloor3DComponent(ctx: Context) {
@@ -358,9 +340,11 @@ export function createFloor3DComponent(ctx: Context) {
     const stageRef = React.useRef<FloorStage | null>(null);
     const seatingRef = React.useRef<Seating>(NO_SEATING);
     const layoutRef = React.useRef<WorkshopLayout | null>(null);
-    const bubbleNodesRef = React.useRef<Map<string, HTMLDivElement>>(new Map());
+    const rostosRef = React.useRef<Map<string, HTMLElement>>(new Map());
+    const [painelAberto, setPainelAberto] = React.useState<boolean>(() => { try { return localStorage.getItem(CHAVE_EQUIPE) !== "0"; } catch { return true; } });
     const lastFiguresRef = React.useRef<readonly ScreenFigure[]>([]);
     const [numeros, setNumeros] = React.useState<boolean>(() => { try { return localStorage.getItem(CHAVE_NUMEROS) !== "0"; } catch { return true; } });
+    const pxRef = React.useRef<number | undefined>(undefined);
     const etiquetasRef = React.useRef<Map<string, HTMLElement>>(new Map());
     const prevActiveByPubkeyRef = React.useRef<Record<string, LiveAgentTurn>>({});
     const [webglLost, setWebglLost] = React.useState<boolean>(false);
@@ -463,69 +447,9 @@ export function createFloor3DComponent(ctx: Context) {
       }
     }, [telemetry]);
 
-    // Posiciona os balões HTML sobre a cabeça dos bonequinhos 3D com anti-colisão entre agentes vizinhos (60fps)
-    const positionBubbles = React.useCallback((figures: readonly ScreenFigure[]) => {
-      const host = hostRef.current;
-      if (!host) return;
-      const hostW = host.clientWidth || 1;
-      const hostH = host.clientHeight || 1;
-      const byKey = new Map<string, ScreenFigure>();
-      for (const f of figures) byKey.set(f.key, f);
-
-      for (const [chave, no] of etiquetasRef.current) {
-        const alvo = byKey.get(chave);
-        no.style.opacity = alvo?.head.inView ? "1" : "0";
-        no.style.pointerEvents = alvo?.head.inView ? "auto" : "none";
-        if (alvo) no.style.transform = `translate3d(${Math.round(alvo.head.x)}px, ${Math.round(alvo.head.y)}px, 0) translate(-50%, -100%)`;
-      }
-      const candidates: Array<{ node: HTMLDivElement; cx: number; bottom: number; w: number; h: number }> = [];
-      for (const [figKey, node] of bubbleNodesRef.current.entries()) {
-        const fig = byKey.get(figKey);
-        if (!fig || !fig.head.inView) {
-          node.style.opacity = "0";
-          node.style.pointerEvents = "none";
-          continue;
-        }
-        const w = node.offsetWidth || 228;
-        const h = node.offsetHeight || 88;
-        const halfW = w / 2 + 8;
-        const cx = Math.max(halfW, Math.min(hostW - halfW, fig.head.x));
-        const bottom = Math.max(h + 12, Math.min(hostH - 20, fig.head.y - 16));
-        candidates.push({ node, cx, bottom, w, h });
-      }
-
-      // Ordena da esquerda para a direita e resolve sobreposição de bounding boxes entre balões vizinhos
-      candidates.sort((a, b) => a.cx - b.cx || b.bottom - a.bottom);
-      const placed: Array<{ left: number; right: number; top: number; bottom: number }> = [];
-      const PAD = 10;
-      for (const c of candidates) {
-        let cx = c.cx;
-        let bottom = c.bottom;
-        const halfW = c.w / 2;
-        for (let guard = 0; guard < 6; guard++) {
-          const left = cx - halfW;
-          const right = cx + halfW;
-          const top = bottom - c.h;
-          const hit = placed.find(
-            (p) => left < p.right + PAD && right > p.left - PAD && top < p.bottom + PAD && bottom > p.top - PAD
-          );
-          if (!hit) break;
-          const nextBottom = hit.top - PAD;
-          if (nextBottom - c.h >= 12) {
-            bottom = nextBottom;
-          } else {
-            const shiftRight = hit.right + PAD + halfW;
-            const shiftLeft = hit.left - PAD - halfW;
-            if (shiftRight + halfW <= hostW - 8) cx = shiftRight;
-            else if (shiftLeft - halfW >= 8) cx = shiftLeft;
-            else bottom = Math.max(c.h + 12, nextBottom);
-          }
-        }
-        placed.push({ left: cx - halfW, right: cx + halfW, top: bottom - c.h, bottom });
-        c.node.style.transform = `translate3d(${Math.round(cx)}px, ${Math.round(bottom)}px, 0) translate(-50%, -100%)`;
-        c.node.style.opacity = "1";
-        c.node.style.pointerEvents = "auto";
-      }
+    const positionBubbles = React.useCallback((figures: readonly ScreenFigure[], px?: number) => {
+      const onde = new Map(figures.map((f) => [f.key, f.head]));
+      prenderNaCena([...etiquetasRef.current, ...rostosRef.current], (chave) => onde.get(chave), px);
     }, []);
 
     // Refs sempre atualizados para evitar closure obsoleta no callback onTap/onFrame do Three.js
@@ -568,7 +492,8 @@ export function createFloor3DComponent(ctx: Context) {
           },
           onFrame: (figures, px) => {
             lastFiguresRef.current = figures;
-            positionBubblesRef.current(figures);
+            pxRef.current = px;
+            positionBubblesRef.current(figures, px);
           },
         });
         stageRef.current = st;
@@ -617,9 +542,9 @@ export function createFloor3DComponent(ctx: Context) {
     const inBuzzCount = tenantAgents.filter((a) => a.inBuzz).length;
 
     // Mapeia turnos ao vivo (pensando/executando) e turnos recém-concluídos para os bonequinhos 3D da cena
-    const speechBubbles = React.useMemo<SpeechBubbleEntry[]>(() => {
+    const aoVivo = React.useMemo<AgenteVivo[]>(() => {
       const now = Date.now();
-      const entries: SpeechBubbleEntry[] = [];
+      const entries: AgenteVivo[] = [];
       const usedFigures = new Set<string>();
       const areaFigures = scene.agents.filter((a: SceneAgent) => a.role === "area").map((a: SceneAgent) => a.key);
       const workerFigures = scene.agents.filter((a: SceneAgent) => a.role !== "pm" && a.role !== "scout" && a.role !== "area");
@@ -677,42 +602,23 @@ export function createFloor3DComponent(ctx: Context) {
         const hasFreshDone = Boolean(doneRec && !doneRec.dismissed && now - doneRec.finishedAt < COMPLETED_BUBBLE_TTL_MS);
         if (!liveTurn && !hasFreshDone) continue;
 
-        const figureKey = resolveFigureKey(ag);
-        if (!figureKey) continue;
-        usedFigures.add(figureKey);
+        // Sem boneco na cena, continua no painel.
+        const figura = resolveFigureKey(ag);
+        if (figura) usedFigures.add(figura);
         const liveMatch = liveCrew.find((c) => c.key === ag.agentKey || (c.pubkey && c.pubkey.toLowerCase() === pk));
-        if (liveTurn) {
-          const hasError = liveTurnsList.some((t) => t.state === "error");
-          entries.push({
-            figureKey,
-            agentKey: ag.agentKey,
-            agentPubkey: pk,
-            agentName: ag.name,
-            picture: liveMatch?.picture,
-            kind: hasError ? "error" : "working",
-            turn: liveTurn,
-            turns: liveTurnsList,
-          });
-        } else if (doneRec) {
-          entries.push({
-            figureKey,
-            agentKey: ag.agentKey,
-            agentPubkey: pk,
-            agentName: ag.name,
-            picture: liveMatch?.picture,
-            kind: "done",
-            turn: doneRec.turn,
-            turns: [doneRec.turn],
-            finishedAt: doneRec.finishedAt,
-          });
-        }
+        const turnos = liveTurn ? liveTurnsList : [doneRec!.turn];
+        entries.push({
+          chave: figura ?? `painel:${pk}`, agentKey: ag.agentKey, pubkey: pk, nome: ag.name, foto: liveMatch?.picture, turnos,
+          estado: !liveTurn ? "pronto" : liveTurnsList.some((t) => t.state === "error") ? "erro" : "trabalhando",
+          desde: liveTurn ? Math.min(...turnos.map((t) => t.startedAt)) : doneRec!.finishedAt,
+        });
       }
       return entries;
     }, [tenantAgents, telemetry, completedTurns, scene.agents, adapted.pmSessionId, adapted.f.scout?.sessionId, liveCrew, status.tenantManifest?.canal]);
 
     // Atualiza o relógio dos balões a cada 1s enquanto houver balão ativo/recente e expira balões antigos
     React.useEffect(() => {
-      if (speechBubbles.length === 0) return;
+      if (aoVivo.length === 0) return;
       const timer = window.setInterval(() => {
         setClockTick((n) => n + 1);
         const now = Date.now();
@@ -730,14 +636,14 @@ export function createFloor3DComponent(ctx: Context) {
         });
       }, 1000);
       return () => window.clearInterval(timer);
-    }, [speechBubbles.length]);
+    }, [aoVivo.length]);
 
     // Posiciona imediatamente novos balões usando as coordenadas 3D do último frame
     React.useEffect(() => {
       if (lastFiguresRef.current.length > 0) {
-        positionBubbles(lastFiguresRef.current);
+        positionBubbles(lastFiguresRef.current, pxRef.current);
       }
-    }, [speechBubbles, positionBubbles]);
+    }, [aoVivo, positionBubbles]);
 
     if (webglLost) {
       return h(
@@ -747,6 +653,11 @@ export function createFloor3DComponent(ctx: Context) {
         h("div", { className: "of-muted", style: { marginTop: "6px" } }, "O Andar 3D requer WebGL ativo; use a aba Board para acompanhar os cards.")
       );
     }
+
+    const vivoDe = (chave: string | null) => (chave ? aoVivo.find((p) => p.chave === chave || p.agentKey === chave)?.chave ?? null : null);
+    const escolhido = vivoDe(selectedKey), noFoco = vivoDe(hoveredKey) ?? escolhido;
+    const escolher = (p: AgenteVivo) => { const novo = escolhido === p.chave ? null : p.chave; setSelectedKey(novo); stageRef.current?.select(novo); };
+    const acoes = acoesDoBuzz<LiveAgentTurn, AgenteVivo>({ onOpenTurnInSideChat, onOpenAgentDm, onOpenAgentActivity, onOpenAgentProfile }, (p) => setCompletedTurns((prev) => (prev[p.pubkey] ? { ...prev, [p.pubkey]: { ...prev[p.pubkey]!, dismissed: true } } : prev)));
 
     // Considera apenas tarefas ativas (em andamento ou na fila), nunca cards antigos concluídos de status.recent
     const activeWorkItems = [...status.inProgress, ...status.backlog];
@@ -972,442 +883,14 @@ export function createFloor3DComponent(ctx: Context) {
             h("button", {
               key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
               "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),
-              style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums" },
-            }, c.rotulo ?? (c.numero ? `#${c.numero}` : "demo")))
+              style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums", transformOrigin: "50% 100%" },
+            }, c.rotulo ?? (c.numero ? `#${c.numero}` : "demo"), h("i", { className: "eq-haste", style: { background: COR_ETIQUETA[c.cor] } })))
         ),
         ...(numeros ? painelVivo(h, {
           esteira: scene.esteira, trabalhando: workingNowCount, comAgente: scene.board.working, equipe: tenantAgents.length, estreito, recuo: rosterOpen ? 264 : 0,
           irPara: (id) => { const z = zona(layout, id); stageRef.current?.irPara({ x: (z.x0 + z.x1) / 2, y: 0.5, z: -2 }); },
         }) : []),
-        // Camada de balões de chat ao vivo ancorados sobre a cabeça dos bonequinhos 3D
-        h(
-          "div",
-          {
-            "data-floor3d-speech-layer": "true",
-            style: {
-              position: "absolute",
-              inset: 0,
-              zIndex: 18,
-              pointerEvents: "none",
-              overflow: "hidden",
-            },
-          },
-          speechBubbles.map((b) => {
-            const isDone = b.kind === "done";
-            const isErr = b.kind === "error";
-            const borderColor = isDone
-              ? "rgba(16, 185, 129, 0.72)"
-              : isErr
-              ? "rgba(239, 68, 68, 0.72)"
-              : "rgba(59, 130, 246, 0.65)";
-            const accentColor = isDone ? "#34d399" : isErr ? "#f87171" : "#60a5fa";
-            const handleOpenActivity = (e: any, channelOverride?: string, rootIdOverride?: string) => {
-              e.stopPropagation();
-              const ch = channelOverride || b.turn?.channelId || "";
-              const rid = rootIdOverride || b.turn?.threadRootId || b.turn?.messageId || undefined;
-              if (onOpenAgentActivity) {
-                onOpenAgentActivity({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName, channelId: ch, rootId: rid });
-                return;
-              }
-              const pk = String(b.agentPubkey || "").trim().toLowerCase();
-              if (/^[0-9a-f]{64}$/.test(pk) && (ctx as any)?.navigation?.open && ch) {
-                const scope = (ctx as any)?.scope || (ctx as any)?.community?.scope;
-                void (ctx as any).navigation.open({
-                  version: 1,
-                  kind: "conversation",
-                  ...(scope ? { scope } : {}),
-                  channelId: ch,
-                  detail: { target: `buzz:profile?agent=${pk}&tab=activity` },
-                });
-              } else if (onOpenAgentProfile) {
-                onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
-              }
-            };
-            const chatIconSvg = h(
-              "svg",
-              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-              h("path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" })
-            );
-            const activityIconSvg = h(
-              "svg",
-              { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" },
-              h("line", { x1: "8", y1: "6", x2: "21", y2: "6" }),
-              h("line", { x1: "8", y1: "12", x2: "21", y2: "12" }),
-              h("line", { x1: "8", y1: "18", x2: "21", y2: "18" }),
-              h("circle", { cx: "3.5", cy: "6", r: "1", fill: "currentColor" }),
-              h("circle", { cx: "3.5", cy: "12", r: "1", fill: "currentColor" }),
-              h("circle", { cx: "3.5", cy: "18", r: "1", fill: "currentColor" })
-            );
-            const handleOpenResponse = (e: any) => {
-              e.stopPropagation();
-              if (isDone) {
-                setCompletedTurns((prev) => {
-                  const cur = prev[b.agentPubkey];
-                  if (!cur) return prev;
-                  return { ...prev, [b.agentPubkey]: { ...cur, dismissed: true } };
-                });
-              }
-              if (b.turn.channelId && onOpenTurnInSideChat) {
-                onOpenTurnInSideChat(b.turn);
-              } else if (onOpenAgentDm) {
-                onOpenAgentDm({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
-              }
-            };
-            const handleDismiss = (e: any) => {
-              e.stopPropagation();
-              setCompletedTurns((prev) => {
-                const cur = prev[b.agentPubkey];
-                if (!cur) return prev;
-                return { ...prev, [b.agentPubkey]: { ...cur, dismissed: true } };
-              });
-            };
-
-            return h(
-              "div",
-              {
-                key: `${b.figureKey}:${b.agentPubkey}`,
-                "data-floor3d-speech-bubble": b.figureKey,
-                "data-bubble-state": b.kind,
-                ref: (el: HTMLDivElement | null) => {
-                  if (el) bubbleNodesRef.current.set(b.figureKey, el);
-                  else bubbleNodesRef.current.delete(b.figureKey);
-                },
-                style: {
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  opacity: 0,
-                  pointerEvents: "none",
-                  willChange: "transform",
-                  width: "224px",
-                  maxWidth: "240px",
-                },
-                onClick: () => {
-                  setSelectedKey(b.agentKey);
-                  stageRef.current?.select(b.figureKey);
-                },
-              },
-              h(
-                "div",
-                {
-                  style: {
-                    borderRadius: "10px",
-                    border: `1px solid ${borderColor}`,
-                    background: "rgba(15, 18, 24, 0.94)",
-                    backdropFilter: "blur(10px)",
-                    boxShadow: isDone
-                      ? "0 10px 26px rgba(0,0,0,0.48), 0 0 18px rgba(16,185,129,0.16)"
-                      : "0 10px 26px rgba(0,0,0,0.48), 0 0 18px rgba(59,130,246,0.16)",
-                    padding: "7px 10px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "5px",
-                    cursor: "pointer",
-                  },
-                },
-                h(
-                  "div",
-                  { style: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 } },
-                  isDone
-                    ? h(
-                        "span",
-                        {
-                          style: {
-                            width: "14px",
-                            height: "14px",
-                            borderRadius: "999px",
-                            background: "rgba(16, 185, 129, 0.22)",
-                            color: "#34d399",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: "9.5px",
-                            fontWeight: 700,
-                            flexShrink: 0,
-                          },
-                        },
-                        "✓"
-                      )
-                    : h("span", {
-                        style: {
-                          width: "7px",
-                          height: "7px",
-                          borderRadius: "999px",
-                          background: accentColor,
-                          boxShadow: `0 0 8px ${accentColor}`,
-                          animation: "of-pulse 1.5s ease-in-out infinite",
-                          flexShrink: 0,
-                        },
-                      }),
-                  h(
-                    "span",
-                    {
-                      style: {
-                        fontSize: "11px",
-                        fontWeight: 700,
-                        color: "var(--foreground)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        flex: 1,
-                        cursor: onOpenAgentProfile ? "pointer" : "inherit",
-                      },
-                      title: onOpenAgentProfile ? `Abrir perfil de ${b.agentName}` : b.agentName,
-                      onClick: (ev: any) => {
-                        if (!onOpenAgentProfile) return;
-                        ev.stopPropagation();
-                        onOpenAgentProfile({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
-                      },
-                    },
-                    b.agentName
-                  ),
-                  h(
-                    "span",
-                    {
-                      className: "of-mono",
-                      style: {
-                        fontSize: "9.5px",
-                        color: accentColor,
-                        flexShrink: 0,
-                      },
-                    },
-                    isDone ? "Respondeu" : formatBubbleClock(b.turn.startedAt)
-                  ),
-                  isDone &&
-                    h(
-                      "button",
-                      {
-                        type: "button",
-                        title: "Dispensar balão",
-                        "aria-label": "Dispensar balão",
-                        onClick: handleDismiss,
-                        style: {
-                          border: "none",
-                          background: "transparent",
-                          color: "var(--muted-foreground)",
-                          cursor: "pointer",
-                          padding: "0 2px",
-                          fontSize: "12px",
-                          lineHeight: 1,
-                          flexShrink: 0,
-                        },
-                      },
-                      "×"
-                    )
-                ),
-                !isDone && b.turns.length > 1
-                  ? h(
-                      "div",
-                      {
-                        "data-floor3d-multi-session": String(b.turns.length),
-                        style: { display: "flex", flexDirection: "column", gap: "4px" },
-                      },
-                      h(
-                        "div",
-                        { style: { fontSize: "9.5px", color: accentColor, fontWeight: 600 } },
-                        `${b.turns.length} sessões simultâneas`
-                      ),
-                      ...b.turns.slice(0, 3).map((t, idx) =>
-                        h(
-                          "div",
-                          {
-                            key: `${t.channelId}:${t.threadRootId || t.messageId || idx}`,
-                            style: {
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "5px",
-                              padding: "3px 6px",
-                              borderRadius: "6px",
-                              background: "rgba(255,255,255,0.04)",
-                              fontSize: "10.5px",
-                            },
-                          },
-                          h(
-                            "span",
-                            {
-                              style: {
-                                flex: 1,
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                                color: t.state === "error" ? "#fca5a5" : "rgba(229, 231, 235, 0.9)",
-                              },
-                              title: t.stepLabel,
-                            },
-                            t.stepLabel || "Pensando..."
-                          ),
-                          h("span", { className: "of-mono of-muted", style: { fontSize: "9px", flexShrink: 0 } }, formatBubbleClock(t.startedAt)),
-                          h(
-                            "div",
-                            { style: { display: "inline-flex", alignItems: "center", gap: "3px", flexShrink: 0 } },
-                            h(
-                              "button",
-                              {
-                                type: "button",
-                                title: `Ver chat desta sessão (${b.agentName})`,
-                                "aria-label": `Ver chat desta sessão (${b.agentName})`,
-                                onClick: (ev: any) => {
-                                  ev.stopPropagation();
-                                  if (t.channelId && onOpenTurnInSideChat) onOpenTurnInSideChat(t);
-                                  else if (onOpenAgentDm) onOpenAgentDm({ key: b.agentKey, pubkey: b.agentPubkey, name: b.agentName });
-                                },
-                                style: {
-                                  border: "1px solid rgba(255,255,255,0.12)",
-                                  background: "rgba(255,255,255,0.05)",
-                                  color: accentColor,
-                                  cursor: "pointer",
-                                  padding: "2px 4px",
-                                  borderRadius: "5px",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  lineHeight: 1,
-                                },
-                              },
-                              chatIconSvg
-                            ),
-                            h(
-                              "button",
-                              {
-                                type: "button",
-                                title: `Ver atividade desta sessão (${b.agentName})`,
-                                "aria-label": `Ver atividade desta sessão (${b.agentName})`,
-                                onClick: (ev: any) => handleOpenActivity(ev, t.channelId, t.threadRootId || t.messageId || undefined),
-                                style: {
-                                  border: "1px solid rgba(255,255,255,0.12)",
-                                  background: "rgba(255,255,255,0.05)",
-                                  color: "var(--foreground)",
-                                  cursor: "pointer",
-                                  padding: "2px 4px",
-                                  borderRadius: "5px",
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  lineHeight: 1,
-                                },
-                              },
-                              activityIconSvg
-                            )
-                          )
-                        )
-                      ),
-                      b.turns.length > 3 &&
-                        h("span", { className: "of-muted", style: { fontSize: "9.5px" } }, `+${b.turns.length - 3} sessões ativas`)
-                    )
-                  : h(
-                      "div",
-                      {
-                        style: {
-                          fontSize: "11px",
-                          color: isErr ? "#fca5a5" : "rgba(229, 231, 235, 0.88)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          lineHeight: 1.35,
-                        },
-                        title: b.turn.stepLabel,
-                      },
-                      isDone ? "Resposta pronta no chat do Buzz" : b.turn.stepLabel || "Pensando..."
-                    ),
-                isDone
-                  ? h(
-                      "button",
-                      {
-                        type: "button",
-                        "data-floor3d-open-response": b.agentKey,
-                        className: "of-btn",
-                        "data-variant": "primary",
-                        onClick: handleOpenResponse,
-                        style: {
-                          width: "100%",
-                          justifyContent: "center",
-                          padding: "4px 8px",
-                          fontSize: "10.5px",
-                          fontWeight: 600,
-                          marginTop: "1px",
-                        },
-                      },
-                      "Abrir resposta ↗"
-                    )
-                  : b.turns.length <= 1 &&
-                    h(
-                      "div",
-                      {
-                        style: {
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          fontSize: "9.5px",
-                          color: "var(--muted-foreground)",
-                        },
-                      },
-                      h("span", { className: "of-mono" }, "Buzz ao vivo"),
-                      h(
-                        "div",
-                        { style: { display: "inline-flex", alignItems: "center", gap: "4px" } },
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            title: `Ver chat de ${b.agentName}`,
-                            "aria-label": `Ver chat de ${b.agentName}`,
-                            "data-floor3d-open-chat": b.agentKey,
-                            onClick: handleOpenResponse,
-                            style: {
-                              border: "1px solid rgba(255,255,255,0.12)",
-                              background: "rgba(255,255,255,0.05)",
-                              color: accentColor,
-                              cursor: "pointer",
-                              padding: "3px 5px",
-                              borderRadius: "6px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              lineHeight: 1,
-                            },
-                          },
-                          chatIconSvg
-                        ),
-                        h(
-                          "button",
-                          {
-                            type: "button",
-                            title: `Ver atividade do runner (${b.agentName})`,
-                            "aria-label": `Ver atividade de ${b.agentName}`,
-                            "data-floor3d-open-activity": b.agentKey,
-                            onClick: (ev: any) => handleOpenActivity(ev, b.turn?.channelId),
-                            style: {
-                              border: "1px solid rgba(255,255,255,0.12)",
-                              background: "rgba(255,255,255,0.05)",
-                              color: "var(--foreground)",
-                              cursor: "pointer",
-                              padding: "3px 5px",
-                              borderRadius: "6px",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              lineHeight: 1,
-                            },
-                          },
-                          activityIconSvg
-                        )
-                      )
-                    )
-              ),
-              // Pontinha do balão de fala apontando para a cabeça do bonequinho 3D
-              h("div", {
-                style: {
-                  width: 0,
-                  height: 0,
-                  margin: "0 auto",
-                  borderLeft: "7px solid transparent",
-                  borderRight: "7px solid transparent",
-                  borderTop: `7px solid ${borderColor}`,
-                },
-              })
-            );
-          })
-        ),
+        rostosNaCena(h, { gente: aoVivo, foco: noFoco, no: (chave, el) => { if (el) rostosRef.current.set(chave, el); else rostosRef.current.delete(chave); }, aponta: setHoveredKey, escolhe: escolher }),
         rosterOpen
           ? h(
               "nav",
@@ -1530,23 +1013,17 @@ export function createFloor3DComponent(ctx: Context) {
                   : lookoutRows.map(renderCrewRow)
               )
             )
-          : h(
-              "button",
-              {
-                type: "button",
-                className: "of-btn",
-                style: { position: "absolute", top: "10px", left: "10px", zIndex: 20 },
-                onClick: () => setRosterOpen(true),
-              },
-              `Equipe ${empresaNome} (${tenantAgents.length}) ›`
-            ),
+          : null,
 
+        colunaDaEquipe(h,
+        equipeAoVivo(h, { gente: aoVivo, total: tenantAgents.length, aberto: painelAberto, foco: noFoco, escolhido, aponta: setHoveredKey, escolhe: escolher, equipe: () => setRosterOpen((v) => !v), acoes,
+          abrir: (sim) => { setPainelAberto(sim); try { localStorage.setItem(CHAVE_EQUIPE, sim ? "1" : "0"); } catch {} } }),
         (() => {
           const focusKey = selectedKey || hoveredKey;
-          if (!focusKey) return null;
+          if (!focusKey || aoVivo.some((p) => p.chave === focusKey || p.agentKey === focusKey)) return null;
           if (focusKey.startsWith("caixa:")) {
             const c = scene.esteira.caixas.find((x) => `caixa:${x.id}` === focusKey);
-            return c ? h("div", { "data-andar-caixa": c.id, style: { position: "absolute", top: "10px", right: "10px", zIndex: 25, width: "276px", borderRadius: "10px", border: `1px solid ${COR_ETIQUETA[c.cor]}`, background: "rgba(18, 20, 26, 0.96)", color: "#f5f3ee", padding: "11px 13px", fontSize: "12px", pointerEvents: "none" } },
+            return c ? h("div", { "data-andar-caixa": c.id, style: { ...VIDRO, borderRadius: "10px", border: `1px solid ${COR_ETIQUETA[c.cor]}`, background: "rgba(18, 20, 26, 0.96)", color: "#f5f3ee", padding: "11px 13px", fontSize: "12px", pointerEvents: "none" } },
               h("strong", { style: { display: "block", fontSize: "13px", lineHeight: 1.35 } }, `${c.numero ? `#${c.numero} ` : ""}${c.titulo}`),
               h("div", { style: { marginTop: "6px" } }, NOME_LUGAR[c.lugar], c.motivo.toLowerCase() !== NOME_LUGAR[c.lugar].toLowerCase() ? `: ${c.motivo}` : ""),
               (c.tipo || c.lugar === "ideia" || c.lugar === "pronto") && h("div", { style: { marginTop: "4px", display: "flex", alignItems: "center", gap: "6px" } }, h("span", { style: { width: "9px", height: "9px", borderRadius: "2px", background: `rgb(${corDoTipo(c.tipo).map((n) => Math.round(n * 255)).join(",")})` } }), `${nomeDoTipo(c.tipo)}${c.urgente ? ", urgente (p0)" : ""}`),
@@ -1603,11 +1080,7 @@ export function createFloor3DComponent(ctx: Context) {
             {
               "data-floor3d-agent-popover": "true",
               style: {
-                position: "absolute",
-                top: "10px",
-                right: "10px",
-                zIndex: 25,
-                width: "276px",
+                pointerEvents: "auto",
                 borderRadius: "10px",
                 border: "1px solid var(--border-strong)",
                 background: "rgba(18, 20, 26, 0.95)",
@@ -1741,75 +1214,14 @@ export function createFloor3DComponent(ctx: Context) {
                 )
             )
           );
-        })(),
+        })()),
 
-        h(
-          "div",
-          { style: { position: "absolute", right: "12px", bottom: "12px", zIndex: 20, display: "inline-flex", gap: "6px" } },
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              "data-floor3d-demo-toggle": "true",
-              style: {
-                background: demoPhase !== null ? "rgba(37, 99, 235, 0.9)" : "rgba(18, 20, 26, 0.88)",
-                borderColor: demoPhase !== null ? "rgba(96, 165, 250, 0.8)" : undefined,
-              },
-              title: demoPhase !== null ? "Parar simulação e voltar ao modo ao vivo" : "Simular ciclo completo de uma tarefa na fábrica 3D",
-              onClick: () => setDemoPhase((cur) => (cur === null ? 1 : null)),
-            },
-            demoPhase !== null ? "■ Parar" : "▶ Simular fluxo"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              "data-andar-numeros": String(numeros),
-              "aria-pressed": numeros,
-              style: { background: numeros ? "rgba(70, 76, 90, 0.95)" : "rgba(18, 20, 26, 0.88)" },
-              title: numeros ? "Esconder os números e ficar só com a fábrica" : "Mostrar os números da linha",
-              onClick: () => { const novo = !numeros; setNumeros(novo); try { localStorage.setItem(CHAVE_NUMEROS, novo ? "1" : "0"); } catch {} },
-            },
-            "Números"
-          ),
+        colunaDeBotoes(h,
+          botaoDaCena(h, { icone: demoPhase !== null ? "parar" : "simular", nome: demoPhase !== null ? "Parar a simulação e voltar ao vivo" : "Simular o ciclo de uma tarefa", ligado: demoPhase !== null, "data-floor3d-demo-toggle": "true", clique: () => setDemoPhase((cur) => (cur === null ? 1 : null)) }),
+          botaoDaCena(h, { icone: "numeros", nome: numeros ? "Esconder os números e ficar só com a fábrica" : "Mostrar os números da linha", ligado: numeros, "data-andar-numeros": String(numeros), clique: () => { const novo = !numeros; setNumeros(novo); try { localStorage.setItem(CHAVE_NUMEROS, novo ? "1" : "0"); } catch {} } }),
           h(BotaoDeTema, { naCena: true }),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              style: { background: "rgba(18, 20, 26, 0.88)" },
-              title: isFullscreen ? "Sair da tela cheia" : "Tela cheia no Andar 3D",
-              onClick: () => {
-                const el = hostRef.current;
-                if (!el) return;
-                try {
-                  if (document.fullscreenElement) {
-                    void document.exitFullscreen?.();
-                    setIsFullscreen(false);
-                  } else {
-                    void el.requestFullscreen?.();
-                    setIsFullscreen(true);
-                  }
-                } catch {}
-              },
-            },
-            isFullscreen ? "↙ Sair" : "⛶ Tela cheia"
-          ),
-          h(
-            "button",
-            {
-              type: "button",
-              className: "of-btn",
-              style: { background: "rgba(18, 20, 26, 0.88)" },
-              title: "Enquadrar todo o andar 3D (ou clique duplo)",
-              onClick: () => stageRef.current?.fit(true),
-            },
-            "⤢ Fit"
-          )
-        )
+          botaoDaCena(h, { icone: "enquadrar", nome: "Enquadrar a fábrica inteira", clique: () => stageRef.current?.fit(true) }),
+          botaoDaCena(h, telaCheia(hostRef.current, isFullscreen, setIsFullscreen)))
       ),
       // Repete em palavras o que os cartões mostram, então some junto com eles.
       numeros && h(

@@ -67,6 +67,12 @@ Trabalhando não leva sinal: a luz verde e as mãos no teclado já dizem. O equi
 
 O botão de tema fica entre os botões de cada cena e passa pelos três modos. Sem escolha, o OrgFy acompanha o aplicativo: claro ou entardecer. Quem desenha usa `readPalette()` e escuta `aoMudarTema`. O que tem luz própria multiplica por `brilho`, e nunca pergunta o tema. À noite, quem ilumina por dentro é a fileira de `floor/luminarias.ts`: a conta fica no material, uma vez por pixel, e dez luminárias custam o mesmo que uma. Lâmpada do motor (`PointLight`) pesa uma vez cada e não volta. Fora do salão fica a noite, e o poste não tem halo. O que fica por cima da cena é vidro escuro em todo tema e leva `data-sobre-cena`, para o texto nunca sumir.
 
+## O que fica por cima da cena
+
+- **Equipe ao vivo** (`src/mundo/EquipeAoVivo.ts`), no canto de cima à direita: rosto, nome e o que o agente faz, em português. Erro vem primeiro, depois resposta para ler, depois quem trabalha. Na cena fica só o rosto por cima do boneco; balão de texto solto se empilha e não volta.
+- **Etiqueta** anda presa à caixa por `prenderNaCena`, no mesmo quadro do desenho. Quem cobriria outra sobe, e a haste mostra de quem ela é.
+- **Botões** (`src/mundo/BotaoDaCena.ts`) em coluna, embaixo à direita, só com desenho.
+
 ## O que não se negocia
 
 1. **Só dado lido vira cena.** Figura é agente do cadastro. Prédio com letreiro é empresa. Janela acesa é agente trabalhando. O que não foi lido aparece como não lido.

@@ -17,17 +17,18 @@ export function cartoesVivos(e: Esteira, trabalhando: number, equipe: number): C
 }
 
 const TOM = { neutro: "#8b95a5", bom: "#3ecf8e", atencao: "#f0b43c", ruim: "#ff6b60" } as const;
-const VIDRO = { border: "1px solid rgba(255, 255, 255, 0.11)", background: "rgba(17, 20, 27, 0.74)", backdropFilter: "blur(16px) saturate(1.3)", boxShadow: "0 10px 30px rgba(8, 12, 24, 0.28)", color: "#f4f5f7" } as const;
+/** Sem borrão de fundo: ele seria refeito a cada quadro da cena. */
+export const VIDRO = { border: "1px solid rgba(255, 255, 255, 0.11)", background: "rgba(17, 20, 27, 0.88)", boxShadow: "0 10px 30px rgba(8, 12, 24, 0.28)", color: "#f4f5f7" } as const;
 
 export function painelVivo(h: any, p: { esteira: Esteira; trabalhando: number; comAgente: number; equipe: number; estreito: boolean; recuo: number; irPara: (z: ZoneId) => void }): any {
   const linha = numerosDaLinha(p.esteira, p.comAgente);
   return [
-    h("div", { key: "cartoes", "data-painel-vivo": "cartoes", style: { position: "absolute", top: 50, left: 12 + p.recuo, zIndex: 16, display: "flex", flexWrap: "wrap", gap: 8, maxWidth: "calc(100% - 320px)", pointerEvents: "none" } },
+    h("div", { key: "cartoes", "data-painel-vivo": "cartoes", style: { position: "absolute", top: 12, left: 12 + p.recuo, zIndex: 16, display: "flex", flexWrap: "wrap", gap: 8, maxWidth: `calc(100% - ${334 + p.recuo}px)`, pointerEvents: "none" } },
       cartoesVivos(p.esteira, p.trabalhando, p.equipe).map((c) => h("div", { key: c.chave, "data-cartao-vivo": c.chave, style: { ...VIDRO, borderRadius: 12, padding: "9px 13px 10px", minWidth: 128 } },
         h("div", { style: { fontSize: 11.5, fontWeight: 500, color: "rgba(244,245,247,0.68)" } }, c.rotulo),
         h("div", { style: { fontSize: 25, fontWeight: 700, lineHeight: 1.15, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" } }, c.valor),
         h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "rgba(244,245,247,0.82)", whiteSpace: "nowrap" } }, h("span", { style: { width: 6, height: 6, borderRadius: 6, background: TOM[c.tom], flexShrink: 0 } }), c.detalhe)))),
-    h("div", { key: "fluxo", "data-painel-vivo": "fluxo", role: "group", "aria-label": "A linha, estação por estação", style: { ...VIDRO, position: "absolute", left: 12 + p.recuo, bottom: 12, zIndex: 16, display: "flex", alignItems: "stretch", borderRadius: 14, padding: 5, maxWidth: `calc(100% - ${24 + p.recuo}px)`, overflowX: "auto", ...(p.estreito ? { bottom: 52 } : {}) } },
+    h("div", { key: "fluxo", "data-painel-vivo": "fluxo", role: "group", "aria-label": "A linha, estação por estação", style: { ...VIDRO, position: "absolute", left: 12 + p.recuo, bottom: 12, zIndex: 16, display: "flex", alignItems: "stretch", borderRadius: 14, padding: 5, maxWidth: `calc(100% - ${70 + p.recuo}px)`, overflowX: "auto" } },
       linha.map((n, i) => h("button", { key: n.id, type: "button", "data-fluxo-estacao": n.id, title: `Ver ${n.nome} de perto`, onClick: () => p.irPara(n.id), style: { position: "relative", border: 0, borderRadius: 10, background: "transparent", color: "inherit", font: "inherit", cursor: "pointer", padding: p.estreito ? "5px 8px" : "6px 12px", textAlign: "left", flexShrink: 0, borderLeft: i ? "1px solid rgba(255,255,255,0.08)" : 0, borderTopLeftRadius: i ? 0 : 10, borderBottomLeftRadius: i ? 0 : 10 } },
         h("div", { style: { fontSize: 17, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: "tabular-nums", color: n.alerta ? TOM.ruim : n.total ? "#f4f5f7" : "rgba(244,245,247,0.42)" } }, n.total),
         h("div", { style: { fontSize: 11, color: "rgba(244,245,247,0.7)", whiteSpace: "nowrap" } }, n.nome)))),
