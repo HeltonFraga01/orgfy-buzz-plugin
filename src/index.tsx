@@ -369,6 +369,7 @@ export {
   renderFactoryLiquidPlacar,
 } from "./factory/FactoryLiquidPlacar";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
+export { criarCardNoForgejo } from "./services/card-creator";
 
 // Zero-Mock v13: zero cards/regras/agentes hardcoded — dados 100% vivos do Buzz e REPOS/orgfy
 export const INITIAL_PIPELINE_CARDS: PipelineCard[] = [];
