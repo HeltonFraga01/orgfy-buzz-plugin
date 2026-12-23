@@ -225,13 +225,13 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
             (props.isBoardTenant
               ? ([
                   { id: "both", label: "Sala 3D" },
-                  { id: "tower", label: "Torre Holding" },
+                  { id: "tower", label: "Holding" },
                 ] as const)
               : ([
                   { id: "workshop", label: "Oficina" },
                   { id: "lookout", label: "Mirante" },
                   { id: "both", label: "Ambos" },
-                  { id: "tower", label: "Torre Holding" },
+                  { id: "tower", label: "Holding" },
                 ] as const)
             ).map((st) =>
               h(
