@@ -2,7 +2,9 @@
 import {
   BoxGeometry,
   type BufferGeometry,
+  Color,
   CylinderGeometry,
+  Float32BufferAttribute,
   Group,
   type Material,
   Matrix4,
@@ -24,9 +26,10 @@ import {
   type WorkshopLayout,
   faixaDaEsteira,
 } from "../scene/layout";
-import { ESTANTE, TRILHO, fimDaEstante, maquinas, meio, zona } from "../scene/esteira";
+import { ESTANTE, TRILHO, fimDaEstante, meio, xDaPlaca, zona } from "../scene/esteira";
 import { hasLaptop } from "./desk-props";
 import { at, type Kit, setColour } from "./kit";
+import { caixaRedonda } from "./lote";
 import type { FloorPalette } from "./palette";
 import { floorCanvas, signAtlas, slatsCanvas } from "./textures";
 
@@ -49,20 +52,23 @@ export interface BoxSpec {
   turn?: number;
 }
 
-/** Many boxes in one draw call: a unit cube scaled per instance. */
-export function boxes(
-  kit: Kit,
-  unit: BoxGeometry,
-  material: Material,
-  specs: BoxSpec[],
-  colours?: Rgb[],
-) {
-  return kit.instanced(
-    unit,
-    material,
-    specs.map((b) => at(b.x, b.y, b.z, b.turn ?? 0, [b.w, b.h, b.d])),
-    colours,
-  );
+/** Muitas caixas numa malha só, cada uma com o próprio chanfro: quina viva é o que mais denuncia o render. */
+export function boxes(kit: Kit, _unit: BoxGeometry, material: Material, specs: BoxSpec[], colours?: Rgb[]) {
+  if (specs.length === 0) return null;
+  const partes = specs.map((b, i) => {
+    const g = caixaRedonda(b.w, b.h, b.d, 0.014, 1).toNonIndexed();
+    g.applyMatrix4(at(b.x, b.y, b.z, b.turn ?? 0));
+    if (colours) {
+      const c = setColour(new Color(), colours[i]!), n = g.getAttribute("position").count;
+      g.setAttribute("color", new Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+    }
+    return g;
+  });
+  if (colours) (material as MeshStandardMaterial).vertexColors = true;
+  const malha = new Mesh(kit.own(mergeGeometries(partes)!), material);
+  for (const g of partes) g.dispose();
+  malha.castShadow = malha.receiveShadow = true;
+  return malha;
 }
 
 /** The sign labels, in atlas order: the zones, then the PM's booth. */
@@ -135,7 +141,7 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   const signRows = layout.zones.map((zone: LayoutZone) => ({
     w: 1.36,
     h: 0.34,
-    m: at((zone.x0 + zone.x1) / 2, 1.3, z0 + 0.045),
+    m: at(xDaPlaca(layout, zone.id), 1.3, z0 + 0.045),
   }));
   const booth = layout.booth;
   const boothTop = BOOTH.h + 1.05;
@@ -221,15 +227,6 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   }
   const belts: BoxSpec[] = [];
   const marks: BoxSpec[] = [];
-  for (const [z, seats] of rows) {
-    const xs = seats.map((s) => s.desk?.x ?? 0);
-    const left = Math.min(...xs) - SEAT_PITCH / 2;
-    const right = Math.max(...xs) + SEAT_PITCH / 2;
-    steelParts.push({ x: (left + right) / 2, y: 0.11, z, w: right - left, h: 0.22, d: 0.44 });
-    belts.push({ x: (left + right) / 2, y: 0.23, z, w: right - left - 0.04, h: 0.02, d: 0.36 });
-    for (let k = 1; k < seats.length; k++)
-      marks.push({ x: left + k * SEAT_PITCH, y: 0.242, z, w: 0.02, h: 0.004, d: 0.36 });
-  }
   const tower = layout.signalTower;
   steelParts.push(
     { x: tower.x, y: 0.02, z: tower.z, w: 0.2, h: 0.04, d: 0.2 },
@@ -237,8 +234,6 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   );
   add(
     group,
-    boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), belts),
-    boxes(kit, unit, kit.matte(p.paper), marks),
   );
 
   // Prontos e Fila do CI: duas esteiras de espera cada. CI: um túnel por vaga do servidor.
@@ -247,19 +242,12 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
   const fimE = fimDaEstante(layout), largoE = ESTANTE.porAndar * ESTANTE.passo, zE = fimE - largoE / 2;
   for (let a = 0; a < ESTANTE.andares; a++) darkParts.push({ x: ESTANTE.x, y: ESTANTE.base + a * ESTANTE.alto - 0.02, z: zE, w: 0.44, h: 0.03, d: largoE + 0.06 });
   for (const z of [fimE + 0.02, zE, fimE - largoE - 0.02]) for (const x of [ESTANTE.x - 0.2, ESTANTE.x + 0.2]) steelParts.push({ x, y: 0.75, z, w: 0.035, h: 1.5, d: 0.035 });
-  for (const x of [pronto.x0 + 0.45, pronto.x0 + 1.2, fila.x0 + 0.45, fila.x0 + 1.2]) steelParts.push({ x, y: 0.11, z: zEstoque, w: 0.48, h: 0.22, d: 2.4 });
-  const correias: BoxSpec[] = [pronto.x0 + 0.45, pronto.x0 + 1.2, fila.x0 + 0.45, fila.x0 + 1.2].map((x) => ({ x, y: 0.23, z: zEstoque, w: 0.4, h: 0.02, d: 2.36 }));
-  for (const m of maquinas(layout)) {
-    steelParts.push({ x: m.x, y: 0.11, z: m.z, w: 1.4, h: 0.22, d: 0.62 });
-    correias.push({ x: m.x, y: 0.23, z: m.z, w: 1.36, h: 0.02, d: 0.46 });
-    for (const s of [-1, 1]) darkParts.push({ x: m.x + s * 0.55, y: 0.6, z: m.z, w: 0.1, h: 0.78, d: 0.7 });
-    darkParts.push({ x: m.x, y: 1.03, z: m.z, w: 1.2, h: 0.12, d: 0.7 });
-  }
-  // A esteira principal e os pés dela.
-  const faixa = faixaDaEsteira(layout), xMeio = (faixa.x0 + faixa.x1) / 2, zMeio = (faixa.z0 + faixa.z1) / 2, comprida = faixa.x1 - faixa.x0;
-  steelParts.push({ x: xMeio, y: 0.17, z: zMeio, w: comprida, h: 0.1, d: faixa.z1 - faixa.z0 });
-  for (let x = faixa.x0 + 0.3; x < faixa.x1; x += 1.6) darkParts.push({ x, y: 0.06, z: zMeio, w: 0.12, h: 0.12, d: 0.36 });
-  correias.push({ x: xMeio, y: 0.23, z: zMeio, w: comprida - 0.04, h: 0.02, d: faixa.z1 - faixa.z0 - 0.06 });
+  // Faixa pintada na parede, janelas altas e pilares: dão escala ao galpão.
+  const janelas: BoxSpec[] = [], pilares: BoxSpec[] = [];
+  const rodape: BoxSpec[] = [{ x: cx, y: 0.2, z: z0 + 0.006, w, h: 0.4, d: 0.012 }, { x: x0 + 0.006, y: 0.2, z: cz, w: 0.012, h: 0.4, d }];
+  for (const x of [x0 + 0.04, ...layout.zones.map((q, i) => (q.x1 + (layout.zones[i + 1]?.x0 ?? q.x1 + 0.3)) / 2)]) pilares.push({ x, y: WALL_H / 2 + 0.04, z: z0 + 0.03, w: 0.12, h: WALL_H + 0.08, d: 0.1 });
+  for (let z = z0 + 0.9; z < z1 - 0.6; z += 1.25) janelas.push({ x: x0 + 0.012, y: 1.35, z, w: 0.014, h: 0.38, d: 0.85 });
+  add(group, boxes(kit, unit, kit.matte(p.rodape), rodape), boxes(kit, unit, kit.matte(p.steel, { roughness: 0.45, metalness: 0.35 }), pilares), boxes(kit, unit, kit.own(new MeshStandardMaterial({ color: 0x9fc4d8, emissive: 0xffc58a, emissiveIntensity: p.dark ? 0.5 : 0.1, roughness: 0.2 })), janelas));
   // O trilho do alto, por onde volta o que foi recusado, com um pórtico em cada ponta de estação.
   const ini = meio(layout, "conserto") - 0.9, fim = meio(layout, "review") + 0.6;
   for (const s of [-1, 1]) steelParts.push({ x: (ini + fim) / 2, y: TRILHO.y + 0.3, z: TRILHO.z + s * 0.09, w: fim - ini, h: 0.05, d: 0.035 });
@@ -268,7 +256,6 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     if (x > ini && x < fim) steelParts.push({ x, y: (TRILHO.y + 0.36) / 2, z: TRILHO.z - 0.3, w: 0.07, h: TRILHO.y + 0.36, d: 0.07 }, { x, y: TRILHO.y + 0.36, z: TRILHO.z - 0.12, w: 0.07, h: 0.06, d: 0.44 });
   }
   steelParts.push({ x: layout.bay.x1, y: 0.47, z: layout.bay.z0, w: 0.06, h: 0.94, d: 0.06 });
-  add(group, boxes(kit, unit, kit.matte(p.belt, { roughness: 0.9 }), correias));
 
   // The repair bay's fence: short posts along its back and right edges, a gap to walk in.
   const bay = layout.bay;
