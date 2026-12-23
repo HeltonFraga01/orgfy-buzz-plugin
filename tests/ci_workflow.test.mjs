@@ -49,6 +49,11 @@ describe("CI Workflow - FM8-PLUGIN-CI", () => {
     assert.ok(content.includes("git diff") || content.includes("plugin.js"), "workflow deve verificar plugin.js");
   });
 
+  it("o pnpm global é instalado por um job de cada vez", () => {
+    const passo = readFileSync(join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml"), "utf-8").split("- name: Instalar pnpm")[1].split("- name:")[0];
+    assert.ok(passo.indexOf("flock 9") > 0 && passo.indexOf("flock 9") < passo.indexOf("npm install -g"), "a trava vem antes da instalação");
+  });
+
   it("workflow ci.yml tem step de testes Node.js", () => {
     const workflowPath = join(PROJECT_ROOT, ".forgejo", "workflows", "ci.yml");
     const content = readFileSync(workflowPath, "utf-8");
