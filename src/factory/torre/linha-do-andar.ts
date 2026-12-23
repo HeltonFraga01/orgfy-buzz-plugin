@@ -1,4 +1,6 @@
 // FM8-MIRANTE-E-TORRE: a linha da fábrica em miniatura, em cada andar da torre. Mesmas estações, mesmas peças e mesmos números.
+import { caixaRedonda } from "../codeden-floor/floor/lote";
+import { OMBRO, Robos } from "../codeden-floor/floor/robo";
 import { AdditiveBlending, BoxGeometry, ConeGeometry, CylinderGeometry, type Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Vector3 } from "three";
 import type { Rgb } from "../codeden-floor/oklch";
 import { barra, corDaCaixa, cotovelo } from "../codeden-floor/floor/caixas";
@@ -66,15 +68,17 @@ export class LinhaDoAndar {
   readonly itens: NoAndar[];
   private readonly kit = new Kit();
   private readonly pools: Record<Forma | "metal" | "luz", Pool>;
+  private readonly robos: Robos;
   private pronta = false;
 
   constructor(grupo: Group, private readonly e: Esteira | null, comAgente: number, private readonly p: FloorPalette, antes: ReadonlyMap<string, number>) {
-    const k = this.kit, cubo = k.own(new BoxGeometry(1, 1, 1)), fosco = k.own(new MeshStandardMaterial({ roughness: 0.7 })), novo = (g: BoxGeometry | SphereGeometry | CylinderGeometry | ConeGeometry) => new Pool(grupo, k.own(g), fosco, { colours: true, cast: true });
+    const k = this.kit, cubo = k.own(caixaRedonda(1, 1, 1, 0.06)), fosco = k.own(new MeshStandardMaterial({ roughness: 0.7 })), novo = (g: BoxGeometry | SphereGeometry | CylinderGeometry | ConeGeometry) => new Pool(grupo, k.own(g), fosco, { colours: true, cast: true });
     this.pools = {
       cubo: new Pool(grupo, cubo, fosco, { colours: true, cast: true }), esfera: novo(new SphereGeometry(0.5, 12, 9)), cilindro: novo(new CylinderGeometry(0.5, 0.5, 1, 12)), cone: novo(new ConeGeometry(0.5, 1, 14)),
       metal: new Pool(grupo, cubo, k.own(new MeshStandardMaterial({ roughness: 0.35, metalness: 0.3 })), { colours: true, cast: true }),
       luz: new Pool(grupo, cubo, k.own(new MeshBasicMaterial({ transparent: true, opacity: 0.8, blending: AdditiveBlending, depthWrite: false })), { colours: true, order: 2 }),
     };
+    this.robos = new Robos(grupo, k);
     this.itens = e ? caixasDoAndar(e, antes) : [];
     const placa = new Mesh(k.own(new PlaneGeometry(9, 0.25)), k.own(new MeshBasicMaterial({ map: k.canvasTexture(letreiro(e, comAgente, p)) })));
     placa.position.set(xDaEstacao(4), 0.125, ESTEIRA_Z + 0.475);
@@ -88,6 +92,7 @@ export class LinhaDoAndar {
     this.pronta = !pontos.some((q) => q.andando);
     const { p, pools } = this;
     for (const q of Object.values(pools)) q.begin();
+    this.robos.begin();
     if (this.e) this.maquinas(t, pontos, rodando);
     this.itens.forEach(({ caixa }, i) => {
       const { x, y, z, noAlto } = pontos[i]!, papel = caixa.cor === "papel";
@@ -103,33 +108,28 @@ export class LinhaDoAndar {
       if (noAlto) { pools.metal.push(bloco(x, TRILHO_Y - 0.03, ESTEIRA_Z, 0.32, 0.12, 0.22), p.chrome); pools.metal.push(bloco(x, (TRILHO_Y + y + LADO * 0.8) / 2, z, 0.02, Math.max(0.02, TRILHO_Y - y - LADO * 0.8), 0.02), p.steel); }
     });
     for (const q of Object.values(pools)) q.end();
+    this.robos.end();
   }
 
   private maquinas(t: number, pontos: ReturnType<typeof caminho>[], rodando: boolean): void {
-    const { p, pools } = this, claro = p.chrome, acento = p.lane;
+    const { p, pools } = this, acento = p.lane;
     // Trilho da volta, do conserto à revisão.
     for (const s of [-0.08, 0.08]) pools.metal.push(bloco((xDaEstacao(2) + xDaEstacao(6)) / 2, TRILHO_Y + 0.05, ESTEIRA_Z + s, xDaEstacao(6) - xDaEstacao(2) + 0.6, 0.035, 0.025), p.steel);
     for (const i of [2, 4, 6]) pools.metal.push(bloco(xDaEstacao(i) + 0.5, (TRILHO_Y + 0.07) / 2, ESTEIRA_Z - 0.56, 0.05, TRILHO_Y + 0.07, 0.05), p.steel, ), pools.metal.push(bloco(xDaEstacao(i) + 0.5, TRILHO_Y + 0.08, ESTEIRA_Z - 0.26, 0.05, 0.04, 0.64), p.steel);
     // Um braço por estação, atrás da esteira; acompanha a caixa que passa por ele.
     for (let i = 0; i < 9; i++) {
       const x = xDaEstacao(i) + 0.46, z = ESTEIRA_Z - 0.66, passa = pontos.find((q) => q.andando && !q.noAlto && Math.abs(q.x - x) < 0.5);
-      const ombro = { x, y: 0.36, z }, garra = passa ? { x: passa.x, y: passa.y + LADO + 0.02, z: passa.z - 0.05 } : { x: x - 0.04, y: 0.74, z: z + 0.36 }, meio = cotovelo(ombro, garra);
-      pools.metal.push(bloco(x, 0.18, z, 0.14, 0.36, 0.14), claro);
-      pools.metal.push(barra(ombro, meio, 0.075), claro);
-      pools.metal.push(barra(meio, garra, 0.055), claro);
-      for (const [q, r] of [[ombro, 0.15], [meio, 0.12]] as const) pools.esfera.push(bloco(q.x, q.y, q.z, r, r, r), acento);
-      pools.metal.push(bloco(garra.x, garra.y - 0.03, garra.z, 0.16, 0.05, 0.07), p.sign);
+      const ombro = { x, y: OMBRO, z }, garra = passa ? { x: passa.x, y: passa.y + LADO + 0.02, z: passa.z - 0.05 } : { x: x - 0.04, y: 0.74, z: z + 0.36 }, meio = cotovelo(ombro, garra);
+      this.robos.por({ x, z }, meio, garra, acento);
     }
     // CI: o túnel e o leitor.
     const xc = xDaEstacao(5);
-    for (const s of [-0.43, 0.43]) pools.cubo.push(bloco(xc + s, 0.6, ESTEIRA_Z, 0.06, 0.74, 0.96), p.sign);
-    pools.cubo.push(bloco(xc, 0.99, ESTEIRA_Z, 0.92, 0.07, 0.96), p.sign);
-    pools.luz.push(bloco(xc, 0.99, ESTEIRA_Z + 0.485, 0.8, 0.035, 0.012), rodando ? p.lamp.amber : ([acento[0] * 0.3, acento[1] * 0.3, acento[2] * 0.3] as Rgb));
-    if (rodando) pools.luz.push(bloco(xc + Math.sin(t * 2.4) * 0.34, 0.6, ESTEIRA_Z, 0.03, 0.66, 0.9), p.glass);
+    if (rodando) pools.luz.push(bloco(xc + Math.sin(t * 2.4) * 0.3, 0.6, ESTEIRA_Z, 0.03, 0.5, 0.8), p.glass);
   }
 
   dispose(): void {
     for (const q of Object.values(this.pools)) q.dispose();
+    this.robos.dispose();
     this.kit.dispose();
   }
 }

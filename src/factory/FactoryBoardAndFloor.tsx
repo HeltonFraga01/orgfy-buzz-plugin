@@ -494,6 +494,8 @@ export function renderFactoryBoardAndFloor(props: BoardAndFloorProps) {
             telemetry: props.telemetry,
             focus: storeyFocus === "tower" ? "both" : storeyFocus,
             onSelectItem,
+            empresas: props.holding?.empresas,
+            onEnterTenant: (slug: string) => (slug === "tower" ? onChangeStoreyFocus("tower") : props.onEnterTowerFloor?.(slug)),
             onOpenAgentDm: (ag: any) => props.onOpenAgentDm?.(ag),
             onOpenTurnInSideChat: (turn: LiveAgentTurn) => props.onOpenTurnInSideChat?.(turn),
             onOpenAgentProfile: (ag: { key?: string; pubkey?: string; name?: string }) => {

@@ -15,11 +15,13 @@ import {
   type ViewPipeline,
   type ViewStageId,
 } from "./contracts-shim";
+import { type Vizinho, vizinhosDaHolding } from "./floor/predios";
+import { painelVivo } from "./PainelVivo";
 import { workshopLayout, type WorkshopLayout } from "./scene/layout";
 import { lookoutLayout, type LookoutPodSpec } from "./scene/lookout";
 import { sceneOf, sceneSummary } from "./scene/scene-model";
 import { corDoTipo, nomeDoTipo } from "./scene/tipos";
-import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, FAIXAS_CI } from "./scene/esteira";
+import { ESTEIRA_VAZIA, NOME_LUGAR, placas, type Caixa, type Esteira, FAIXAS_CI, zona } from "./scene/esteira";
 import type { SceneAgent, WorkshopRosterAgent } from "./scene/agents";
 import { NO_SEATING, type Seating } from "./scene/seating";
 import type { StoreyFocus } from "./scene/storeys";
@@ -295,6 +297,10 @@ export interface Floor3DProps {
   onOpenAgentProfile?: (agent: { key?: string; pubkey?: string; name?: string }) => void;
   onOpenAgentActivity?: (agent: { key?: string; pubkey?: string; name?: string; channelId?: string; rootId?: string }) => void;
   onOpenTurnInSideChat?: (turn: LiveAgentTurn) => void;
+  /** As empresas da holding: viram os prédios do fundo. */
+  empresas?: readonly any[];
+  /** Entrar em outra empresa, ou na Torre (`tower`). */
+  onEnterTenant?: (slug: string) => void;
 }
 
 interface CompletedBubbleTurn {
@@ -350,7 +356,7 @@ export function createFloor3DComponent(ctx: Context) {
   const React = ctx.react;
   const h = React.createElement;
 
-  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenAgentActivity, onOpenTurnInSideChat }: Floor3DProps) {
+  return function CodeDenFloor3D({ tenant, status, liveCrew, telemetry, focus, onSelectItem, onOpenAgentDm, onOpenAgentProfile, onOpenAgentActivity, onOpenTurnInSideChat, empresas, onEnterTenant }: Floor3DProps) {
     const hostRef = React.useRef<HTMLDivElement | null>(null);
     const stageRef = React.useRef<FloorStage | null>(null);
     const seatingRef = React.useRef<Seating>(NO_SEATING);
@@ -592,12 +598,23 @@ export function createFloor3DComponent(ctx: Context) {
       return () => obs.disconnect();
     }, []);
 
+    const vizinhosChave = JSON.stringify(vizinhosDaHolding(empresas || [], tenant, (telemetry?.byPubkey || {}) as any));
+    const vizinhos = React.useMemo<Vizinho[]>(() => JSON.parse(vizinhosChave), [vizinhosChave]);
+    const [estreito, setEstreito] = React.useState<boolean>(false);
+    React.useEffect(() => {
+      const el = hostRef.current;
+      if (!el || typeof ResizeObserver === "undefined") return;
+      const ro = new ResizeObserver(() => setEstreito(el.clientWidth < 1240));
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, []);
+
     React.useEffect(() => {
       const st = stageRef.current;
       if (!st) return;
       const palette = readPalette();
-      st.update({ layout, scene, palette, lookout });
-    }, [layout, scene, lookout, themeVersion]);
+      st.update({ layout, scene, palette, lookout, vizinhos });
+    }, [layout, scene, lookout, vizinhos, themeVersion]);
 
     React.useEffect(() => {
       stageRef.current?.setFocus(focus);
@@ -969,6 +986,12 @@ export function createFloor3DComponent(ctx: Context) {
               key: `placa-${p.id}`, "data-andar-placa": p.id, ref: (no: HTMLElement | null) => { if (no) etiquetasRef.current.set(`placa:${p.id}`, no); else etiquetasRef.current.delete(`placa:${p.id}`); },
               style: { position: "absolute", top: 0, left: 0, opacity: 0, textAlign: "center", whiteSpace: "nowrap", color: p.alerta ? COR_ETIQUETA.vermelho : "#f5f3ee", textShadow: "0 1px 4px #000" },
             }, h("div", { style: { fontSize: "17px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", opacity: p.total ? 1 : 0.45 } }, p.total), h("div", { style: { fontSize: "11px", fontWeight: 500 } }, p.nome))),
+          vizinhos.map((v) =>
+            h("button", {
+              key: `predio-${v.slug}`, type: "button", "data-andar-predio": v.slug, ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`predio:${v.slug}`, no); else etiquetasRef.current.delete(`predio:${v.slug}`); },
+              title: `${v.trabalhando} de ${v.agentes} agentes trabalhando. ${v.torre ? "Abrir a Torre da holding" : `Entrar em ${v.nome}`}`, onClick: () => onEnterTenant?.(v.slug),
+              style: { position: "absolute", top: 0, left: 0, opacity: 0, border: "1px solid rgba(255,255,255,0.14)", borderRadius: "9px", background: "rgba(17, 20, 27, 0.78)", backdropFilter: "blur(12px)", color: "#f4f5f7", font: "inherit", fontSize: "11.5px", padding: "4px 9px", cursor: onEnterTenant ? "pointer" : "default", whiteSpace: "nowrap" },
+            }, h("strong", { style: { fontWeight: 650 } }, v.nome), h("span", { style: { opacity: 0.75, marginLeft: "7px", fontVariantNumeric: "tabular-nums" } }, `${v.trabalhando} de ${v.agentes}`))),
           // Na estante cabem dezenas: ali o número só aparece no card urgente e no apontado.
           scene.esteira.caixas.filter((c) => !c.numero || (c.lugar !== "main" && (c.lugar !== "ideia" || c.urgente || hoveredKey === `caixa:${c.id}`))).map((c) =>
             h("button", {
@@ -977,6 +1000,10 @@ export function createFloor3DComponent(ctx: Context) {
               style: { position: "absolute", top: 0, left: 0, opacity: 0, border: `1px solid ${COR_ETIQUETA[c.cor]}`, borderRadius: "5px", background: "rgba(12, 14, 19, 0.92)", color: "#f5f3ee", font: "600 10.5px/1.5 inherit", fontSize: "10.5px", padding: "0 5px", cursor: "pointer", fontVariantNumeric: "tabular-nums" },
             }, c.rotulo ?? (c.numero ? `#${c.numero}` : "demo")))
         ),
+        ...painelVivo(h, {
+          esteira: scene.esteira, trabalhando: workingNowCount, comAgente: scene.board.working, equipe: tenantAgents.length, estreito, recuo: rosterOpen ? 264 : 0,
+          irPara: (id) => { const z = zona(layout, id); stageRef.current?.irPara({ x: (z.x0 + z.x1) / 2, y: 0.5, z: -2 }); },
+        }),
         // Camada de balões de chat ao vivo ancorados sobre a cabeça dos bonequinhos 3D
         h(
           "div",
