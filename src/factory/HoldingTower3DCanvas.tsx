@@ -21,6 +21,10 @@ import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "./buzz-live-telem
 import type { LiveCrewAgent } from "./FactoryBoardAndFloor";
 import { buildCustomAvatar3D, type Avatar3DHandle } from "./Avatar3DBuilder";
 import { createRenderGate } from "./render-gate";
+import { Acabamento } from "./codeden-floor/floor/acabamento";
+import { Lote, caixaRedonda } from "./codeden-floor/floor/lote";
+import { tintas, trecho, tunel } from "./codeden-floor/floor/transporte";
+import { CenarioDaTorre, ceuDaTorre } from "./torre/cenario";
 
 export interface TowerLivePacket {
   id: string;
@@ -80,6 +84,9 @@ type TowerSelection =
   | { kind: "floor"; floor: HoldingTowerFloorInfo }
   | { kind: "packet"; packet: TowerLivePacket; floor: HoldingTowerFloorInfo }
   | { kind: "agent"; agent: HoldingTowerFloorInfo["agents"][number]; floor: HoldingTowerFloorInfo };
+
+/** Caixa de canto chanfrado, no lugar da de quina viva. */
+const viva = (w: number, h: number, d: number) => caixaRedonda(w, h, d, Math.min(0.045, 0.22 * Math.min(w, h, d)), 2);
 
 const TOWER_FLOOR_H = 4.35;
 const TOWER_EXPLODE_GAP = 1.95;
@@ -346,31 +353,12 @@ function makeThinkingBubbleTexture(
   return sharpenCanvasTexture(kit.canvasTexture(c), maxAnisotropy);
 }
 
-/** Planta estilo LEGO / Voxel em blocos empilhados. */
-function buildVoxelPlantProp(kit: Kit, p: FloorPalette, matSteel: THREE.Material): THREE.Group {
-  const g = new THREE.Group();
-  const pot = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.42, 0.36, 0.42)), matSteel);
-  pot.position.y = 0.18;
-  pot.castShadow = true;
-  g.add(pot);
-
-  const trunk = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.12, 0.24, 0.12)), kit.matte([0.36, 0.24, 0.15], { roughness: 0.8 }));
-  trunk.position.y = 0.44;
-  g.add(trunk);
-
-  const leafA = kit.matte(p.lamp.green, { roughness: 0.7 });
-  const leafB = kit.matte([p.lamp.green[0] * 0.76, p.lamp.green[1] * 0.76, p.lamp.green[2] * 0.76], { roughness: 0.74 });
-  const tiers: Array<[number, number, number, number]> = [
-    [0.48, 0.2, 0.48, 0.62],
-    [0.34, 0.18, 0.34, 0.8],
-    [0.18, 0.14, 0.18, 0.94],
-  ];
-  tiers.forEach(([w, h, d, y], i) => {
-    const blk = new THREE.Mesh(kit.own(new THREE.BoxGeometry(w, h, d)), i % 2 === 0 ? leafA : leafB);
-    blk.position.y = y;
-    blk.castShadow = true;
-    g.add(blk);
-  });
+/** Planta de vaso redondo e copa em bolas. */
+function buildVoxelPlantProp(kit: Kit, p: FloorPalette, _aco: THREE.Material): THREE.Group {
+  const g = new THREE.Group(), l = new Lote(), vaso = kit.matte([0.93, 0.94, 0.95], { roughness: 0.45 }), folha = kit.matte(p.mundo.folhas[0]!, { roughness: 0.9 });
+  l.cil(vaso, 0.19, 0.4, 0, 0, 0, "y", 0.25, 28).cil(kit.matte(p.mundo.terra, { roughness: 1 }), 0.23, 0.02, 0, 0.385, 0).cil(kit.matte(p.mundo.tronco, { roughness: 1 }), 0.03, 0.35, 0, 0.4, 0, "y", 0.03, 10);
+  for (const [x, y, z, r] of [[0, 0.84, 0, 0.27], [0.15, 1.08, 0.08, 0.21], [-0.15, 1.04, -0.07, 0.21], [0, 1.27, 0, 0.17]] as const) l.bola(folha, r, x, y, z);
+  l.fechar(g, kit);
   return g;
 }
 
@@ -386,24 +374,24 @@ function buildWorkstationUnit(
 ): THREE.Group {
   const g = new THREE.Group();
 
-  const top = new THREE.Mesh(kit.own(new THREE.BoxGeometry(1.06, 0.08, 0.62)), matWood);
+  const top = new THREE.Mesh(kit.own(viva(1.06, 0.08, 0.62)), matWood);
   top.position.set(0, 0.62, 0.38);
   top.castShadow = true;
   top.receiveShadow = true;
   g.add(top);
 
   for (const lx of [-0.46, 0.46]) {
-    const leg = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.08, 0.58, 0.54)), matSteel);
+    const leg = new THREE.Mesh(kit.own(viva(0.08, 0.58, 0.54)), matSteel);
     leg.position.set(lx, 0.29, 0.38);
     leg.castShadow = true;
     g.add(leg);
   }
 
-  const stand = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.1, 0.14, 0.08)), matChrome);
+  const stand = new THREE.Mesh(kit.own(viva(0.1, 0.14, 0.08)), matChrome);
   stand.position.set(0, 0.72, 0.52);
   g.add(stand);
 
-  const bezel = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.54, 0.32, 0.06)), matSteel);
+  const bezel = new THREE.Mesh(kit.own(viva(0.54, 0.32, 0.06)), matSteel);
   bezel.position.set(0, 0.88, 0.52);
   bezel.castShadow = true;
   g.add(bezel);
@@ -413,25 +401,25 @@ function buildWorkstationUnit(
   display.rotation.y = Math.PI;
   g.add(display);
 
-  const kb = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.34, 0.025, 0.12)), matSteel);
+  const kb = new THREE.Mesh(kit.own(viva(0.34, 0.025, 0.12)), matSteel);
   kb.position.set(-0.04, 0.67, 0.28);
   g.add(kb);
 
-  const mug = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.075, 0.08, 0.075)), matPaper);
+  const mug = new THREE.Mesh(kit.own(viva(0.075, 0.08, 0.075)), matPaper);
   mug.position.set(0.36, 0.7, 0.28);
   g.add(mug);
 
-  const base = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.38, 0.05, 0.38)), matChrome);
+  const base = new THREE.Mesh(kit.own(viva(0.38, 0.05, 0.38)), matChrome);
   base.position.set(0, 0.025, -0.14);
   g.add(base);
-  const stem = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.08, 0.28, 0.08)), matSteel);
+  const stem = new THREE.Mesh(kit.own(viva(0.08, 0.28, 0.08)), matSteel);
   stem.position.set(0, 0.18, -0.14);
   g.add(stem);
-  const seat = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.44, 0.08, 0.42)), matLeather);
+  const seat = new THREE.Mesh(kit.own(viva(0.44, 0.08, 0.42)), matLeather);
   seat.position.set(0, 0.34, -0.14);
   seat.castShadow = true;
   g.add(seat);
-  const back = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.44, 0.46, 0.08)), matLeather);
+  const back = new THREE.Mesh(kit.own(viva(0.44, 0.46, 0.08)), matLeather);
   back.position.set(0, 0.58, -0.32);
   back.castShadow = true;
   g.add(back);
@@ -446,17 +434,17 @@ function buildBoardChair(
   matChrome: THREE.Material
 ): THREE.Group {
   const chair = new THREE.Group();
-  const base = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.4, 0.05, 0.4)), matChrome);
+  const base = new THREE.Mesh(kit.own(viva(0.4, 0.05, 0.4)), matChrome);
   base.position.y = 0.025;
   chair.add(base);
-  const stem = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.08, 0.3, 0.08)), matSteel);
+  const stem = new THREE.Mesh(kit.own(viva(0.08, 0.3, 0.08)), matSteel);
   stem.position.y = 0.18;
   chair.add(stem);
-  const seat = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.48, 0.09, 0.46)), matLeather);
+  const seat = new THREE.Mesh(kit.own(viva(0.48, 0.09, 0.46)), matLeather);
   seat.position.y = 0.36;
   seat.castShadow = true;
   chair.add(seat);
-  const back = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.46, 0.54, 0.09)), matLeather);
+  const back = new THREE.Mesh(kit.own(viva(0.46, 0.54, 0.09)), matLeather);
   back.position.set(0, 0.64, -0.2);
   back.castShadow = true;
   chair.add(back);
@@ -484,26 +472,26 @@ function buildMonacoDisplayTable(
   const tableL = 2.38;
   const topY = 0.56;
 
-  const top = new THREE.Mesh(kit.own(new THREE.BoxGeometry(tableW, 0.065, tableL)), matWood);
+  const top = new THREE.Mesh(kit.own(viva(tableW, 0.065, tableL)), matWood);
   top.position.set(0, topY, 0);
   top.castShadow = true;
   top.receiveShadow = true;
   g.add(top);
 
   // Friso dourado Mônaco na borda frontal (+X, voltada para a mesa do Conselho)
-  const goldBar = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.025, 0.032, tableL + 0.01)), matAccent);
+  const goldBar = new THREE.Mesh(kit.own(viva(0.025, 0.032, tableL + 0.01)), matAccent);
   goldBar.position.set(tableW / 2 + 0.005, topY, 0);
   g.add(goldBar);
 
   // Prateleira inferior + 4 pernas esguias de aço escuro
-  const shelf = new THREE.Mesh(kit.own(new THREE.BoxGeometry(tableW - 0.14, 0.035, tableL - 0.2)), matSteel);
+  const shelf = new THREE.Mesh(kit.own(viva(tableW - 0.14, 0.035, tableL - 0.2)), matSteel);
   shelf.position.set(0, 0.2, 0);
   shelf.receiveShadow = true;
   g.add(shelf);
 
   for (const lx of [-tableW / 2 + 0.07, tableW / 2 - 0.07]) {
     for (const lz of [-tableL / 2 + 0.1, tableL / 2 - 0.1]) {
-      const leg = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.06, topY - 0.03, 0.06)), matSteel);
+      const leg = new THREE.Mesh(kit.own(viva(0.06, topY - 0.03, 0.06)), matSteel);
       leg.position.set(lx, (topY - 0.03) / 2, lz);
       leg.castShadow = true;
       g.add(leg);
@@ -515,7 +503,7 @@ function buildMonacoDisplayTable(
   const matGold = kit.matte([0.96, 0.78, 0.2], { roughness: 0.25, metalness: 0.55 });
 
   // ── 1. CAPACETE INSPIRADO NO AYRTON SENNA (PRÍNCIPE DE MÔNACO) ──
-  const sennaPed = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.36, 0.055, 0.36)), matBlack);
+  const sennaPed = new THREE.Mesh(kit.own(viva(0.36, 0.055, 0.36)), matBlack);
   sennaPed.position.set(0.02, topY + 0.06, -0.74);
   sennaPed.castShadow = true;
   g.add(sennaPed);
@@ -534,22 +522,22 @@ function buildMonacoDisplayTable(
     })
   );
 
-  const hShell = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.25, 0.23, 0.25)), matSennaYellow);
+  const hShell = new THREE.Mesh(kit.own(viva(0.25, 0.23, 0.25)), matSennaYellow);
   hShell.castShadow = true;
   sennaHelmet.add(hShell);
-  const hCrown = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.21, 0.045, 0.21)), matSennaYellow);
+  const hCrown = new THREE.Mesh(kit.own(viva(0.21, 0.045, 0.21)), matSennaYellow);
   hCrown.position.y = 0.135;
   sennaHelmet.add(hCrown);
-  const hStripeGreen = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.262, 0.032, 0.262)), matSennaGreen);
+  const hStripeGreen = new THREE.Mesh(kit.own(viva(0.262, 0.032, 0.262)), matSennaGreen);
   hStripeGreen.position.y = 0.025;
   sennaHelmet.add(hStripeGreen);
-  const hStripeBlue = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.262, 0.03, 0.262)), matSennaBlue);
+  const hStripeBlue = new THREE.Mesh(kit.own(viva(0.262, 0.03, 0.262)), matSennaBlue);
   hStripeBlue.position.y = -0.015;
   sennaHelmet.add(hStripeBlue);
-  const hVisor = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.045, 0.088, 0.195)), matVisor);
+  const hVisor = new THREE.Mesh(kit.own(viva(0.045, 0.088, 0.195)), matVisor);
   hVisor.position.set(0.118, 0.018, 0);
   sennaHelmet.add(hVisor);
-  const hChin = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.05, 0.055, 0.22)), matSennaYellow);
+  const hChin = new THREE.Mesh(kit.own(viva(0.05, 0.055, 0.22)), matSennaYellow);
   hChin.position.set(0.112, -0.072, 0);
   sennaHelmet.add(hChin);
   g.add(sennaHelmet);
@@ -560,28 +548,28 @@ function buildMonacoDisplayTable(
   f1.rotation.y = 0.26;
   const matF1Red = kit.matte([0.86, 0.15, 0.15], { roughness: 0.26, metalness: 0.18 });
 
-  const f1Body = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.17, 0.075, 0.44)), matF1Red);
+  const f1Body = new THREE.Mesh(kit.own(viva(0.17, 0.075, 0.44)), matF1Red);
   f1Body.position.set(0, 0.068, 0);
   f1Body.castShadow = true;
   f1.add(f1Body);
-  const f1WhiteCover = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.13, 0.06, 0.22)), matWhite);
+  const f1WhiteCover = new THREE.Mesh(kit.own(viva(0.13, 0.06, 0.22)), matWhite);
   f1WhiteCover.position.set(0, 0.11, -0.05);
   f1.add(f1WhiteCover);
-  const f1Nose = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.095, 0.05, 0.2)), matF1Red);
+  const f1Nose = new THREE.Mesh(kit.own(viva(0.095, 0.05, 0.2)), matF1Red);
   f1Nose.position.set(0, 0.058, 0.28);
   f1.add(f1Nose);
-  const f1FrontWing = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.32, 0.022, 0.085)), matWhite);
+  const f1FrontWing = new THREE.Mesh(kit.own(viva(0.32, 0.022, 0.085)), matWhite);
   f1FrontWing.position.set(0, 0.038, 0.34);
   f1.add(f1FrontWing);
-  const f1RearWing = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.3, 0.026, 0.08)), matF1Red);
+  const f1RearWing = new THREE.Mesh(kit.own(viva(0.3, 0.026, 0.08)), matF1Red);
   f1RearWing.position.set(0, 0.175, -0.22);
   f1.add(f1RearWing);
   for (const sx of [-0.145, 0.145]) {
-    const endplate = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.02, 0.12, 0.1)), matWhite);
+    const endplate = new THREE.Mesh(kit.own(viva(0.02, 0.12, 0.1)), matWhite);
     endplate.position.set(sx, 0.13, -0.22);
     f1.add(endplate);
   }
-  const f1Cockpit = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.09, 0.04, 0.11)), matBlack);
+  const f1Cockpit = new THREE.Mesh(kit.own(viva(0.09, 0.04, 0.11)), matBlack);
   f1Cockpit.position.set(0, 0.115, 0.05);
   f1.add(f1Cockpit);
   for (const [wx, wz] of [
@@ -590,7 +578,7 @@ function buildMonacoDisplayTable(
     [-0.15, -0.17],
     [0.15, -0.17],
   ]) {
-    const wheel = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.07, 0.095, 0.11)), matBlack);
+    const wheel = new THREE.Mesh(kit.own(viva(0.07, 0.095, 0.11)), matBlack);
     wheel.position.set(wx, 0.048, wz);
     wheel.castShadow = true;
     f1.add(wheel);
@@ -611,37 +599,37 @@ function buildMonacoDisplayTable(
       metalness: 0.05,
     })
   );
-  const seaBase = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.42, 0.04, 0.74)), matSea);
+  const seaBase = new THREE.Mesh(kit.own(viva(0.42, 0.04, 0.74)), matSea);
   seaBase.position.y = 0.02;
   yacht.add(seaBase);
 
-  const hullMain = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.24, 0.095, 0.54)), matWhite);
+  const hullMain = new THREE.Mesh(kit.own(viva(0.24, 0.095, 0.54)), matWhite);
   hullMain.position.set(0, 0.088, -0.04);
   hullMain.castShadow = true;
   yacht.add(hullMain);
-  const hullBow = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.15, 0.085, 0.18)), matWhite);
+  const hullBow = new THREE.Mesh(kit.own(viva(0.15, 0.085, 0.18)), matWhite);
   hullBow.position.set(0, 0.092, 0.27);
   yacht.add(hullBow);
-  const teakDeck = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.21, 0.02, 0.48)), matWood);
+  const teakDeck = new THREE.Mesh(kit.own(viva(0.21, 0.02, 0.48)), matWood);
   teakDeck.position.set(0, 0.14, -0.02);
   yacht.add(teakDeck);
-  const cabinGlass = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.18, 0.075, 0.28)), matVisor);
+  const cabinGlass = new THREE.Mesh(kit.own(viva(0.18, 0.075, 0.28)), matVisor);
   cabinGlass.position.set(0, 0.185, -0.03);
   yacht.add(cabinGlass);
-  const flybridge = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.2, 0.03, 0.26)), matWhite);
+  const flybridge = new THREE.Mesh(kit.own(viva(0.2, 0.03, 0.26)), matWhite);
   flybridge.position.set(0, 0.235, -0.04);
   yacht.add(flybridge);
-  const mast = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.025, 0.1, 0.025)), matGold);
+  const mast = new THREE.Mesh(kit.own(viva(0.025, 0.1, 0.025)), matGold);
   mast.position.set(0, 0.295, -0.06);
   yacht.add(mast);
-  const radar = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.11, 0.018, 0.025)), matChrome);
+  const radar = new THREE.Mesh(kit.own(viva(0.11, 0.018, 0.025)), matChrome);
   radar.position.set(0, 0.34, -0.06);
   yacht.add(radar);
   g.add(yacht);
 
   // Hitbox invisível para clicar na Mesa Mônaco e abrir a linha da Holding no telão 5F
   const hitMesh = new THREE.Mesh(
-    kit.own(new THREE.BoxGeometry(1.05, 1.05, 2.55)),
+    kit.own(viva(1.05, 1.05, 2.55)),
     kit.own(new THREE.MeshBasicMaterial({ visible: false }))
   );
   hitMesh.position.set(0, 0.54, 0);
@@ -1016,21 +1004,18 @@ export function createHoldingTower3DComponent(ctx: Context) {
       const container = mountRef.current;
       if (!container) return;
 
-      const palette = readPalette();
-      const kit = new Kit();
+      const palette = readPalette(undefined, darkFactoryMode);
+      const kit = new Kit(), tinta = tintas(palette, kit);
       const width = Math.max(320, container.clientWidth || 780);
       const height = Math.max(320, container.clientHeight || 540);
 
-      const bgHex = darkFactoryMode ? 0x0a0b0f : 0xeef2f7;
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(bgHex);
-      // Profundidade atmosférica sutil de maquete física de estúdio
-      scene.fog = new THREE.FogExp2(bgHex, 0.0065);
+      scene.background = kit.own(ceuDaTorre(palette));
 
       const FLOOR_H = TOWER_FLOOR_H;
       const totalH = floors.length * FLOOR_H;
       const defaultCenterY = Math.max(2.6, totalH * 0.46);
-      const defaultFrustum = Math.max(14.0, totalH * 1.12);
+      const defaultFrustum = Math.max(16.0, totalH * 1.36);
 
       const savedCam = cameraStateRef.current;
       let theta = savedCam.initialized ? savedCam.theta : 0.66;
@@ -1093,12 +1078,12 @@ export function createHoldingTower3DComponent(ctx: Context) {
         kit.dispose();
         return;
       }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
       renderer.setSize(width, height);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = darkFactoryMode ? 1.24 : 1.05;
+      renderer.toneMappingExposure = palette.light.exposicao;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       container.innerHTML = "";
       container.appendChild(renderer.domElement);
@@ -1109,44 +1094,41 @@ export function createHoldingTower3DComponent(ctx: Context) {
       const envScene = new RoomEnvironment();
       const envRT = pmremGenerator.fromScene(envScene, 0.04);
       scene.environment = envRT.texture;
-      (scene as any).environmentIntensity = darkFactoryMode ? 0.32 : 0.8;
+      (scene as any).environmentIntensity = 0.14;
       envScene.dispose();
 
       const lights = new Lights();
       scene.add(lights.hemi, lights.sun, lights.sun.target);
-      lights.set([{ x0: -7.5, x1: 7.5, y0: 0, y1: totalH + 2, z0: -5, z1: 5 }], palette, false);
-      lights.hemi.intensity = darkFactoryMode ? 0.88 : 1.1;
-      lights.sun.shadow.bias = -0.0005;
-      lights.sun.shadow.normalBias = 0.02;
+      lights.set([{ x0: -13, x1: 13.4, y0: -0.4, y1: totalH + 2, z0: -10.6, z1: 11 }], palette, false);
+      lights.sun.shadow.bias = -0.0008;
+      lights.sun.shadow.normalBias = 0.055;
 
-      if (!darkFactoryMode) {
-        const dayFill = new THREE.DirectionalLight(0xffffff, 0.85);
-        dayFill.position.set(-10, 20, 12);
-        scene.add(dayFill);
-      } else {
-        const frontFill = new THREE.DirectionalLight(0xf1f5f9, 0.28);
-        frontFill.position.set(12, totalH * 0.55, 16);
-        scene.add(frontFill);
-      }
+      const frontFill = new THREE.DirectionalLight(0xdbe6ff, darkFactoryMode ? 0.4 : 0.3);
+      frontFill.position.set(12, totalH * 0.55, 16);
+      scene.add(frontFill);
+      const cenario = new CenarioDaTorre(palette, kit, tinta, 11.8, 7, totalH, darkFactoryMode);
+      scene.add(cenario.grupo);
+      const acabamento = new Acabamento(renderer, scene, camera, 0.62);
+      acabamento.tamanho(width, height, renderer.getPixelRatio());
 
       // Mesma paleta grafite/carvão da Fábrica 3D (palette.wall / palette.floor) para identidade visual unificada
-      const factoryWallRgb: Rgb = darkFactoryMode ? palette.wall : [0.89, 0.91, 0.94];
-      const factoryFloorRgb: Rgb = darkFactoryMode ? palette.floor : [0.46, 0.49, 0.54];
-      const matPodium = kit.matte(darkFactoryMode ? [0.08, 0.085, 0.095] : [0.72, 0.75, 0.8], { roughness: 0.88 });
-      const matSlab = kit.matte(darkFactoryMode ? factoryFloorRgb : [0.83, 0.85, 0.89], { roughness: 0.84 });
-      const matFloorWood = kit.matte(darkFactoryMode ? [0.24, 0.2, 0.16] : [0.68, 0.57, 0.44], { roughness: 0.74 });
+      const factoryWallRgb: Rgb = palette.wall;
+      const factoryFloorRgb: Rgb = palette.floor;
+      const matPodium = kit.matte([0.88, 0.89, 0.91], { roughness: 0.7 });
+      const matSlab = kit.matte([0.9, 0.91, 0.93], { roughness: 0.6 });
+      const matFloorWood = kit.matte(palette.desk, { roughness: 0.6 });
       const matFloorSlate = kit.matte(factoryFloorRgb, { roughness: 0.88 });
       const matWall = kit.matte(factoryWallRgb, { roughness: 0.88 });
       const matSteel = kit.matte(palette.steel, { roughness: 0.36, metalness: 0.55 });
       const matChrome = kit.matte(palette.chrome, { roughness: 0.18, metalness: 0.82 });
-      const matWood = kit.matte(palette.wood, { roughness: 0.55 });
+      const matWood = kit.matte([0.92, 0.93, 0.94], { roughness: 0.42 }), matMadeira = kit.matte(palette.wood, { roughness: 0.5 });
       const matLeather = kit.matte(darkFactoryMode ? [0.16, 0.18, 0.24] : [0.28, 0.31, 0.38], { roughness: 0.68 });
       const matPaper = kit.matte(palette.paper, { roughness: 0.42 });
       const matGlass = kit.own(
         new THREE.MeshPhysicalMaterial({
           color: darkFactoryMode ? 0x7dd3fc : 0x3b82f6,
           transparent: true,
-          opacity: darkFactoryMode ? 0.16 : 0.22,
+          opacity: 0.16,
           roughness: 0.06,
           metalness: 0.08,
           reflectivity: 0.9,
@@ -1156,31 +1138,16 @@ export function createHoldingTower3DComponent(ctx: Context) {
       const floorW = 11.8;
       const floorD = 7.0;
 
-      // ── PÓDIO BASEPLATE LEGO ARCHITECTURE (InstancedMesh = 1 draw call) ──
-      const podium = new THREE.Mesh(kit.own(new THREE.BoxGeometry(floorW + 1.2, 0.55, floorD + 1.2)), matPodium);
-      podium.position.set(0, -0.54, 0);
-      podium.receiveShadow = true;
+      // ── PÓDIO ──
+      const podium = new THREE.Mesh(kit.own(caixaRedonda(floorW + 0.9, 0.24, floorD + 0.9, 0.06)), matPodium);
+      podium.position.set(0, -0.26, 0);
+      podium.receiveShadow = podium.castShadow = true;
       scene.add(podium);
-
-      const studPositions: number[] = [];
-      for (let sx = -floorW / 2 - 0.3; sx <= floorW / 2 + 0.31; sx += 0.62) {
-        studPositions.push(sx);
-      }
-      const studGeo = kit.own(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12));
-      const studInstanced = new THREE.InstancedMesh(studGeo, matPodium, studPositions.length);
-      const dummyStud = new THREE.Object3D();
-      studPositions.forEach((sx, i) => {
-        dummyStud.position.set(sx, -0.23, floorD / 2 + 0.32);
-        dummyStud.updateMatrix();
-        studInstanced.setMatrixAt(i, dummyStud.matrix);
-      });
-      studInstanced.instanceMatrix.needsUpdate = true;
-      scene.add(studInstanced);
 
       // ── ELEVADOR PANORÂMICO DE DADOS ──
       const shaftX = -4.9;
       const shaftZ = -2.45;
-      const shaft = new THREE.Mesh(kit.own(new THREE.BoxGeometry(1.1, totalH + 0.5, 1.1)), matGlass);
+      const shaft = new THREE.Mesh(kit.own(viva(1.1, totalH + 0.5, 1.1)), matGlass);
       shaft.position.set(shaftX, totalH / 2, shaftZ);
       scene.add(shaft);
 
@@ -1194,13 +1161,13 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
       // Cápsula dedicada do modo Simulação no elevador panorâmico (4F Conselho <-> Andar alvo)
       const demoElevGroup = new THREE.Group();
-      const demoElevFrame = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.72, 0.38, 0.72)), matSteel);
+      const demoElevFrame = new THREE.Mesh(kit.own(viva(0.72, 0.38, 0.72)), matSteel);
       const demoElevCoreMat = kit.matte(palette.accent.reviewer, {
         roughness: 0.2,
         emissive: colour(palette.accent.reviewer),
         emissiveIntensity: 1.1,
       });
-      const demoElevCore = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.56, 0.26, 0.56)), demoElevCoreMat);
+      const demoElevCore = new THREE.Mesh(kit.own(viva(0.56, 0.26, 0.56)), demoElevCoreMat);
       demoElevGroup.add(demoElevFrame, demoElevCore);
       demoElevGroup.visible = false;
       demoElevGroup.position.set(shaftX, 0, shaftZ);
@@ -1254,10 +1221,10 @@ export function createHoldingTower3DComponent(ctx: Context) {
         realElevatorEvents.slice(0, 6).forEach((ev, i) => {
           const capRgb = stageColorRgb(ev.packet.stage, palette);
           const capGroup = new THREE.Group();
-          const frame = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.68, 0.34, 0.68)), matSteel);
+          const frame = new THREE.Mesh(kit.own(viva(0.68, 0.34, 0.68)), matSteel);
           capGroup.add(frame);
           const core = new THREE.Mesh(
-            kit.own(new THREE.BoxGeometry(0.54, 0.24, 0.54)),
+            kit.own(viva(0.54, 0.24, 0.54)),
             kit.matte(capRgb, { roughness: 0.2, emissive: colour(capRgb), emissiveIntensity: 0.9 })
           );
           capGroup.add(core);
@@ -1280,13 +1247,13 @@ export function createHoldingTower3DComponent(ctx: Context) {
       } else {
         const activeIdx = Math.max(0, floors.findIndex((f) => f.slug === props.activeTenant));
         const cabin = new THREE.Mesh(
-          kit.own(new THREE.BoxGeometry(0.76, 0.9, 0.76)),
+          kit.own(viva(0.76, 0.9, 0.76)),
           kit.matte(palette.steel, { roughness: 0.35, metalness: 0.5 })
         );
         cabin.position.set(shaftX, activeIdx * FLOOR_H + 0.52, shaftZ);
         scene.add(cabin);
         const cabinLight = new THREE.Mesh(
-          kit.own(new THREE.BoxGeometry(0.64, 0.08, 0.64)),
+          kit.own(viva(0.64, 0.08, 0.64)),
           kit.matte(palette.lane, { roughness: 0.2, emissive: colour(palette.lane), emissiveIntensity: 0.75 })
         );
         cabinLight.position.set(shaftX, activeIdx * FLOOR_H + 0.94, shaftZ);
@@ -1335,7 +1302,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         thinkingSprites.push({ sprite, baseY: y, phase });
       };
       const linhas: LinhaDoAndar[] = [], semMovimento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      const alvoGeo = kit.own(new THREE.BoxGeometry(0.36, 0.34, 0.36)), alvoMat = kit.own(new THREE.MeshBasicMaterial({ visible: false }));
+      const alvoGeo = kit.own(viva(0.36, 0.34, 0.36)), alvoMat = kit.own(new THREE.MeshBasicMaterial({ visible: false }));
       const warningBeacons: Array<{ mesh: THREE.Mesh; phase: number }> = [];
       const rackLeds: THREE.Mesh[] = [];
       const holoCores: THREE.Object3D[] = [];
@@ -1345,8 +1312,8 @@ export function createHoldingTower3DComponent(ctx: Context) {
       let demoConfetti: { mesh: THREE.InstancedMesh; baseX: number; baseY: number; baseZ: number } | null = null;
       const CONFETTI_COUNT = 16;
 
-      const sharedSlabGeo = kit.own(new THREE.BoxGeometry(floorW, 0.28, floorD));
-      const sharedSlabEdgesGeo = kit.own(new THREE.EdgesGeometry(sharedSlabGeo));
+      const sharedSlabGeo = kit.own(viva(floorW, 0.28, floorD));
+      const sharedSlabEdgesGeo = kit.own(new THREE.EdgesGeometry(kit.own(new THREE.BoxGeometry(floorW, 0.28, floorD))));
 
       floors.forEach((floor, fIdx) => {
         const y0 = fIdx * FLOOR_H;
@@ -1404,30 +1371,30 @@ export function createHoldingTower3DComponent(ctx: Context) {
         };
         floorEntries.push(floorEntry);
 
-        const trimFront = new THREE.Mesh(kit.own(new THREE.BoxGeometry(floorW + 0.05, 0.075, 0.08)), matAccent);
+        const trimFront = new THREE.Mesh(kit.own(viva(floorW + 0.05, 0.05, 0.05)), matAccent);
         trimFront.position.set(0, -0.02, floorD / 2);
         floorGroup.add(trimFront);
 
-        const trimRight = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.08, 0.075, floorD + 0.05)), matAccent);
+        const trimRight = new THREE.Mesh(kit.own(viva(0.08, 0.075, floorD + 0.05)), matAccent);
         trimRight.position.set(floorW / 2, -0.02, 0);
         floorGroup.add(trimRight);
 
         const wallH = FLOOR_H - 0.3;
-        const backWall = new THREE.Mesh(kit.own(new THREE.BoxGeometry(floorW, wallH, 0.2)), matWall);
+        const backWall = new THREE.Mesh(kit.own(viva(floorW, wallH, 0.2)), matWall);
         backWall.position.set(0, wallH / 2, -floorD / 2 + 0.1);
         backWall.receiveShadow = true;
         floorGroup.add(backWall);
 
-        const leftWall = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.2, wallH, floorD)), matWall);
+        const leftWall = new THREE.Mesh(kit.own(viva(0.2, wallH, floorD)), matWall);
         leftWall.position.set(-floorW / 2 + 0.1, wallH / 2, 0);
         leftWall.receiveShadow = true;
         floorGroup.add(leftWall);
 
-        const backCap = new THREE.Mesh(kit.own(new THREE.BoxGeometry(floorW + 0.04, 0.06, 0.24)), matSteel);
+        const backCap = new THREE.Mesh(kit.own(viva(floorW + 0.04, 0.06, 0.24)), matSteel);
         backCap.position.set(0, wallH + 0.01, -floorD / 2 + 0.1);
         floorGroup.add(backCap);
 
-        const rightGlass = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.05, wallH - 0.15, 3.4)), matGlass);
+        const rightGlass = new THREE.Mesh(kit.own(viva(0.05, wallH - 0.15, 3.4)), matGlass);
         rightGlass.position.set(floorW / 2 - 0.12, wallH / 2, -1.65);
         floorGroup.add(rightGlass);
 
@@ -1437,7 +1404,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
           [floorW / 2 - 0.14, floorD / 2 - 0.14],
           [-floorW / 2 + 0.14, floorD / 2 - 0.14],
         ]) {
-          const col = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.16, wallH, 0.16)), matSteel);
+          const col = new THREE.Mesh(kit.own(viva(0.16, wallH, 0.16)), matSteel);
           col.position.set(px, wallH / 2, pz);
           col.castShadow = true;
           floorGroup.add(col);
@@ -1453,7 +1420,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
         // Posiciona o telão com folga generosa abaixo da laje do andar superior (sem corte na vista isométrica)
         const screenY = Math.min(2.12, wallH - 1.85);
-        const screenBezel = new THREE.Mesh(kit.own(new THREE.BoxGeometry(4.35, 1.2, 0.1)), kit.matte(palette.sign, { roughness: 0.45 }));
+        const screenBezel = new THREE.Mesh(kit.own(viva(4.35, 1.2, 0.1)), kit.matte(palette.sign, { roughness: 0.45 }));
         screenBezel.position.set(0.95, screenY, -floorD / 2 + 0.22);
         screenBezel.castShadow = true;
         floorGroup.add(screenBezel);
@@ -1508,7 +1475,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
         if (floor.errorCount > 0) {
           const beacon = new THREE.Mesh(
-            kit.own(new THREE.BoxGeometry(0.24, 0.26, 0.24)),
+            kit.own(viva(0.24, 0.26, 0.24)),
             kit.matte([0.98, 0.24, 0.28], { roughness: 0.2, emissive: 0xef4444, emissiveIntensity: 1.2 })
           );
           beacon.position.set(floorW / 2 - 0.7, 0.14, floorD / 2 - 0.65);
@@ -1522,7 +1489,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
         if (floor.isBoard) {
           // Mesa baixa expositora "Missão Mônaco" na lateral esquerda (zona equivalente ao rack dos demais andares)
-          const monacoDisplay = buildMonacoDisplayTable(kit, matWood, matSteel, matChrome, matAccent, darkFactoryMode);
+          const monacoDisplay = buildMonacoDisplayTable(kit, matMadeira, matSteel, matChrome, matAccent, darkFactoryMode);
           monacoDisplay.group.position.set(-4.72, 0, 0.82);
           floorGroup.add(monacoDisplay.group);
           hitTargets.push(monacoDisplay.hitMesh);
@@ -1533,7 +1500,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
           });
 
           const rug = new THREE.Mesh(
-            kit.own(new THREE.BoxGeometry(8.2, 0.025, 4.7)),
+            kit.own(viva(8.2, 0.025, 4.7)),
             kit.matte(darkFactoryMode ? [0.19, 0.21, 0.28] : [0.84, 0.83, 0.8], { roughness: 0.95 })
           );
           rug.position.set(0.6, 0.012, 0.25);
@@ -1541,28 +1508,28 @@ export function createHoldingTower3DComponent(ctx: Context) {
           floorGroup.add(rug);
 
           for (const rz of [-2.1, 2.6]) {
-            const rugLine = new THREE.Mesh(kit.own(new THREE.BoxGeometry(8.24, 0.016, 0.045)), matAccent);
+            const rugLine = new THREE.Mesh(kit.own(viva(8.24, 0.016, 0.045)), matAccent);
             rugLine.position.set(0.6, 0.024, rz);
             floorGroup.add(rugLine);
           }
 
-          const tableFrame = new THREE.Mesh(kit.own(new THREE.BoxGeometry(4.9, 0.08, 2.08)), matSteel);
+          const tableFrame = new THREE.Mesh(kit.own(viva(4.9, 0.08, 2.08)), matSteel);
           tableFrame.position.set(0.6, 0.72, 0.25);
           tableFrame.castShadow = true;
           floorGroup.add(tableFrame);
 
-          const tableTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(4.76, 0.07, 1.94)), matWood);
+          const tableTop = new THREE.Mesh(kit.own(viva(4.76, 0.07, 1.94)), matMadeira);
           tableTop.position.set(0.6, 0.79, 0.25);
           tableTop.castShadow = true;
           tableTop.receiveShadow = true;
           floorGroup.add(tableTop);
 
-          const inlay = new THREE.Mesh(kit.own(new THREE.BoxGeometry(3.1, 0.015, 0.07)), matAccent);
+          const inlay = new THREE.Mesh(kit.own(viva(3.1, 0.015, 0.07)), matAccent);
           inlay.position.set(0.6, 0.835, 0.25);
           floorGroup.add(inlay);
 
           for (const lx of [-0.95, 2.15]) {
-            const ped = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.22, 0.68, 0.95)), matSteel);
+            const ped = new THREE.Mesh(kit.own(viva(0.22, 0.68, 0.95)), matSteel);
             ped.position.set(lx, 0.34, 0.25);
             ped.castShadow = true;
             floorGroup.add(ped);
@@ -1616,7 +1583,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
             seatWrap.add(av.root);
             floorGroup.add(seatWrap);
 
-            const lap = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.36, 0.025, 0.24)), matSteel);
+            const lap = new THREE.Mesh(kit.own(viva(0.36, 0.025, 0.24)), matSteel);
             lap.position.set(...slot.lap);
             lap.rotation.y = slot.rotY;
             floorGroup.add(lap);
@@ -1638,7 +1605,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
               attachThinkingBubble(floorGroup, slot.pos[0], 1.78, slot.pos[2], ag.status, idx * 1.15);
             }
 
-            const aHit = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.85, 1.35, 0.85)), kit.own(new THREE.MeshBasicMaterial({ visible: false })));
+            const aHit = new THREE.Mesh(kit.own(viva(0.85, 1.35, 0.85)), kit.own(new THREE.MeshBasicMaterial({ visible: false })));
             aHit.position.set(0, 0.68, 0);
             seatWrap.add(aHit);
             hitTargets.push(aHit);
@@ -1651,18 +1618,18 @@ export function createHoldingTower3DComponent(ctx: Context) {
           });
         } else if (floor.estagio === "planejado" && floor.agents.length <= 2) {
           const blueprintFloor = new THREE.Mesh(
-            kit.own(new THREE.BoxGeometry(8.8, 0.025, 4.8)),
+            kit.own(viva(8.8, 0.025, 4.8)),
             kit.matte(darkFactoryMode ? [0.12, 0.17, 0.28] : [0.76, 0.83, 0.94], { roughness: 0.9 })
           );
           blueprintFloor.position.set(0.6, 0.012, 0.25);
           floorGroup.add(blueprintFloor);
 
-          const draftTable = new THREE.Mesh(kit.own(new THREE.BoxGeometry(2.6, 0.08, 1.3)), matWood);
+          const draftTable = new THREE.Mesh(kit.own(viva(2.6, 0.08, 1.3)), matWood);
           draftTable.position.set(0.4, 0.72, 0.1);
           draftTable.castShadow = true;
           floorGroup.add(draftTable);
           for (const lx of [-1.05, 1.05]) {
-            const leg = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.1, 0.7, 1.1)), matSteel);
+            const leg = new THREE.Mesh(kit.own(viva(0.1, 0.7, 1.1)), matSteel);
             leg.position.set(0.4 + lx, 0.35, 0.1);
             floorGroup.add(leg);
           }
@@ -1679,27 +1646,27 @@ export function createHoldingTower3DComponent(ctx: Context) {
             avatars.push({ handle: av, phase: fIdx * 1.4 + idx, working: false, error: false, floorIndex: fIdx });
           });
         } else {
-          const workZone = new THREE.Mesh(kit.own(new THREE.BoxGeometry(9.2, 0.022, 3.0)), matFloorWood);
+          const workZone = new THREE.Mesh(kit.own(viva(9.2, 0.022, 3.0)), matFloorWood);
           workZone.position.set(0.85, 0.011, -1.1);
           workZone.receiveShadow = true;
           floorGroup.add(workZone);
 
-          const beltZone = new THREE.Mesh(kit.own(new THREE.BoxGeometry(9.2, 0.022, 2.3)), matFloorSlate);
+          const beltZone = new THREE.Mesh(kit.own(viva(9.2, 0.022, 2.3)), matFloorSlate);
           beltZone.position.set(0.85, 0.011, 1.85);
           beltZone.receiveShadow = true;
           floorGroup.add(beltZone);
 
-          const dividerLine = new THREE.Mesh(kit.own(new THREE.BoxGeometry(9.2, 0.016, 0.05)), matAccent);
+          const dividerLine = new THREE.Mesh(kit.own(viva(9.2, 0.016, 0.05)), matAccent);
           dividerLine.position.set(0.85, 0.024, 0.52);
           floorGroup.add(dividerLine);
 
-          const rack = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.75, 1.7, 0.7)), matSteel);
+          const rack = new THREE.Mesh(kit.own(viva(0.75, 1.7, 0.7)), matSteel);
           rack.position.set(-4.85, 0.85, 0.65);
           rack.castShadow = true;
           floorGroup.add(rack);
           for (let r = 0; r < 5; r += 1) {
             const led = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.45, 0.036, 0.02)),
+              kit.own(viva(0.45, 0.036, 0.02)),
               kit.own(new THREE.MeshBasicMaterial({ color: r % 2 === 0 ? 0x38bdf8 : 0x34d399 }))
             );
             led.position.set(-4.85, 0.35 + r * 0.27, 1.01);
@@ -1707,17 +1674,11 @@ export function createHoldingTower3DComponent(ctx: Context) {
             rackLeds.push(led);
           }
 
-          const belt = new THREE.Mesh(kit.own(new THREE.BoxGeometry(8.2, 0.14, 0.92)), matSteel);
-          belt.position.set(0.85, 0.18, 1.9);
-          belt.receiveShadow = true;
-          belt.castShadow = true;
-          floorGroup.add(belt);
-
-          for (const rz of [1.42, 2.38]) {
-            const rail = new THREE.Mesh(kit.own(new THREE.BoxGeometry(8.26, 0.04, 0.045)), matAccent);
-            rail.position.set(0.85, 0.27, rz);
-            floorGroup.add(rail);
-          }
+          const obra = new Lote();
+          obra.em(0.85, 1.9);
+          trecho(obra, tinta, 8.5, 0.92, tinta.borracha, 0.25);
+          if (floor.linha) { obra.em(xDaEstacao(5), 1.9, Math.PI / 2); tunel(obra, tinta, false, null); }
+          obra.fechar(floorGroup, kit);
 
           // Semáforo de CI + Portal de Entrega (SHIP) na ponta direita da esteira (unificado com a Fábrica 3D)
           const ciState: "green" | "amber" | "red" | "off" =
@@ -1730,11 +1691,11 @@ export function createHoldingTower3DComponent(ctx: Context) {
 
           const portalFrame = new THREE.Group();
           portalFrame.position.set(5.05, 0, 1.9);
-          const pLeft = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.12, 0.98, 0.12)), matSteel);
+          const pLeft = new THREE.Mesh(kit.own(viva(0.12, 0.98, 0.12)), matSteel);
           pLeft.position.set(0, 0.49, -0.52);
-          const pRight = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.12, 0.98, 0.12)), matSteel);
+          const pRight = new THREE.Mesh(kit.own(viva(0.12, 0.98, 0.12)), matSteel);
           pRight.position.set(0, 0.49, 0.52);
-          const pTop = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.14, 0.12, 1.18)), matSteel);
+          const pTop = new THREE.Mesh(kit.own(viva(0.14, 0.12, 1.18)), matSteel);
           pTop.position.set(0, 0.98, 0);
           const portalMat = kit.own(
             new THREE.MeshStandardMaterial({
@@ -1744,7 +1705,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
               roughness: 0.25,
             })
           );
-          const pStrip = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.16, 0.05, 1.02)), portalMat);
+          const pStrip = new THREE.Mesh(kit.own(viva(0.16, 0.05, 1.02)), portalMat);
           pStrip.position.set(0, 0.9, 0);
           portalFrame.add(pLeft, pRight, pTop, pStrip);
           floorGroup.add(portalFrame);
@@ -1770,11 +1731,11 @@ export function createHoldingTower3DComponent(ctx: Context) {
           if (fIdx === demoTargetFloorIdx) {
             const dPkt = new THREE.Group();
             const dCrate = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.6, 0.3, 0.5)),
+              kit.own(viva(0.6, 0.3, 0.5)),
               kit.matte([0.2, 0.24, 0.32], { roughness: 0.4 })
             );
             const dStripe = new THREE.Mesh(
-              kit.own(new THREE.BoxGeometry(0.62, 0.07, 0.52)),
+              kit.own(viva(0.62, 0.07, 0.52)),
               kit.matte(palette.lamp.green, { roughness: 0.2, emissive: colour(palette.lamp.green), emissiveIntensity: 1.0 })
             );
             dStripe.position.y = 0.15;
@@ -1785,7 +1746,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
             demoBeltPacket = dPkt;
 
             // Confete minimalista em InstancedMesh (1 único draw call) na saída SHIP
-            const confGeo = kit.own(new THREE.BoxGeometry(0.08, 0.08, 0.02));
+            const confGeo = kit.own(viva(0.08, 0.08, 0.02));
             const confMat = kit.own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
             const confMesh = new THREE.InstancedMesh(confGeo, confMat, CONFETTI_COUNT);
             const confColors = [0x34d399, 0x60a5fa, 0xfbbf24, 0xf472b6];
@@ -1841,7 +1802,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
               attachThinkingBubble(floorGroup, dx, 1.72 * (useTwoRows ? 0.88 : 1), dz - 0.14 * unitScale, ag.status, fIdx * 1.9 + idx * 0.7);
             }
 
-            const aHit = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.8, 1.35, 0.8)), kit.own(new THREE.MeshBasicMaterial({ visible: false })));
+            const aHit = new THREE.Mesh(kit.own(viva(0.8, 1.35, 0.8)), kit.own(new THREE.MeshBasicMaterial({ visible: false })));
             aHit.position.set(dx, 0.68, dz - 0.14 * unitScale);
             floorGroup.add(aHit);
             hitTargets.push(aHit);
@@ -1855,7 +1816,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         }
 
         const floorHit = new THREE.Mesh(
-          kit.own(new THREE.BoxGeometry(floorW, 0.32, floorD)),
+          kit.own(viva(floorW, 0.32, floorD)),
           kit.own(new THREE.MeshBasicMaterial({ visible: false }))
         );
         floorHit.position.set(0, -0.14, 0);
@@ -2031,6 +1992,8 @@ export function createHoldingTower3DComponent(ctx: Context) {
       });
       const clock = new THREE.Clock();
       const confDummy = new THREE.Object3D();
+      let ultimaSombra = -1e9;
+      renderer.shadowMap.autoUpdate = false;
 
       const animate = () => {
         rafId = 0;
@@ -2183,7 +2146,11 @@ export function createHoldingTower3DComponent(ctx: Context) {
           sp.sprite.scale.set(0.68 * pulse, 0.46 * pulse, 1);
         }
 
-        renderer.render(scene, camera);
+        cenario.desenhar(t, semMovimento);
+        const agora = performance.now(), refazer = agora - ultimaSombra > 90;
+        if (refazer) ultimaSombra = agora;
+        renderer.shadowMap.needsUpdate = refazer;
+        acabamento.desenhar(refazer);
       };
       animate();
 
@@ -2193,6 +2160,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
               const w = Math.max(320, container.clientWidth || width);
               const hh = Math.max(320, container.clientHeight || height);
               renderer.setSize(w, hh);
+              acabamento.tamanho(w, hh, renderer.getPixelRatio());
               updateCamera();
             })
           : null;
@@ -2212,6 +2180,7 @@ export function createHoldingTower3DComponent(ctx: Context) {
         envRT.dispose();
         pmremGenerator.dispose();
         lights.dispose();
+        acabamento.dispose();
         for (const l of linhas) l.dispose();
         kit.dispose();
         renderer.dispose();
