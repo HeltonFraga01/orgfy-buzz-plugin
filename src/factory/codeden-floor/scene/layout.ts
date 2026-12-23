@@ -322,7 +322,7 @@ export function workshopLayout(
     booth,
     pallet,
     inDoor: { x: doorX, w: 1.8 },
-    countSign: { x: intake.x1 - 0.2, z: pallet.z0 + 0.5 },
+    countSign: { x: intake.x1 + 0.1, z: -(FRENTE + 0.35) },
     signalTower: { x: merge.x0 + TOWER_W / 2, z: deskZ(0) },
     // At the front of the right wall, clear of the booth at its back.
     shipDoor: { z: -0.95, w: 1.2 },

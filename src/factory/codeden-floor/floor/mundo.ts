@@ -8,7 +8,7 @@ import { Lote, caixaRedonda, extrudar, tubo } from "./lote";
 import type { Tintas } from "./transporte";
 import type { FloorPalette } from "./palette";
 
-export const MARGEM = { esq: 5.5, dir: 7.6, fundo: 7.5, frente: 4.2 } as const;
+export const MARGEM = { esq: 3.2, dir: 7, fundo: 3.4, frente: 3.7 } as const;
 export const acaso = (i: number): number => { const x = Math.sin(i * 91.17 + 4.7) * 43758.5453; return x - Math.floor(x); };
 
 /** Halo barato no lugar de pós-processamento: um disco que soma luz, sempre de frente para a câmera isométrica. */
@@ -136,7 +136,7 @@ export class Mundo {
     chao.fechar(g, kit);
 
     // Chaminé atrás do galpão: solta vapor enquanto o CI roda e fumaça escura quando a main quebra.
-    const chX = x1 - 2.2, chZ = z0 - 1.5;
+    const chX = x1 - 2.2, chZ = z0 - 1.1;
     this.chamine = new Vector3(chX, 3.35, chZ);
     for (const [y, h, r, rgb] of [[1.5, 3.2, 0.34, m.parede], [2.75, 0.34, 0.36, p.lane], [3.2, 0.12, 0.4, [0.24, 0.26, 0.3] as Rgb]] as const) {
       const t = new Mesh(kit.own(new CylinderGeometry(r * 0.88, r, h, 24)), kit.matte(rgb));
@@ -160,8 +160,8 @@ export class Mundo {
 
   private verde(kit: Kit, X0: number, X1: number, Z0: number, Z1: number, ruaX: number, ruaZ: number): void {
     const { x0, x1, z0, z1 } = this.l.bounds, m = this.p.mundo, troncos: Matrix4[] = [], copas: Matrix4[] = [], pinhos: Matrix4[] = [], cores: Rgb[] = [], coresP: Rgb[] = [], moitas: Matrix4[] = [], coresM: Rgb[] = [];
-    const livre = (x: number, z: number) => !(x > x0 - 0.9 && x < x1 + RUA.lateral && z > z0 - 0.9 && z < z1 + RUA.centro) && Math.abs(z - ruaZ) > RUA.largura / 2 + 0.5 && Math.abs(x - ruaX) > RUA.largura / 2 + 0.5 && !(z < Z0 + 4.6 && z > Z0 + 0.6 && x > x0 + (x1 - x0) * 0.43 && x < x0 + (x1 - x0) * 0.93);
-    for (let i = 0; i < 260; i++) {
+    const livre = (x: number, z: number) => !(x > x0 - 0.9 && x < x1 + RUA.lateral && z > z0 - 0.9 && z < z1 + RUA.centro) && Math.abs(z - ruaZ) > RUA.largura / 2 + 0.5 && Math.abs(x - ruaX) > RUA.largura / 2 + 0.5;
+    for (let i = 0; i < 90; i++) {
       const x = X0 + 0.7 + acaso(i) * (X1 - X0 - 1.4), z = Z0 + 0.7 + acaso(i + 500) * (Z1 - Z0 - 1.4), k = 0.7 + acaso(i + 900) * 0.6, cor = m.folhas[Math.floor(acaso(i + 77) * m.folhas.length)]!;
       if (!livre(x, z)) continue;
       // Na frente e à direita as árvores são baixas, para não tapar o galpão.
@@ -172,7 +172,7 @@ export class Mundo {
       else { pinhos.push(at(x, alto * 0.8, z, 0, [0.42 * k, 0.75 * k, 0.42 * k]), at(x, alto * 1.25, z, 0, [0.3 * k, 0.6 * k, 0.3 * k])); coresP.push(cor, cor); }
     }
     const folha = () => kit.matte(null, { roughness: 1, flatShading: false });
-    for (const q of [kit.instanced(kit.own(new CylinderGeometry(1, 1.2, 1, 7)), kit.matte(m.tronco), troncos), kit.instanced(kit.own(new IcosahedronGeometry(1, 3)), folha(), copas, cores), kit.instanced(kit.own(new ConeGeometry(1, 1, 20)), folha(), pinhos, coresP), kit.instanced(kit.own(new IcosahedronGeometry(1, 3)), folha(), moitas, coresM)]) if (q) this.grupo.add(q);
+    for (const q of [kit.instanced(kit.own(new CylinderGeometry(1, 1.2, 1, 7)), kit.matte(m.tronco), troncos), kit.instanced(kit.own(new IcosahedronGeometry(1, 2)), folha(), copas, cores), kit.instanced(kit.own(new ConeGeometry(1, 1, 14)), folha(), pinhos, coresP), kit.instanced(kit.own(new IcosahedronGeometry(1, 2)), folha(), moitas, coresM)]) if (q) this.grupo.add(q);
   }
 
   /** Um merge entrou: o caminhão parte, se não estiver na rua. */

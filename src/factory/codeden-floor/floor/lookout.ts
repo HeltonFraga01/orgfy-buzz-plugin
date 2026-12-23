@@ -1,7 +1,6 @@
 // Adaptado de CodeDen (MIT) commit b0b2a5a: apps/web/src/components/factory-view/floor/lookout.ts
 import {
   type BoxGeometry,
-  ConeGeometry,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -19,6 +18,7 @@ import { corDoTipo } from "../scene/tipos";
 import { corDaCaixa } from "./caixas";
 import { signAtlas, telaoDaLinha } from "./textures";
 import { Lote, caixaRedonda } from "./lote";
+import { construirNucleo, lajeComVao } from "./nucleo";
 import { tintas } from "./transporte";
 
 /** O que o Mirante mostra da linha lá embaixo. */
@@ -56,10 +56,9 @@ export function buildLookout(
     for (const m of meshes) if (m) group.add(m);
   };
   const piso = kit.matte(p.desk, { roughness: 0.55 }), t = tintas(p, kit), movel = new Lote();
-  const slab = boxes(kit, unit, kit.matte([0.9, 0.91, 0.93], { roughness: 0.6 }), [
-    { x: cx, y: -SLAB_H / 2, z: cz, w, h: SLAB_H, d },
-  ]);
-  if (slab) slab.receiveShadow = true;
+  const slab = new Mesh(kit.own(lajeComVao(l, SLAB_H, 0)), kit.matte([0.9, 0.91, 0.93], { roughness: 0.6 }));
+  slab.position.y = -SLAB_H / 2;
+  slab.castShadow = slab.receiveShadow = true;
   const steel: BoxSpec[] = [];
   const walls: BoxSpec[] = [
     { x: cx - 0.05, y: LOOKOUT_WALL_H / 2, z: z0 - 0.05, w: w + 0.1, h: LOOKOUT_WALL_H, d: 0.1 },
@@ -156,7 +155,7 @@ export function buildLookout(
 
   // Sala viva: tapete, canto de conversa, plantas e o piso de madeira.
   const verde = kit.matte(p.mundo.folhas[0]!, { roughness: 0.9 }), tapete = kit.matte([0.3, 0.33, 0.4], { roughness: 1 });
-  movel.caixa(piso, w - 0.16, 0.012, d - 0.16, cx, 0, cz, 0.004).caixa(tapete, TABLE.w + 1.1, 0.012, 1.25, l.table.x, 0.01, l.table.z - 0.02, 0.005);
+  movel.poe(piso, lajeComVao(l, 0.014, 0.08), 0, 0.006, 0).caixa(tapete, TABLE.w + 1.1, 0.012, 1.25, l.table.x, 0.01, l.table.z - 0.02, 0.005);
   const sx = x1 - 0.62;
   movel.caixa(t.grafite, 0.42, 0.13, 1.05, sx, 0.04, z1 - 0.85, 0.05).caixa(t.grafite, 0.12, 0.32, 1.05, sx + 0.17, 0.06, z1 - 0.85, 0.05).cil(piso, 0.19, 0.025, sx - 0.52, 0.15, z1 - 0.85).cil(t.aco, 0.016, 0.15, sx - 0.52, 0, z1 - 0.85).cil(t.aco, 0.1, 0.012, sx - 0.52, 0.012, z1 - 0.85);
   for (const z of [-0.24, 0.24]) movel.caixa(t.acento, 0.1, 0.17, 0.2, sx + 0.06, 0.18, z1 - 0.85 + z, 0.045);
@@ -190,15 +189,6 @@ export function buildLookout(
     { x: l.table.x, y: TABLE.h + 0.01, z: l.table.z, w: TABLE.w, h: 0.03, d: TABLE.d },
   ];
   steel.push({ x: l.table.x, y: TABLE.h / 2, z: l.table.z, w: 0.3, h: TABLE.h, d: 0.3 });
-
-  // The chute's hopper at the left end: a funnel on the slab.
-  const hopper = new Mesh(
-    kit.own(new ConeGeometry(0.32, 0.36, 20, 1, true)),
-    kit.matte(p.steel, { roughness: 0.4, metalness: 0.3, side: 2 }),
-  );
-  hopper.rotation.x = Math.PI;
-  hopper.position.set(l.chute.x, 0.2, l.chute.z);
-  add(hopper);
 
   // Telão na parede do fundo: os mesmos números da linha lá embaixo.
   const boardCanvas = telaoDaLinha(linha.esteira, linha.comAgente, p);
@@ -240,27 +230,10 @@ export function buildLookout(
   return group;
 }
 
-/** The glass filing chute from the Lookout's hopper down to intake's pallet (world frame). */
+/** O que liga os dois andares: o núcleo por dentro e a estrutura por fora (coordenadas do mundo). */
 export function buildChute(l: LookoutLayout, p: FloorPalette, kit: Kit): Group {
   const group = new Group();
-  const h = l.chute.top - l.chute.bottom;
-  const tube = new Mesh(
-    kit.own(new CylinderGeometry(0.16, 0.16, h, 24, 1, true)),
-    kit.own(
-      new MeshStandardMaterial({
-        color: colour(p.glass),
-        transparent: true,
-        opacity: 0.28,
-        roughness: 0.05,
-        depthWrite: false,
-        side: 2,
-      }),
-    ),
-  );
-  tube.position.set(l.chute.x, l.chute.bottom + h / 2, l.chute.z);
-  tube.renderOrder = 2;
-  group.add(tube);
-  // O que segura o Mirante: pilares atrás do galpão, mãos-francesas sob a laje e o elevador de vidro.
+  // O que segura o Mirante: pilares atrás do galpão e mãos-francesas sob a laje.
   const t = tintas(p, kit), obra = new Lote(), { x0, x1, z0 } = l.bounds, base = l.y - SLAB_H, zp = z0 - 0.34, vao = x1 - x0 - 1.1;
   for (let i = 0; i < 4; i++) {
     const x = x0 + 0.55 + (vao * i) / 3;
@@ -269,22 +242,8 @@ export function buildChute(l: LookoutLayout, p: FloorPalette, kit: Kit): Group {
     obra.poe(t.branco, caixaRedonda(0.07, 0.09, comprido, 0.018).rotateX(-giro), x, base - altura / 2 - 0.03, zp + ate / 2);
     obra.caixa(t.branco, 0.09, 0.1, LOOKOUT_DEPTH + 0.25, x, base - 0.1, zp + LOOKOUT_DEPTH / 2 + 0.12, 0.02);
   }
-  const ex = x1 - 0.55, ez = z0 - 0.92, topo = l.y + 1.25;
-  for (const a of [-1, 1]) for (const b of [-1, 1]) obra.caixa(t.grafite, 0.045, topo, 0.045, ex + a * 0.34, -0.05, ez + b * 0.34, 0.01);
-  for (const y of [1.5, 3, l.y - 0.05, topo - 0.06]) for (const b of [-1, 1]) obra.caixa(t.grafite, 0.72, 0.04, 0.04, ex, y, ez + b * 0.34, 0.01).caixa(t.grafite, 0.04, 0.04, 0.72, ex + b * 0.34, y, ez, 0.01);
-  obra.caixa(t.vidro, 0.66, topo - 0.1, 0.66, ex, 0, ez, 0.01).caixa(t.branco, 0.52, 0.78, 0.52, ex, l.y + 0.02, ez, 0.05).caixa(t.acento, 0.54, 0.05, 0.54, ex, l.y + 0.42, ez, 0.02).caixa(t.branco, 0.8, 0.09, 0.8, ex, topo - 0.02, ez, 0.03);
   obra.fechar(group, kit);
 
-  const ringGeo = kit.own(new CylinderGeometry(0.18, 0.18, 0.04, 24));
-  const rings = kit.instanced(
-    ringGeo,
-    kit.matte(p.steel, { roughness: 0.4, metalness: 0.3 }),
-    [0, 0.33, 0.66, 1].map((k) =>
-      new Matrix4().makeTranslation(l.chute.x, l.chute.bottom + 0.02 + k * (h - 0.04), l.chute.z),
-    ),
-    undefined,
-    { cast: false },
-  );
-  if (rings) group.add(rings);
+  construirNucleo(l, kit, t, group);
   return group;
 }

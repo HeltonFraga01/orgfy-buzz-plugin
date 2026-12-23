@@ -59,7 +59,7 @@ export class Lote {
   /** Caixa apoiada em `y`. */
   caixa(m: Material, w: number, h: number, d: number, x: number, y: number, z: number, r = 0.02): this { return this.poe(m, caixaRedonda(w, h, d, r), x, y + h / 2, z); }
   cil(m: Material, r: number, h: number, x: number, y: number, z: number, eixo: Eixo = "y", r2 = r, seg = 24): this { return this.poe(m, cilindro(r, h, eixo, r2, seg), x, eixo === "y" ? y + h / 2 : y, z); }
-  bola(m: Material, r: number, x: number, y: number, z: number): this { return this.poe(m, new SphereGeometry(r, 20, 14), x, y, z); }
+  bola(m: Material, r: number, x: number, y: number, z: number): this { return this.poe(m, new SphereGeometry(r, 14, 10), x, y, z); }
   em(x: number, z: number, giro = 0, y = 0): this { this.onde = new Matrix4().makeRotationY(giro).setPosition(x, y, z); return this; }
   fechar(grupo: Group, kit: Kit): void {
     for (const [material, partes] of this.partes) {

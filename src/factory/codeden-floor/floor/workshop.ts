@@ -343,25 +343,6 @@ export function buildWorkshop(layout: WorkshopLayout, p: FloorPalette, kit: Kit)
     h: 0.18,
     d: 0.14,
   });
-  const pallet = layout.pallet;
-  darkParts.push(
-    {
-      x: (pallet.x0 + pallet.x1) / 2,
-      y: 0.03,
-      z: (pallet.z0 + pallet.z1) / 2,
-      w: pallet.x1 - pallet.x0,
-      h: 0.06,
-      d: pallet.z1 - pallet.z0,
-    },
-    {
-      x: (pallet.x0 + pallet.x1) / 2,
-      y: 0.1,
-      z: (pallet.z0 + pallet.z1) / 2,
-      w: pallet.x1 - pallet.x0,
-      h: 0.03,
-      d: pallet.z1 - pallet.z0,
-    },
-  );
   steelParts.push({
     x: layout.countSign.x,
     y: 0.4,
