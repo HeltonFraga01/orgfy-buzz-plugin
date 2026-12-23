@@ -10,7 +10,7 @@ import {
 } from "three";
 import type { Rgb } from "../oklch";
 import type { WorkshopLayout, ZoneId } from "../scene/layout";
-import { CABEM, type LugarCaixa, VAGAS_CI, maquinas, quantas, xDaPlaca } from "../scene/esteira";
+import { NOME_LUGAR, type LugarCaixa, VAGAS_CI, maquinas, quantas, xDaPlaca } from "../scene/esteira";
 import type { Scene } from "../scene/scene-model";
 import { buildDeskProps } from "./desk-meshes";
 import { type SeatUse, seatKey } from "./desk-props";
@@ -40,13 +40,14 @@ export function propsKey(
     scene.tickets.ids.length,
     contarTipos(scene.esteira.caixas.filter((c) => c.lugar === "ideia")),
     scene.esteira.main,
-    (Object.keys(CABEM) as LugarCaixa[]).map((l) => quantas(scene.esteira, l)),
+    (Object.keys(NOME_LUGAR) as LugarCaixa[]).map((l) => quantas(scene.esteira, l)),
     scene.shipped,
     scene.board,
     scene.gauge === null ? null : Math.round(scene.gauge * 100),
     scene.draining !== null,
     [...occupied],
     layout.bounds,
+    layout.vagas,
     p,
   ]);
 }

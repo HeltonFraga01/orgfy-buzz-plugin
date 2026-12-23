@@ -1,6 +1,7 @@
 // FM8-LINHA: a linha do Forgejo na cena. Boneco é agente de verdade; card pronto e PR aberto são caixas que as máquinas levam de uma estação à outra.
 import type { Box, Point, WorkshopLayout, ZoneId } from "./layout";
 import { DESK, FRENTE, faixaDaEsteira } from "./layout";
+import { FAIXAS_CI, FUNDO_CI, FUNDO_ESPERA, POR_ESTANTE, colunasDe } from "./vagas";
 import type { TipoCard } from "./tipos";
 
 export type LugarCaixa = "ideia" | "pronto" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
@@ -19,16 +20,13 @@ export interface Esteira {
   parada: boolean;
 }
 
-/** Vagas de cada runner do Forgejo: `capacity` nas stacks `orgfy-ci-main` e `orgfy-forgejo-runner`. Mudou lá, muda aqui. */
-export const FAIXAS_CI: Record<FaixaCi, number> = { main: 1, prs: 2 };
+export { FAIXAS_CI };
 export const VAGAS_CI = FAIXAS_CI.main + FAIXAS_CI.prs;
 /** Só a main do orgfy tem runner próprio; a dos outros repositórios usa o dos PRs. */
 export const faixaDoCi = (c: Pick<Caixa, "id">): FaixaCi => (c.id === "main:orgfy/orgfy" ? "main" : "prs");
 export const noCiAgora = (e: Pick<Esteira, "caixas">, faixa: FaixaCi): number => e.caixas.filter((c) => c.lugar === "rodando" && (c.faixa ?? "prs") === faixa).length;
 export const ESTEIRA_VAZIA: Esteira = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
 export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: "Pronto para um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
-/** Quantas caixas cada lugar desenha; o resto aparece só no número da placa. */
-export const CABEM: Record<LugarCaixa, number> = { ideia: 28, pronto: 6, conserto: 6, fila: 6, rodando: VAGAS_CI, revisao: 4, aprovado: 2, main: 48 };
 export const LADO_CAIXA = 0.32;
 export const ALTURA_ESTEIRA = 0.32;
 /** A zona de cada lugar, na ordem do processo. */
@@ -41,37 +39,39 @@ export const zona = (l: WorkshopLayout, id: string): Box => {
 export const meio = (l: WorkshopLayout, id: string): number => (zona(l, id).x0 + zona(l, id).x1) / 2;
 const grade = (x0: number, z: number, colunas: number, i: number, passoX: number, passoZ: number): Point => ({ x: x0 + (i % colunas) * passoX, z: z - Math.floor(i / colunas) * passoZ });
 const FUNDO = -(FRENTE + 0.35);
-/** A estante das ideias, na parede da esquerda: vagas por prateleira e altura de cada uma. */
-export const ESTANTE = { porAndar: 7, andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
+/** A estante das ideias, na parede da esquerda: altura de cada prateleira. O comprimento segue as ideias. */
+export const ESTANTE = { andares: 4, passo: 0.4, alto: 0.4, base: 0.08, x: 0.32 } as const;
 /** A estante encosta na parede da esquerda, de frente para o braço das ideias e longe da escada do Mirante. */
 export const fimDaEstante = (_l: WorkshopLayout): number => -0.16;
 
 /** Centro das placas de parede: a da main fica à direita do porta-paletes, que senão a taparia. */
 export const xDaPlaca = (l: WorkshopLayout, id: ZoneId): number => meio(l, id) + (id === "ship" ? 0.46 : 0);
 
-/** O estoque da main: duas estantes de frente para o corredor, na ordem em que os PRs entraram. */
-export const PALETEIRO = { estantes: 2, colunas: 6, andares: 4, passo: 0.46, alto: 0.4, base: 0.07, fundo: 0.42 } as const;
+export const porAndarDaEstante = (l: WorkshopLayout): number => l.vagas.ideia / ESTANTE.andares;
+
+/** O estoque da main, na ordem em que os PRs entraram: enche uma estante e abre outra ao lado. */
+export const PALETEIRO = { colunas: 6, andares: 4, passo: 0.46, alto: 0.4, base: 0.07, fundo: 0.42 } as const;
 export const xDaEstante = (l: WorkshopLayout, i: number): number => zona(l, "ship").x0 + 0.14 + i * 0.66;
 
-/** As máquinas do CI: a coluna da esquerda é só da main; a da direita, dos PRs. */
-export const maquinas = (l: WorkshopLayout): (Point & { faixa: FaixaCi; nome: string })[] => Array.from({ length: VAGAS_CI }, (_, i) => {
-  const pr = i - FAIXAS_CI.main, faixa: FaixaCi = pr < 0 ? "main" : "prs";
+/** As máquinas do CI: a coluna da esquerda é só da main; as da direita, dos PRs. */
+export const maquinas = (l: WorkshopLayout): (Point & { faixa: FaixaCi; nome: string })[] => Array.from({ length: l.vagas.ciMain + l.vagas.ciPrs }, (_, i) => {
+  const pr = i - l.vagas.ciMain, faixa: FaixaCi = pr < 0 ? "main" : "prs";
   const daMain = faixa === "main";
-  return { x: meio(l, "ci") + (daMain ? -0.85 : 0.85), z: FUNDO - 0.15 - (daMain ? i : pr) * 1.3, faixa, nome: daMain ? "MAIN" : `PR ${pr + 1}` };
+  const n = daMain ? i : pr;
+  return { x: zona(l, "ci").x0 + 0.75 + (daMain ? 0 : 1 + Math.floor(n / FUNDO_CI)) * 1.7, z: FUNDO - 0.15 - (n % FUNDO_CI) * 1.3, faixa, nome: daMain ? (n ? `MAIN ${n + 1}` : "MAIN") : `PR ${pr + 1}` };
 });
 
 /** Onde fica a caixa `i` de um lugar: chão, esteira, máquina ou mesa. */
 export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): { x: number; y: number; z: number } {
   switch (lugar) {
     // Da frente para o fundo, de baixo para cima a partir da altura dos olhos: o mais urgente fica onde se vê primeiro.
-    case "ideia": { const andar = [2, 3, 1, 0][Math.floor(i / ESTANTE.porAndar)]!; return { x: ESTANTE.x, y: ESTANTE.base + andar * ESTANTE.alto, z: fimDaEstante(l) - ESTANTE.passo / 2 - (i % ESTANTE.porAndar) * ESTANTE.passo }; }
-    case "pronto": return { ...grade(zona(l, "pronto").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
-    case "conserto": return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, 3, i, 0.8, 0.9), y: 0 };
-    case "fila": return { ...grade(zona(l, "fila").x0 + 0.45, FUNDO, 2, i, 0.75, 0.85), y: ALTURA_ESTEIRA };
+    case "ideia": { const porAndar = porAndarDaEstante(l), andar = [2, 3, 1, 0][Math.floor(i / porAndar)]!; return { x: ESTANTE.x, y: ESTANTE.base + andar * ESTANTE.alto, z: fimDaEstante(l) - ESTANTE.passo / 2 - (i % porAndar) * ESTANTE.passo }; }
+    case "pronto": return { ...grade(zona(l, "pronto").x0 + 0.45, FUNDO, colunasDe(l.vagas.pronto, 2, FUNDO_ESPERA), i, 0.75, 0.85), y: ALTURA_ESTEIRA };
+    case "conserto": return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, colunasDe(l.vagas.conserto, 3, FUNDO_ESPERA), i, 0.8, 0.9), y: 0 };
+    case "fila": return { ...grade(zona(l, "fila").x0 + 0.45, FUNDO, colunasDe(l.vagas.fila, 2, FUNDO_ESPERA), i, 0.75, 0.85), y: ALTURA_ESTEIRA };
     case "rodando": return { ...maquinas(l)[i]!, y: ALTURA_ESTEIRA };
     case "revisao": { const m = l.seats.review[i]!.desk!; return { x: m.x + 0.22, y: DESK.h, z: m.z }; }
-    // Porta-paletes: enche o andar de baixo das duas estantes antes de subir.
-    case "main": { const P = PALETEIRO, porAndar = P.estantes * P.colunas, n = i % porAndar; return { x: xDaEstante(l, Math.floor(n / P.colunas)), y: P.base + Math.floor(i / porAndar) * P.alto, z: l.bounds.z0 + P.fundo + (n % P.colunas) * P.passo }; }
+    case "main": { const P = PALETEIRO, n = i % POR_ESTANTE; return { x: xDaEstante(l, Math.floor(i / POR_ESTANTE)), y: P.base + Math.floor(n / P.colunas) * P.alto, z: l.bounds.z0 + P.fundo + (n % P.colunas) * P.passo }; }
     case "aprovado": { const m = l.seats.merge[i]!.desk!; return { ...m, y: ALTURA_ESTEIRA }; }
   }
 }
@@ -80,11 +80,9 @@ export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): {
 export function caixasNoLugar(l: WorkshopLayout, caixas: readonly Caixa[]): { caixa: Caixa; x: number; y: number; z: number }[] {
   const usados = new Map<string, number>();
   return caixas.flatMap((caixa) => {
-    const faixa = caixa.lugar === "rodando" ? caixa.faixa ?? "prs" : null, chave = faixa ? `ci:${faixa}` : caixa.lugar, n = usados.get(chave) || 0;
+    const faixa = caixa.lugar === "rodando" ? caixa.faixa ?? "prs" : null, chave = faixa ? (faixa === "main" ? "ciMain" : "ciPrs") : (caixa.lugar as keyof WorkshopLayout["vagas"]), n = usados.get(chave) || 0;
     usados.set(chave, n + 1);
-    if (faixa && n >= FAIXAS_CI[faixa]) return [];
-    const i = faixa === "prs" ? FAIXAS_CI.main + n : n;
-    return i < CABEM[caixa.lugar] ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, i) }] : [];
+    return n < l.vagas[chave] ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, faixa === "prs" ? l.vagas.ciMain + n : n) }] : [];
   });
 }
 
