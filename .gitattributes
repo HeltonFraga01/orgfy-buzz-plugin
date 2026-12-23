@@ -1,2 +1,0 @@
-# Pacote montado por `pnpm build`. O app carrega este arquivo, e o CI reprova se ele divergir do código em src/.
-plugin.js linguist-generated=true
