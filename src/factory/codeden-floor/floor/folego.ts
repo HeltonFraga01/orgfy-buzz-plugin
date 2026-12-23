@@ -1,4 +1,5 @@
 // O fôlego da máquina: se a câmera anda aos trancos, a cena perde um degrau de nitidez em vez de travar. Só desce; volta ao topo quando a tela é aberta de novo.
+/** Pixels desenhados por pixel da tela, o valor de `setPixelRatio`. O tamanho na tela vem do CSS e não muda. */
 export const NITIDEZ = [1.6, 1.25, 1] as const;
 const LENTO_MS = 30, JANELA = 30, LIMITE = 20;
 

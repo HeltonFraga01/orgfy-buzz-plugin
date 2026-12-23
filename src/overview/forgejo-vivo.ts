@@ -19,7 +19,7 @@ export interface RepoVivo { repo: string; main: { sha: string; ci: CiVivo; titul
 export interface ServicoVivo { nome: string; faz: string; estado: "rodando" | "em_espera" | "falhou" | "ausente"; saida: string | null }
 export interface RetroViva { arquivo: string; dia: string; achados: number | null }
 export interface AcaoFalhou { acao: string; repo: string; numero: number; em: number; erro: string }
-export interface ForgejoVivo { lido_em: number; erro_leitura?: string | null; coletando?: boolean; acao_falhou?: AcaoFalhou | null; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[] }
+export interface ForgejoVivo { lido_em: number; erro_leitura?: string | null; coletando?: boolean; acao_falhou?: AcaoFalhou | null; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[]; filaLease?: Record<string, string> }
 export type AcaoForgejo = { acao: "liberar" | "guardar" | "refazer_ci"; repo: string; numero: number } | { acao: "corrigir"; repo: string; numero: number; agente: string };
 
 export async function pedirAoForgejo(ctx: any, pedido: AcaoForgejo | { acao: "ler" } | { acao: "ficha"; repo: string; numero: number }): Promise<any> {
@@ -95,7 +95,16 @@ export function montarAlertas(v: ForgejoVivo | null, erro: string | null, cards:
     if (falhou(r.main.ci.estado)) a.push({ id: `main-${r.repo}`, tom: "failed", area: "main", texto: `${nomeCurto(r.repo)}: a main está vermelha e nenhum PR entra`, desde: r.main.historico[0]?.em ?? null, url: r.main.ci.checks.find((c) => falhou(c.estado))?.url });
     for (const pr of r.abertos) {
       const e = estadoPr(pr);
-      if (e.corrigir) a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url, pr });
+      if (!e.corrigir) continue;
+      const chave = `${r.repo}#${pr.numero}`;
+      const agente = v?.filaLease?.[chave];
+      if (agente) {
+        // Ja tem agente encarregado na fila de lease: aparece como "em correção com NOME"
+        // em vez de sumir silenciosamente dos pontos de atencao.
+        a.push({ id: `pr-${r.repo}-${pr.numero}-correcao`, tom: "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: em correção com ${agente}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url });
+        continue;
+      }
+      a.push({ id: `pr-${r.repo}-${pr.numero}`, tom: e.tom === "failed" ? "failed" : "waiting", area: `PR #${pr.numero}`, texto: `${tituloLimpo(pr.titulo)}: ${e.rotulo}`, desde: pr.revisao?.em ?? pr.criado, url: pr.url, pr });
     }
   }
   if (v && !v.despachante) a.push({ id: "despachante", tom: "failed", area: "despachante", texto: "O serviço que chama os agentes não respondeu. Card liberado não acorda ninguém", desde: null });
