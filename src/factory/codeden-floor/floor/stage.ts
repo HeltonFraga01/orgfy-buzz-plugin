@@ -256,6 +256,9 @@ export class FloorStage {
     this.invalidate();
   }
 
+  /** A cena ainda conta a última mudança. */
+  contando(): boolean { return this.world.contando(this.clock()); }
+
   /** Frames everything the focus shows again. */
   fit(animate: boolean): void {
     this.rig.fit(animate);
@@ -332,7 +335,8 @@ export class FloorStage {
   private readonly frame = (now: number): void => {
     this.raf = 0;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
-    if (this.last && this.rig.moving && this.folego.quadro(now - this.last)) this.measure();
+    if (!this.rig.moving) this.folego.descansa();
+    else if (this.last && this.folego.quadro(now - this.last)) this.measure();
     this.last = now;
     this.rig.step(dt);
     this.draw();

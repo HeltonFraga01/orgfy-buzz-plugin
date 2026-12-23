@@ -3,7 +3,7 @@ import type { Esteira, FaixaCi, LugarCaixa } from "./esteira";
 
 /** Vagas de cada runner do Forgejo: `capacity` nas stacks `orgfy-ci-main` e `orgfy-forgejo-runner`. É o mínimo: rodando mais que isto, a cena ganha máquina. */
 export const FAIXAS_CI: Record<FaixaCi, number> = { main: 1, prs: 2 };
-type Baia = Exclude<LugarCaixa, "rodando">;
+type Baia = Exclude<LugarCaixa, "rodando" | "agente">;
 export type Vagas = Record<Baia | "ciMain" | "ciPrs", number>;
 
 /** Lote (cresce de fileira em fileira), mínimo e até onde a cena desenha; a placa mostra sempre o total. */

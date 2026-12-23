@@ -51,10 +51,11 @@ export class Caixas {
   private readonly robos: Robos;
   private readonly anel: Pool;
   private readonly todos: Pool[];
-  private readonly linha = new Linha();
+  readonly linha = new Linha();
   private readonly garras = new Map<ZoneId, Ponto>();
   private layout: WorkshopLayout | null = null;
   private sinais: ReturnType<typeof giroflex> = { conserto: null, semaforo: null };
+  private main: Esteira["main"] = null;
 
   constructor(grupo: Group) {
     const cubo = this.kit.own(new RoundedBoxGeometry(1, 1, 1, 2, 0.07)), fosco = this.kit.own(new MeshStandardMaterial({ roughness: 0.75 })), polido = this.kit.own(new MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }));
@@ -80,11 +81,11 @@ export class Caixas {
     this.todos = [this.anel, ...Object.values(this.peca), this.corpo, this.fita, this.metal, this.junta, this.brilho, this.luz, this.facho];
   }
 
-  atualizar(layout: WorkshopLayout, e: Esteira, parado: boolean): void {
+  atualizar(layout: WorkshopLayout, e: Esteira, parado: boolean, mesas: ReadonlyMap<string, Ponto>): void {
     if (this.layout !== layout) this.garras.clear();
     this.layout = layout;
-    this.sinais = giroflex(e.caixas, e.main);
-    this.linha.atualizar(layout, e.caixas, parado);
+    this.main = e.main;
+    this.linha.atualizar(layout, [...e.caixas, ...(e.comAgente ?? []).filter((c) => mesas.has(c.id))], parado, mesas);
   }
 
   /** Parada de verdade quando nada anda e nenhum CI roda: aí a tela não gasta bateria. */
@@ -93,12 +94,14 @@ export class Caixas {
   }
 
   /** Só conta a caixa que já está dentro da máquina. */
-  private rodando(): number {
+  rodando(): number {
     return [...this.linha.cena.values()].filter((c) => c.onde === "ci" && c.caixa.lugar === "rodando").length;
   }
 
   passo(t: number, parado: boolean): void {
     this.linha.passo(t, parado);
+    // A luz acende quando a caixa chega, e não quando o dado muda.
+    this.sinais = giroflex([...this.linha.cena.values()].filter((c) => this.linha.noLugar(c)).map((c) => c.caixa), this.main);
   }
 
   /** A peça do tipo, virada para a câmera. */

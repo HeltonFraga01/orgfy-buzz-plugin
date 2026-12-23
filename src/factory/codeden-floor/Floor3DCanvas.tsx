@@ -42,7 +42,8 @@ function podLabelForAgent(papel: string, name: string): string {
 
 const DEMO_CARD_ID = "demo-cycle-card-01";
 const ROBO_REVISOR = "robo-revisor";
-const DEMO_PASSO_MS = 7500;
+const DEMO_PASSO_MS = 6000;
+const caixasEm = (e: Esteira): Caixa[] => [...e.caixas, ...(e.comAgente ?? [])];
 type Nomes = { po: string; dev: string; qa: string };
 /** O ciclo de hoje, com a volta pelo conserto. `caixa` diz onde o PR está; sem ela, o trabalho está com alguém. */
 const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lugar" | "cor" | "motivo">; agente?: boolean }> = [
@@ -159,10 +160,14 @@ export function adaptStatusFor3D(
   for (const item of (status.quadro?.intake || []).map(mapItem)) stages.intake.push(cartao(item, "intake", null));
   for (const item of (status.quadro?.merged || []).map(mapItem)) stages.merged.push(cartao(item, "merged", null));
   // Card com agente: o boneco é quem o Forgejo aponta como executor. Sem nome, ninguém é inventado.
+  const comAgente: Caixa[] = [];
   for (const item of inProgress) {
     if (item.stage !== "building") continue;
     const dono = pool.find((a) => item.note && item.note.toLowerCase().includes(a.name.toLowerCase()));
-    if (dono) stages.building.push(cartao(item, "building", dono.key));
+    if (!dono) continue;
+    stages.building.push(cartao(item, "building", dono.key));
+    const caixa = real.comAgente?.find((c) => c.id === String(item.id));
+    if (caixa) comAgente.push({ ...caixa, motivo: `com ${dono.name}` });
   }
 
   const passo = demoPhase ? DEMO_PASSOS[demoPhase - 1] : undefined;
@@ -173,9 +178,11 @@ export function adaptStatusFor3D(
   if (passo?.agente && primaryExec) {
     sessions.set(primaryExec.key, { status: "running", progress: demoItem.title, progressAt: new Date().toISOString(), provider: primaryExec.provider, providerId: primaryExec.provider, model: primaryExec.model, workKey: null });
     stages.building.push(cartao(demoItem, "building", primaryExec.key));
+    if (!passo.caixa) comAgente.push({ id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", lugar: "agente", cor: "papel", motivo: `com ${primaryExec.name}` });
   }
   const esteira: Esteira = {
     ...real,
+    comAgente,
     ideias: real.ideias + (demoPhase === 1 ? 1 : 0),
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
     caixas: passo?.caixa ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", ...passo.caixa }] : real.caixas,
@@ -365,13 +372,13 @@ export function createFloor3DComponent(ctx: Context) {
     // Avança automaticamente os atos da simulação de demonstração e volta ao modo ao vivo ao concluir
     React.useEffect(() => {
       if (demoPhase === null) return;
-      const delay = DEMO_PASSO_MS;
-      const timer = window.setTimeout(() => {
-        setDemoPhase((cur) => {
-          if (cur === null) return null;
-          return cur < DEMO_PASSOS.length ? cur + 1 : null;
-        });
-      }, delay);
+      // O passo seguinte espera a cena acabar de contar este: ninguém pega a caixa antes de ela chegar.
+      let timer = 0;
+      const tenta = () => {
+        if (stageRef.current?.contando()) { timer = window.setTimeout(tenta, 400); return; }
+        setDemoPhase((cur) => (cur === null || cur >= DEMO_PASSOS.length ? null : cur + 1));
+      };
+      timer = window.setTimeout(tenta, DEMO_PASSO_MS);
       return () => window.clearTimeout(timer);
     }, [demoPhase]);
 
@@ -461,7 +468,7 @@ export function createFloor3DComponent(ctx: Context) {
     const abrirCaixaRef = React.useRef<(id: string) => void>(() => {});
     abrirCaixaRef.current = (id) => {
       const item = Object.values(status.quadro || {}).flat().find((i) => String(i.id) === id);
-      const c = scene.esteira.caixas.find((x) => x.id === id);
+      const c = caixasEm(scene.esteira).find((x) => x.id === id);
       if (item) onSelectItem(item);
       else if (c?.numero) onSelectItem({ id, title: c.titulo, workKey: `pr:${id}`, stage: "merged", step: "done", type: null, attempts: 1, sessionId: null, activeSessionId: null, reason: null, note: c.motivo, updatedAt: Date.now() } as unknown as OrgfyWorkItem);
     };
@@ -880,7 +887,7 @@ export function createFloor3DComponent(ctx: Context) {
           "div",
           { "data-andar-etiquetas": "true", style: { position: "absolute", inset: 0, zIndex: 12, pointerEvents: "none", overflow: "hidden" } },
           // Na estante cabem dezenas: ali o número só aparece no card urgente e no apontado.
-          scene.esteira.caixas.filter((c) => !c.numero || (c.lugar !== "main" && (c.lugar !== "ideia" || c.urgente || hoveredKey === `caixa:${c.id}`))).map((c) =>
+          caixasEm(scene.esteira).filter((c) => !c.numero || (c.lugar !== "main" && (c.lugar !== "ideia" || c.urgente || hoveredKey === `caixa:${c.id}`))).map((c) =>
             h("button", {
               key: c.id, type: "button", ref: (no: HTMLButtonElement | null) => { if (no) etiquetasRef.current.set(`caixa:${c.id}`, no); else etiquetasRef.current.delete(`caixa:${c.id}`); },
               "aria-label": `${c.titulo}: ${c.motivo}. Abrir ficha`, onClick: () => abrirCaixaRef.current(c.id), onMouseEnter: () => setHoveredKey(`caixa:${c.id}`), onMouseLeave: () => setHoveredKey(null),
@@ -1023,7 +1030,7 @@ export function createFloor3DComponent(ctx: Context) {
           const focusKey = selectedKey || hoveredKey;
           if (!focusKey || aoVivo.some((p) => p.chave === focusKey || p.agentKey === focusKey)) return null;
           if (focusKey.startsWith("caixa:")) {
-            const c = scene.esteira.caixas.find((x) => `caixa:${x.id}` === focusKey);
+            const c = caixasEm(scene.esteira).find((x) => `caixa:${x.id}` === focusKey);
             return c ? h("div", { "data-andar-caixa": c.id, style: { ...VIDRO, borderRadius: "10px", border: `1px solid ${COR_ETIQUETA[c.cor]}`, background: "rgba(18, 20, 26, 0.96)", color: "#f5f3ee", padding: "11px 13px", fontSize: "12px", pointerEvents: "none" } },
               h("strong", { style: { display: "block", fontSize: "13px", lineHeight: 1.35 } }, `${c.numero ? `#${c.numero} ` : ""}${c.titulo}`),
               h("div", { style: { marginTop: "6px" } }, NOME_LUGAR[c.lugar], c.motivo.toLowerCase() !== NOME_LUGAR[c.lugar].toLowerCase() ? `: ${c.motivo}` : ""),

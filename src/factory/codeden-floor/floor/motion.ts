@@ -16,6 +16,7 @@ import type { SeatRef, Transition } from "../scene/transitions";
 import {
   arrived,
   cellId,
+  findPath,
   GIVE_UP_AFTER,
   nearestFree,
   startWalker,
@@ -71,6 +72,9 @@ interface Mover {
   celebrate: boolean;
   /** A ghost stays this long after it arrives. */
   linger: number;
+  /** O card que ele foi buscar na bancada, e se já está com ele nas mãos. */
+  busca?: string;
+  levando?: boolean;
 }
 
 /** A departed agent standing where it was: celebrating its merge. */
@@ -170,6 +174,24 @@ export class FloorMotion {
       facing: Math.atan2(m.goal.x - m.from.x, m.goal.z - m.from.z),
       steps: 0,
     });
+  }
+
+  /** O agente levanta, vai até a caixa e volta para a mesa com ela. `false`: não há caminho, e as máquinas levam. */
+  buscar(scene: Scene, layout: WorkshopLayout, id: string, agent: SceneAgent, caixa: Point): boolean {
+    const ref = scene.seating.seats.get(agent.key), mesa = ref && seatPoint(layout, ref);
+    if (!mesa) return false;
+    const grid = layout.walk, blocked = this.occupied(scene, layout, agent.key), perto = freeCell(grid, cellAt(grid, caixa), blocked);
+    if (!findPath(grid, cellAt(grid, mesa), perto, blocked)) return false;
+    this.walk(scene, layout, { key: agent.key, agent, ghost: false, status: figureStatus(agent), carry: null, delay: 0, stamping: false, from: mesa, goal: cellCentre(grid, perto), back: mesa, celebrate: false, linger: 0, busca: id });
+    return true;
+  }
+
+  /** Cada card que alguém foi buscar, com a posição das mãos de quem já pegou. */
+  maos(quadros: readonly FigureFrame[]): Map<string, { x: number; y: number; z: number } | null> {
+    return new Map(this.movers.filter((m) => m.busca).map((m) => {
+      const f = m.levando ? quadros.find((q) => q.key === m.key) : undefined;
+      return [m.busca!, f ? { x: f.x + Math.sin(f.facing) * 0.27, y: 0.3, z: f.z + Math.cos(f.facing) * 0.27 } : null];
+    }));
   }
 
   /** Acts out the moments between the previous scene and `scene`, from `t`. */
@@ -306,6 +328,7 @@ export class FloorMotion {
         const goal = m.back;
         m.back = null;
         m.carry = null;
+        m.levando = Boolean(m.busca);
         const here = m.to;
         const grid = layout.walk;
         const blocked = this.occupied(scene, layout);
@@ -356,7 +379,8 @@ export class FloorMotion {
         facing: m.delay > 0 ? 0 : m.facing,
         desk: false,
         stride: walking ? (m.steps + k) / 2 : null,
-        carry: m.carry,
+        carry: m.levando ? "crate" : m.carry,
+        caixaPropria: m.levando,
         stamping: m.stamping,
         celebrateAt: null,
       });

@@ -5,6 +5,8 @@ const LENTO_MS = 30, JANELA = 30, LIMITE = 20;
 export class Folego {
   private degrau = 0;
   private quadros: boolean[] = [];
+  /** A câmera parou: o próximo movimento começa a contar do zero. */
+  descansa(): void { if (this.quadros.length) this.quadros = []; }
   get nitidez(): number { return NITIDEZ[this.degrau]!; }
   /** Conta um quadro com a câmera em movimento. Diz se a nitidez acabou de mudar. */
   quadro(ms: number): boolean {

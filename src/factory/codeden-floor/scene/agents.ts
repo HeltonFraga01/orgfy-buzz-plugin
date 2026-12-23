@@ -215,7 +215,8 @@ export function sceneAgents({ f, pipeline, sessions, pmSessionId, workshopRoster
     const sid = sessionIdOf(card, role, sessions);
     if (role === "builder" && sid) activeBuilderSessionIds.add(sid);
     const { session, ...about } = facts(sid);
-    const key = `item:${card.item.id}:${role}`;
+    // Quem é da equipe tem uma chave só, com ou sem card: assim a figura não troca de cadeira ao pegar trabalho.
+    const daEquipe = role === "builder" && sid && workshopRoster?.some((w) => w.sessionId === sid), key = daEquipe && !out.some((a) => a.key === `worker:${sid}`) ? `worker:${sid}` : `item:${card.item.id}:${role}`;
     out.push({
       key,
       role,

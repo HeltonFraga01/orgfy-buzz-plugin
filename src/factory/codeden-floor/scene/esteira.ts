@@ -4,13 +4,15 @@ import { DESK, FRENTE, faixaDaEsteira } from "./layout";
 import { FAIXAS_CI, FUNDO_CI, FUNDO_ESPERA, POR_ESTANTE, colunasDe } from "./vagas";
 import type { TipoCard } from "./tipos";
 
-export type LugarCaixa = "ideia" | "pronto" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
+export type LugarCaixa = "ideia" | "pronto" | "agente" | "conserto" | "fila" | "rodando" | "revisao" | "aprovado" | "main";
 export type FaixaCi = "main" | "prs";
 export type CorCaixa = "papel" | "espera" | "rodando" | "verde" | "vermelho";
 /** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. `rotulo` troca o número na etiqueta. `tipo` é o do card, também quando a caixa é o PR dele. */
 export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; faixa?: FaixaCi; tipo?: TipoCard | null; urgente?: boolean }
 export interface Esteira {
   caixas: Caixa[];
+  /** Cards na mão ou na mesa de um agente. Ficam à parte: contam no quadro "Com agente", e não na linha das máquinas. */
+  comAgente?: Caixa[];
   ideias: number;
   naMainHoje: number;
   /** Cards que só andam com decisão de uma pessoa. */
@@ -26,11 +28,11 @@ export const VAGAS_CI = FAIXAS_CI.main + FAIXAS_CI.prs;
 export const faixaDoCi = (c: Pick<Caixa, "id">): FaixaCi => (c.id === "main:orgfy/orgfy" ? "main" : "prs");
 export const noCiAgora = (e: Pick<Esteira, "caixas">, faixa: FaixaCi): number => e.caixas.filter((c) => c.lugar === "rodando" && (c.faixa ?? "prs") === faixa).length;
 export const ESTEIRA_VAZIA: Esteira = { caixas: [], ideias: 0, naMainHoje: 0, esperandoVoce: 0, main: null, parada: false };
-export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: "Pronto para um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
+export const NOME_LUGAR: Record<LugarCaixa, string> = { ideia: "Ideia", pronto: "Pronto para um agente", agente: "Com um agente", conserto: "No conserto", fila: "Na fila do CI", rodando: "CI rodando", revisao: "Em revisão", aprovado: "Aprovado", main: "Entrou na main hoje" };
 export const LADO_CAIXA = 0.32;
 export const ALTURA_ESTEIRA = 0.32;
 /** A zona de cada lugar, na ordem do processo. */
-export const ZONA_DO_LUGAR: Record<LugarCaixa, ZoneId> = { ideia: "intake", pronto: "pronto", conserto: "conserto", fila: "fila", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" };
+export const ZONA_DO_LUGAR: Record<LugarCaixa, ZoneId> = { ideia: "intake", pronto: "pronto", agente: "bench", conserto: "conserto", fila: "fila", rodando: "ci", revisao: "review", aprovado: "merge", main: "ship" };
 
 export const zona = (l: WorkshopLayout, id: string): Box => {
   const z = l.zones.find((x) => x.id === id)!;
@@ -61,12 +63,16 @@ export const maquinas = (l: WorkshopLayout): (Point & { faixa: FaixaCi; nome: st
   return { x: zona(l, "ci").x0 + 0.75 + (daMain ? 0 : 1 + Math.floor(n / FUNDO_CI)) * 1.7, z: FUNDO - 0.15 - (n % FUNDO_CI) * 1.3, faixa, nome: daMain ? (n ? `MAIN ${n + 1}` : "MAIN") : `PR ${pr + 1}` };
 });
 
+/** O canto da mesa em que o agente deixa o card enquanto trabalha nele. */
+export const naMesa = (mesa: Point): Ponto => ({ x: mesa.x + 0.2, y: DESK.h, z: mesa.z + 0.05 });
+
 /** Onde fica a caixa `i` de um lugar: chão, esteira, máquina ou mesa. */
 export function pontoDaCaixa(l: WorkshopLayout, lugar: LugarCaixa, i: number): { x: number; y: number; z: number } {
   switch (lugar) {
     // Da frente para o fundo, de baixo para cima a partir da altura dos olhos: o mais urgente fica onde se vê primeiro.
     case "ideia": { const porAndar = porAndarDaEstante(l), andar = [2, 3, 1, 0][Math.floor(i / porAndar)]!; return { x: ESTANTE.x, y: ESTANTE.base + andar * ESTANTE.alto, z: fimDaEstante(l) - ESTANTE.passo / 2 - (i % porAndar) * ESTANTE.passo }; }
     case "pronto": return { ...grade(zona(l, "pronto").x0 + 0.45, FUNDO, colunasDe(l.vagas.pronto, 2, FUNDO_ESPERA), i, 0.75, 0.85), y: ALTURA_ESTEIRA };
+    case "agente": return naMesa(l.seats.bench[i % l.seats.bench.length]!.desk!);
     case "conserto": return { ...grade(l.bay.x0 + 0.45, l.bay.z1 - 0.45, colunasDe(l.vagas.conserto, 3, FUNDO_ESPERA), i, 0.8, 0.9), y: 0 };
     case "fila": return { ...grade(zona(l, "fila").x0 + 0.45, FUNDO, colunasDe(l.vagas.fila, 2, FUNDO_ESPERA), i, 0.75, 0.85), y: ALTURA_ESTEIRA };
     case "rodando": return { ...maquinas(l)[i]!, y: ALTURA_ESTEIRA };
@@ -82,7 +88,7 @@ export function caixasNoLugar(l: WorkshopLayout, caixas: readonly Caixa[]): { ca
   return caixas.flatMap((caixa) => {
     const faixa = caixa.lugar === "rodando" ? caixa.faixa ?? "prs" : null, chave = faixa ? (faixa === "main" ? "ciMain" : "ciPrs") : (caixa.lugar as keyof WorkshopLayout["vagas"]), n = usados.get(chave) || 0;
     usados.set(chave, n + 1);
-    return n < l.vagas[chave] ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, faixa === "prs" ? l.vagas.ciMain + n : n) }] : [];
+    return n < (caixa.lugar === "agente" ? Infinity : l.vagas[chave]) ? [{ caixa, ...pontoDaCaixa(l, caixa.lugar, faixa === "prs" ? l.vagas.ciMain + n : n) }] : [];
   });
 }
 

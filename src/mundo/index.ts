@@ -1,6 +1,6 @@
 // A porta única do mundo OrgFy. Quem desenha empresa, fábrica ou cidade importa daqui; o manual é `docs/MANUAL_DO_MUNDO.md`.
 /** Sobe a cada mudança que se vê. Toda empresa usa este código, então a versão nova chega a todas na mesma instalação. */
-export const MUNDO_VERSAO = 5;
+export const MUNDO_VERSAO = 6;
 
 /** Cor e luz: `readPalette` segue o tema do aplicativo. */
 export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/palette";
