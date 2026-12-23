@@ -2,7 +2,7 @@
 import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
 import type { ForgejoCard } from "../services/kanban-forgejo";
 import type { Caixa, CorCaixa, Esteira } from "../factory/codeden-floor/scene/esteira";
-import { VAGAS_CI } from "../factory/codeden-floor/scene/esteira";
+import { FAIXAS_CI, faixaDoCi, noCiAgora } from "../factory/codeden-floor/scene/esteira";
 import { tipoDoCard } from "../factory/codeden-floor/scene/tipos";
 import { ciPendente, duracao, estadoPr, etapaDoPr, filtrarVivo, nomeCurto, tituloLimpo, type ForgejoVivo, type PrVivo } from "./forgejo-vivo";
 
@@ -76,8 +76,10 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
     .map((p): Caixa => ({ id: `${p.repo}#${p.numero}`, numero: p.numero, titulo: tituloLimpo(p.titulo), lugar: "main", cor: "verde", motivo: `às ${new Date(p.mesclado! * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` }));
   // A rodada da main também ocupa uma máquina: sem ela na tela, a fila parece parada à toa.
   const daMain = v.repos.filter((r) => r.main.ci.estado === "pending").map((r): Caixa => ({ id: `main:${r.repo}`, numero: 0, rotulo: "main", titulo: `Main de ${nomeCurto(r.repo)}`, lugar: r.main.ci.fase === "rodando" ? "rodando" : "fila", cor: r.main.ci.fase === "rodando" ? "rodando" : "espera", motivo: "suíte completa depois do merge" }));
-  const noCi = [...daMain, ...prs], ocupadas = noCi.filter((c) => c.lugar === "rodando").length;
-  for (const c of noCi) if (c.lugar === "fila") c.motivo = ocupadas >= VAGAS_CI ? `na fila: as ${VAGAS_CI} máquinas estão ocupadas` : "na fila do CI";
+  const noCi = [...daMain, ...prs];
+  for (const c of noCi) c.faixa = faixaDoCi(c);
+  const cheia = { main: "na fila: a máquina da main está ocupada", prs: `na fila: as ${FAIXAS_CI.prs} máquinas dos PRs estão ocupadas` };
+  for (const c of noCi) if (c.lugar === "fila") c.motivo = noCiAgora({ caixas: noCi }, c.faixa!) >= FAIXAS_CI[c.faixa!] ? cheia[c.faixa!] : "na fila do CI";
   return {
     caixas: [...prontos, ...noCi, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
