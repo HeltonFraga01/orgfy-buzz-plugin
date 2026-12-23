@@ -39,7 +39,6 @@ SERVICOS = {
     "xyz.orgfy.despachante": "Chama o agente quando um card fica pronto",
     "xyz.orgfy.revisor-ronda": "Revisa os PRs com CI verde",
     "xyz.orgfy.sincronizar-main": "Mescla o que foi aprovado e atualiza a main",
-    "com.orgfy.fila-ci": "Organiza a fila do CI",
     "xyz.orgfy.kanban-sincronizar": "Atualiza o Kanban a partir do Forgejo",
     "xyz.orgfy.coord-corrigir": "Encaminha PR devolvido para conserto",
     "xyz.orgfy.coord-avisos": "Detecta o que travou e prepara o aviso",
@@ -256,6 +255,29 @@ def coletar() -> None:
         _gravar_json(destino, {**novo, "falhas": falhas, "tentado_em": time.time()})
 
 
+def _fila_lease() -> dict:
+    """Quais PRs ja tem agente atribuido na fila de correcao (fila_lease.json).
+    Chave: 'repo#numero' -> nome do agente."""
+    try:
+        dados = _ler_json(ESTADO / "fila_lease.json")
+    except (OSError, ValueError):
+        return {}
+    cards = dados.get("cards") or {}
+    saida: dict[str, str] = {}
+    for cid, c in cards.items():
+        corr = (c.get("payload") or {}).get("correcao") or {}
+        pr = corr.get("pr")
+        agente = corr.get("agente")
+        if not pr or not agente:
+            continue
+        partes = str(cid).split("-", 2)
+        if len(partes) < 2:
+            continue
+        repo = f"{partes[0]}/{partes[1]}"
+        saida[f"{repo}#{pr}"] = str(agente)
+    return saida
+
+
 def ler() -> dict:
     guardado = _ler_json(ESTADO / "forgejo_painel.json")
     espera = min(300, VALIDADE_S * 2 ** int(guardado.get("falhas") or 0))
@@ -265,7 +287,7 @@ def ler() -> dict:
     dados = guardado.get("dados")
     acao = _ler_json(ESTADO / "forgejo_painel_acao.json")
     falha = acao if acao.get("erro") and time.time() - float(acao.get("em") or 0) < 3600 else None
-    return {"ok": True, "lido_em": None, "repos": [], **(dados or {}), "erro_leitura": guardado.get("erro"), "coletando": vencido, "acao_falhou": falha, "despachante": _despachante(), "servicos": servicos(), "retros": retros()}
+    return {"ok": True, "lido_em": None, "repos": [], **(dados or {}), "erro_leitura": guardado.get("erro"), "coletando": vencido, "acao_falhou": falha, "despachante": _despachante(), "servicos": servicos(), "retros": retros(), "filaLease": _fila_lease()}
 
 
 ETAPAS = ("ideia", "pronto", "andamento", "devolvido", "revisao", "bloqueado")
