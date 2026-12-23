@@ -2469,7 +2469,7 @@ export function apply(ctx: Context) {
 }
 export { andarVivo } from "./overview/verdade";
 export { adaptStatusFor3D } from "./factory/codeden-floor/Floor3DCanvas";
-export { ARQUITETURAS, LOTE, MATIZES, MUNDO_VERSAO, TERRENOS, temaAtual, temaDoApp, trocarTema, cartoesVivos, janelasAcesas, naMainDaHolding, obraDe, predios, ritmoDe, situacaoDoPredio, vizinhosDaHolding } from "./mundo";
+export { APARENCIA_PADRAO, ARQUITETURAS, LOTE, MATIZES, MUNDO_VERSAO, TERRENOS, aparenciaDe, aparencias, poseAt, registrarAparencia, temaAtual, temaDoApp, trocarTema, cartoesVivos, janelasAcesas, naMainDaHolding, obraDe, predios, ritmoDe, situacaoDoPredio, vizinhosDaHolding } from "./mundo";
 export { CABEM, FAIXAS_CI, caixasNoLugar, maquinas, numerosDaLinha } from "./factory/codeden-floor/scene/esteira";
 export { workshopLayout } from "./factory/codeden-floor/scene/layout";
 export { sceneOf, sceneSummary } from "./factory/codeden-floor/scene/scene-model";

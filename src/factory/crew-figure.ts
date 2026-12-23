@@ -1,28 +1,17 @@
-// Adaptado de CodeDen (MIT) commit b0b2a5a — boneco único do OrgFy: o crewGeometry da Fábrica em malhas comuns
-// para a Torre e a Sala do Conselho, com as cores do arquétipo, o crachá de tier e o acessório do papel.
+// Adaptado de CodeDen (MIT) commit b0b2a5a — uma figura solta, para a Torre e a Sala do Conselho. A aparência, a pose e a rotina são as mesmas
+// da Fábrica: aqui só muda quem segura as malhas.
 import * as THREE from "three";
 import type { Avatar3DHandle, AvatarTierKind } from "./Avatar3DBuilder";
-import { crewGeometry, EYE_Y, type CrewGeometry, type Part } from "./codeden-floor/floor/crew-geometry";
-import { colour, type Kit } from "./codeden-floor/floor/kit";
+import { dashedRing } from "./codeden-floor/floor/crew-geometry";
+import { type FigureStatus, poseAt } from "./codeden-floor/floor/figure-look";
+import { colour, type Kit, Pool } from "./codeden-floor/floor/kit";
+import { caixaRedonda } from "./codeden-floor/floor/lote";
 import type { FloorPalette } from "./codeden-floor/floor/palette";
 import { tierBadgeCanvas } from "./codeden-floor/floor/textures";
 import type { Rgb } from "./codeden-floor/oklch";
 import type { AgentRole } from "./codeden-floor/scene/agents";
-
-type Vec3 = [number, number, number];
-type AccentColour = "accent" | "steel" | "ink";
-
-/** Acessórios vestidos por papel; a Fábrica (crew.ts) lê a mesma tabela. */
-export const WORN: Partial<Record<AgentRole, { part: Part; colour: AccentColour }[]>> = {
-  builder: [{ part: "neckerchief", colour: "accent" }],
-  reviewer: [{ part: "glasses", colour: "accent" }],
-  rebaser: [{ part: "collar", colour: "accent" }],
-  integrator: [{ part: "collar", colour: "accent" }],
-  pm: [
-    { part: "headset", colour: "accent" },
-    { part: "mic", colour: "ink" },
-  ],
-};
+import { type Aparencia, type Poe, aparenciaDe } from "../mundo/aparencias";
+import { JEITO, materiaisDaFigura } from "../mundo/aparencias/materiais";
 
 export const TIER_RIM: Record<AvatarTierKind, Rgb> = {
   reviewer_l01: [0.22, 0.74, 0.97],
@@ -30,41 +19,28 @@ export const TIER_RIM: Record<AvatarTierKind, Rgb> = {
   ephemeral_t1: [0.2, 0.83, 0.6],
 };
 
-const REST_L: Vec3 = [-0.215, 0.22, 0.03];
-const REST_R: Vec3 = [0.215, 0.22, 0.03];
-const TYPE_L: Vec3 = [-0.09, 0.33, 0.33];
-const TYPE_R: Vec3 = [0.09, 0.33, 0.33];
-const CHEER_L: Vec3 = [-0.24, 0.62, 0.04];
-const CHEER_R: Vec3 = [0.24, 0.62, 0.04];
-const SHOULDER_L: Vec3 = [-0.185, 0.315, 0];
-const SHOULDER_R: Vec3 = [0.185, 0.315, 0];
-
 export interface CrewFigureInput {
   status: "active" | "working" | "planned" | "error";
   tierKind: AvatarTierKind;
   badgeLabel: string;
-  shirt: Rgb;
-  skin: Rgb;
-  hair: Rgb;
-  feet: Rgb;
-  accent: Rgb;
+  /** Diz quem é: dá a cada um a sua rotina. */
+  semente: string;
+  aparencia?: string | null;
 }
 
 export function roleForTier(tier: AvatarTierKind): AgentRole {
   return tier === "reviewer_l01" ? "reviewer" : tier === "persistent" ? "pm" : "builder";
 }
 
-const geometries = new WeakMap<Kit, CrewGeometry>();
+/** O que cada cena já montou: as peças de cada pacote e um jogo de materiais, divididos por todas as figuras. */
+interface Oficina { pecas: Map<Aparencia, Record<string, THREE.BufferGeometry>>; vivos: ReturnType<typeof materiaisDaFigura> | null; fantasmas: ReturnType<typeof materiaisDaFigura> | null; anel: THREE.BufferGeometry }
+const oficinas = new WeakMap<Kit, Oficina>();
 const badges = new WeakMap<Kit, Map<string, THREE.Material>>();
 
-function geometryOf(kit: Kit): CrewGeometry {
-  let geo = geometries.get(kit);
-  if (!geo) {
-    geo = crewGeometry();
-    for (const g of Object.values(geo)) kit.own(g as THREE.BufferGeometry);
-    geometries.set(kit, geo);
-  }
-  return geo;
+function oficinaDe(kit: Kit): Oficina {
+  let o = oficinas.get(kit);
+  if (!o) oficinas.set(kit, (o = { pecas: new Map(), vivos: null, fantasmas: null, anel: kit.own(dashedRing(0.32, 0.36, 16)) }));
+  return o;
 }
 
 function badgeOf(kit: Kit, tier: AvatarTierKind, label: string): THREE.Material {
@@ -79,102 +55,55 @@ function badgeOf(kit: Kit, tier: AvatarTierKind, label: string): THREE.Material 
   return m;
 }
 
-const _start = new THREE.Vector3();
-const _dir = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
-const _quat = new THREE.Quaternion();
-const _scale = new THREE.Vector3();
+const mistura = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const APAGADA: Rgb = [0.42, 0.43, 0.46];
+/** Quanto dura o pulo de comemoração antes de repetir. */
+const FESTA_S = 0.9;
 
-/** Manga do ombro até a mão, igual ao armMatrix da Fábrica. */
-function placeSleeve(mesh: THREE.Mesh, shoulder: Vec3, hand: Vec3): void {
-  _start.set(...shoulder);
-  _dir.set(hand[0] - shoulder[0], hand[1] - shoulder[1], hand[2] - shoulder[2]);
-  const len = Math.max(0.06, _dir.length());
-  _quat.setFromUnitVectors(_up, _dir.multiplyScalar(1 / len));
-  _scale.set(1, len, 1);
-  mesh.matrix.compose(_start, _quat, _scale);
-}
+export function buildCrewFigure(kit: Kit, p: FloorPalette, input: CrewFigureInput, opts: { seatHeight: number; scale: number }): Avatar3DHandle {
+  const planned = input.status === "planned", oficina = oficinaDe(kit), ap = aparenciaDe(input.aparencia);
+  let pecas = oficina.pecas.get(ap);
+  if (!pecas) { pecas = ap.pecas(); for (const g of Object.values(pecas)) kit.own(g); oficina.pecas.set(ap, pecas); }
+  const materiais = planned ? (oficina.fantasmas ??= materiaisDaFigura(kit, true)) : (oficina.vivos ??= materiaisDaFigura(kit));
+  materiais.pintar(p);
+  const tone = input.status === "error" ? ([0.95, 0.3, 0.34] as Rgb) : input.status === "working" ? p.accent.reviewer : p.accent[roleForTier(input.tierKind)];
+  const papel = roleForTier(input.tierKind), cores = { papel: p.accent[papel], aro: TIER_RIM[input.tierKind] };
 
-export function buildCrewFigure(
-  kit: Kit,
-  p: FloorPalette,
-  input: CrewFigureInput,
-  opts: { seatHeight: number; scale: number }
-): Avatar3DHandle {
-  const geo = geometryOf(kit);
-  const planned = input.status === "planned";
-  const ghost = planned ? { transparent: true, opacity: 0.45 } : {};
-  const clay = (rgb: Rgb) => kit.matte(planned ? [0.52, 0.56, 0.62] : rgb, { roughness: 0.62, ...ghost });
-  const ink = kit.matte(p.ink, { roughness: 0.5 });
-  const white = kit.own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  const tone = input.status === "error" ? ([0.95, 0.3, 0.34] as Rgb) : input.status === "working" ? p.accent.reviewer : input.accent;
-  const role = roleForTier(input.tierKind);
-  const roleAccent = p.accent[role];
-
-  const root = new THREE.Group();
-  const bodyGroup = new THREE.Group();
-  const seated = opts.seatHeight > 0.1;
+  const root = new THREE.Group(), bodyGroup = new THREE.Group(), seated = opts.seatHeight > 0.1;
   bodyGroup.position.set(0, seated ? opts.seatHeight - 0.03 : opts.seatHeight, 0.04);
-  bodyGroup.scale.setScalar(opts.scale);
+  bodyGroup.scale.setScalar(opts.scale * (seated ? ap.medidas.sentado ?? 1 : 1));
   root.add(bodyGroup);
-  const upper = new THREE.Group();
-  bodyGroup.add(upper);
 
-  const add = (parent: THREE.Object3D, part: THREE.BufferGeometry, material: THREE.Material, cast = true) => {
-    const mesh = new THREE.Mesh(part, material);
-    mesh.castShadow = cast && !planned;
-    parent.add(mesh);
-    return mesh;
+  const pools = new Map<string, Pool>();
+  const poe: Poe = (peca, material, onde, cor) => {
+    const key = `${peca}:${material}`;
+    let pool = pools.get(key);
+    if (!pool) {
+      const geo = pecas![peca];
+      if (!geo) throw new Error(`a aparência ${ap.id} não tem a peça ${peca}`);
+      const jeito = JEITO[material];
+      pools.set(key, (pool = new Pool(bodyGroup, geo, material === "cracha" ? badgeOf(kit, input.tierKind, input.badgeLabel) : materiais[material], planned ? { ...jeito, cast: false } : jeito, kit)));
+    }
+    pool.push(onde, cor);
   };
 
-  for (const x of [-0.1, 0.1]) add(bodyGroup, geo.foot, clay(input.feet)).position.set(x, 0.035, 0.04);
-  add(upper, geo.body, clay(input.shirt));
-  add(upper, geo.shirtCollar, white, false);
-  add(upper, geo.tie, clay(roleAccent), false);
-  add(upper, geo.head, clay(input.skin));
-  add(upper, geo.hair, clay(input.hair));
-  const eyesGroup = new THREE.Group();
-  upper.add(eyesGroup);
-  add(eyesGroup, geo.eyes, ink, false);
-  add(eyesGroup, geo.catchlights, white, false);
-  add(upper, geo[input.status === "error" ? "mouth:frown" : planned ? "mouth:flat-short" : "mouth:smile"], ink, false);
-  add(upper, geo.tip, kit.own(new THREE.MeshBasicMaterial({ color: colour(tone) })), false);
-  add(upper, geo.rim, clay(TIER_RIM[input.tierKind]), false);
-  add(upper, geo.badge, badgeOf(kit, input.tierKind, input.badgeLabel), false);
-  const tint = (c: AccentColour) => (c === "accent" ? roleAccent : c === "steel" ? p.steel : p.ink);
-  for (const a of WORN[role] ?? []) add(upper, geo[a.part], clay(tint(a.colour)));
-  // Pin dourado "Mônaco" na lapela para a diretoria e o Conselho (tier persistente)
+  // Pin dourado "Mônaco" para a diretoria e o Conselho (tier persistente)
+  const pin = new THREE.Group();
+  pin.matrixAutoUpdate = false;
   if (input.tierKind === "persistent" && !planned) {
-    const pin = new THREE.Group();
-    pin.position.set(-0.075, 0.245, 0.096);
-    upper.add(pin);
-    const stripe = (rgb: Rgb, y: number, h: number) => {
-      const m = new THREE.Mesh(kit.own(new THREE.BoxGeometry(0.03, h, 0.008)), clay(rgb));
-      m.position.y = y;
+    bodyGroup.add(pin);
+    const faixa = (rgb: Rgb, y: number, alto: number, fora: number) => {
+      const m = new THREE.Mesh(kit.own(caixaRedonda(0.03, alto, 0.008, 0.002, 1)), kit.matte(rgb, { roughness: 0.4, metalness: 0.3 }));
+      m.position.set(0, y, fora);
       pin.add(m);
     };
-    stripe([0.98, 0.8, 0.08], 0, 0.03);
-    stripe([0.09, 0.64, 0.29], -0.002, 0.006);
-    stripe([0.11, 0.31, 0.85], -0.008, 0.006);
+    faixa([0.98, 0.8, 0.08], 0, 0.03, 0);
+    faixa([0.09, 0.64, 0.29], -0.002, 0.006, 0.001);
+    faixa([0.11, 0.31, 0.85], -0.008, 0.006, 0.001);
   }
 
-  const sleeveL = add(upper, geo.sleeve, clay(input.shirt));
-  const sleeveR = add(upper, geo.sleeve, clay(input.shirt));
-  sleeveL.matrixAutoUpdate = false;
-  sleeveR.matrixAutoUpdate = false;
-  const leftHand = add(upper, geo.hand, clay(input.skin));
-  const rightHand = add(upper, geo.hand, clay(input.skin));
-  const setHands = (l: Vec3, r: Vec3) => {
-    leftHand.position.set(...l);
-    rightHand.position.set(...r);
-    placeSleeve(sleeveL, SHOULDER_L, l);
-    placeSleeve(sleeveR, SHOULDER_R, r);
-  };
-  setHands(REST_L, REST_R);
-
   const ring = (size: number, rgb: Rgb | number, opacity: number, y: number) => {
-    const color = typeof rgb === "number" ? rgb : colour(rgb);
-    const mesh = new THREE.Mesh(geo.ring, kit.own(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })));
+    const mesh = new THREE.Mesh(oficina.anel, kit.own(new THREE.MeshBasicMaterial({ color: typeof rgb === "number" ? rgb : colour(rgb), transparent: true, opacity, depthWrite: false })));
     mesh.scale.setScalar(size);
     mesh.position.y = y;
     root.add(mesh);
@@ -183,28 +112,20 @@ export function buildCrewFigure(
   const ringMesh = ring(1, tone, planned ? 0.22 : 0.72, 0.022);
   const failoverRing = ring(1.28, 0xf87171, input.status === "error" ? 0.85 : 0, 0.028);
 
-  const baseY = bodyGroup.position.y;
   const animate: Avatar3DHandle["animate"] = (t, phase, o) => {
-    const working = o?.working ?? input.status === "working";
-    const error = o?.error ?? input.status === "error";
-    if (o?.celebrating) {
-      bodyGroup.position.y = baseY + Math.abs(Math.sin(t * 7.5 + phase)) * 0.18;
-      setHands(CHEER_L, CHEER_R);
-    } else if (working && seated) {
-      bodyGroup.position.y = baseY;
-      const s = Math.sin(t * Math.PI * 5 + phase);
-      setHands(
-        [TYPE_L[0], TYPE_L[1] - 0.025 * Math.max(0, s), TYPE_L[2]],
-        [TYPE_R[0], TYPE_R[1] - 0.025 * Math.max(0, -s), TYPE_R[2]]
-      );
-    } else {
-      bodyGroup.position.y = baseY;
-      setHands(REST_L, REST_R);
-    }
-    upper.scale.y = 1 + Math.sin(t * 1.6 + phase) * (planned ? 0.003 : 0.012);
-    const open = (t + phase) % 4 < 0.1 ? 0.1 : 1;
-    eyesGroup.scale.y = open;
-    eyesGroup.position.y = EYE_Y * (1 - open);
+    const working = o?.working ?? input.status === "working", error = o?.error ?? input.status === "error";
+    const status: FigureStatus = o?.celebrating ? "done" : error ? "failed" : working ? "working" : "idle";
+    const momento = { t, status, semente: input.semente, papel, parado: planned || Boolean(o?.parado), carregando: false, passada: null, mesa: seated, sentado: seated };
+    let pose = poseAt({ status, seed: input.semente, t, since: status === "done" ? t - ((t + phase) % FESTA_S) : Number.NEGATIVE_INFINITY, selectedAt: Number.NEGATIVE_INFINITY, still: momento.parado, reduced: momento.parado, desk: seated });
+    pose = ap.posar?.(pose, momento) ?? pose;
+    const glow = status === "done" || error ? 1 : Math.max(0.35, pose.tip.glow);
+    pose = { ...pose, tip: { glow, colour: mistura(APAGADA, working || error || status === "done" ? pose.tip.colour : tone, glow) } };
+    const inferior = new THREE.Matrix4().makeTranslation(0, pose.lift, 0);
+    const superior = inferior.clone().multiply(new THREE.Matrix4().makeRotationX(pose.lean)).multiply(new THREE.Matrix4().makeRotationZ(pose.roll)).multiply(new THREE.Matrix4().makeTranslation(pose.shift, 0, 0)).multiply(new THREE.Matrix4().makeScale(1, pose.breath, 1));
+    for (const pool of pools.values()) pool.begin();
+    ap.montar({ ...momento, pose, inferior, superior, cores, paleta: p }, poe);
+    for (const pool of pools.values()) pool.end();
+    pin.matrix.copy(superior).multiply(new THREE.Matrix4().makeTranslation(...ap.medidas.peito));
     ringMesh.scale.setScalar(working ? 1 + Math.sin(t * 3.8 + phase) * 0.08 : 1);
     const fm = failoverRing.material as THREE.MeshBasicMaterial;
     if (error) {
@@ -213,6 +134,7 @@ export function buildCrewFigure(
       fm.opacity = Math.max(0, 0.9 - k * 0.9);
     } else fm.opacity = 0;
   };
+  animate(0, 0);
 
-  return { root, bodyGroup, eyesGroup, leftHand, rightHand, haloMesh: null, ringMesh, failoverRing, baseY, animate };
+  return { root, animate };
 }

@@ -99,7 +99,11 @@ export class Pool {
     private readonly geometry: BufferGeometry,
     private readonly material: Material,
     private readonly opts: { colours?: boolean; cast?: boolean; receive?: boolean; order?: number } = {},
-  ) {}
+    /** Quem solta as malhas quando a cena acaba, se ninguém chamar `dispose`. */
+    dono?: Kit,
+  ) {
+    dono?.own(this);
+  }
 
   begin(): void {
     this.n = 0;
