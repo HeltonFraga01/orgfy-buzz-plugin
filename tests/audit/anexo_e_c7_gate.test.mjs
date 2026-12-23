@@ -53,7 +53,7 @@ test("AUD-E-C7: o prompt do Revisor só manda emitir GATE no formato normativo d
   const repo = localizarRepoOrgfy();
   if (!repo) return t.skip(MOTIVO_SEM_ORGFY);
   const { aceito, recusado } = regexesDoLeitor(repo);
-  const linha = lerTexto("src/index.tsx").split("\n").find((l) => l.startsWith("- [Revisor]:"));
+  const linha = lerTexto("src/agents/instrucao.ts").split("\n").find((l) => l.startsWith("- [Revisor]:"));
   assert.ok(linha, "linha do prompt do Revisor não encontrada em src/index.tsx");
   const modelos = [...linha.matchAll(/'(GATE:[^']*)'/g)].map((m) => m[1]);
   assert.ok(modelos.length > 0, "o prompt do Revisor deve citar o formato de GATE");

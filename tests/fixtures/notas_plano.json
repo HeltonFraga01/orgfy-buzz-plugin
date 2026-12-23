@@ -1,0 +1,22 @@
+[
+  {
+    "titulo": "D3.1 Speech soberano (STT/TTS) via NexusMind",
+    "nota": "21/12 21:26: Opção 2 (Bridge soberano no Swarm) NO AR! Serviço nexusmind-speech (heltonfraga/nexusmind-speech:0.1.0, aiortc + faster-whisper base CPU int8, protocolo oai-events) running em nexusmind_nexusmind-internal; wget de dentro de nexusmind_nexusmind OK (model_loaded: true) e SDP offer→answer real OK (2492 bytes, max_seconds=30). Backend Go HTTPBuzzSpeechTranscriber testado (3/3), tag v0.2.32 (346802f86) em produção com NEXUSMIND_SPEECH_BRIDGE_URL=http://nexusmind-speech:8090. Falta expor faixa UDP/TURN e validar 1 áudio externo real. | 22/12 00h17: card orgfy/orgfy#366 em `ideia`, guardado. | 22/12 15h34: PR #506 na main (9b582104), card orgfy/orgfy#366 fechado. Falta o passo do host descrito no card."
+  },
+  {
+    "titulo": "D3.2 Backup criptografado de chaves nsec (RFC 9180 HPKE)",
+    "nota": "21/12 20h36: par X25519 real gerado (~/.config/orgfy/nexusmind-hpke-private.pem 0600, pub base64 len=44 prefix ed45a1f5eeb5); NEXUSMIND_HPKE_PUBLIC_KEY injetada hardcoded no Portainer stack #363 (HTTP 200, backup ~/Backups/portainer-stack-363-pre-hpke-20261221.yml, service nexusmind_nexusmind has HPKE: True). Falta 1 chamada autenticada de enrollment/backup para fechar feito. | 22/12 00h17: card orgfy/orgfy#367 em `ideia`, guardado. | 22/12 15h34: PR #494 na main (be70660b), card orgfy/orgfy#367 fechado. Falta o passo do host descrito no card."
+  },
+  {
+    "titulo": "D3.3 Auto-updater próprio + Managed Plugins Policy",
+    "nota": "21/12 20h35: minisign 2.0.1 instalado via Homebrew; par real gerado (~/.config/orgfy/nexusmind-updater.key 0600, pubkey U0yJ+5ECwJkwYNJTTtDSj/xujRbnE1iy5SWVEg3iKgKpSRIX2ty96YKd). Falta publicar feed HTTPS (latest.json + managed-plugins.json assinados) nos servidores. | 22/12 00h17: card orgfy/orgfy#368 em `ideia`, guardado. | 22/12 15h34: PR #490 na main (e8e6f3ff), card orgfy/orgfy#368 fechado. Falta o passo do host descrito no card."
+  },
+  {
+    "titulo": "D3.4 Apps Control Plane soberano",
+    "nota": "20/12 18h57: PR #387 (a528dbf8, apps_control_adapter.py) mesclado. Falta implementar apps_contract/visibility/community/status + SSO no control plane Swarm. | 22/12 00h17: card orgfy/orgfy#369 em `ideia`, guardado. | 22/12 15h34: PR #493 na main (cb872bb2), card orgfy/orgfy#369 fechado. Falta o passo do host descrito no card."
+  },
+  {
+    "titulo": "mesclados pelo auto-merge em 17/12 00h05",
+    "nota": "mesclados pelo auto-merge em 17/12 00h05"
+  }
+]
