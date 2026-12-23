@@ -669,3 +669,97 @@ export async function resolveSpecsfyMetadata(
     return null;
   }
 }
+
+/**
+ * Cria um card de verdade no Forgejo via o comando ja autorizado do plugin:
+ * `python3 -m ferramentas.kanban.card criar <arquivo> --por <autor> --aplicar`.
+ *
+ * O comando roda o card-lint ANTES de gravar. Se o lint ou um campo obrigatório
+ * falhar (exit != 0), nada e criado e o erro (campo a campo) e devolvido.
+ * Se o comando nao estiver disponivel, nao finge sucesso: devolve
+ * code COMANDO_NAO_DISPONIVEL.
+ */
+export interface CriarCardNoForgejoInput {
+  /** Caminho do .md do card (relativo ou absoluto). */
+  arquivo: string;
+  /** Autor da cria (passado em --por). */
+  autor: string;
+  /** Repo alvo (default orgfy/orgfy). */
+  repo?: string;
+}
+
+export interface CriarCardNoForgejoResult {
+  ok: boolean;
+  code?: "OK" | "ARQUIVO_OBRIGATORIO" | "AUTOR_OBRIGATORIO" | "COMANDO_NAO_DISPONIVEL" | "HOST_SEM_SPAWN" | "LINT_FALHOU" | "ERRO_INESPERADO";
+  message: string;
+  criado?: { numero: number; titulo: string };
+}
+
+export async function criarCardNoForgejo(
+  ctx: Context | any,
+  input: CriarCardNoForgejoInput
+): Promise<CriarCardNoForgejoResult> {
+  const { arquivo, autor, repo = "orgfy/orgfy" } = input;
+  if (!arquivo?.trim()) {
+    return { ok: false, code: "ARQUIVO_OBRIGATORIO", message: "Informe o caminho do arquivo .md do card." };
+  }
+  if (!autor?.trim()) {
+    return { ok: false, code: "AUTOR_OBRIGATORIO", message: "Informe o autor (--por) da cria do card." };
+  }
+  const spawn = ctx?.host?.spawn;
+  if (typeof spawn !== "function") {
+    return {
+      ok: false,
+      code: "HOST_SEM_SPAWN",
+      message: "O host nao expõe ctx.host.spawn; impossível rodar o comando de criaçao.",
+    };
+  }
+  const args = [
+    "-m",
+    "ferramentas.kanban.card",
+    "criar",
+    arquivo.trim(),
+    "--por",
+    autor.trim(),
+    "--repo",
+    repo,
+    "--aplicar",
+  ];
+  let saida = "";
+  let codigo = -1;
+  try {
+    const proc = await spawn("python3", {
+      args,
+      cwd: ORGFY_ABS_PATH,
+      onStdout: (chunk: string) => {
+        saida += chunk;
+      },
+      onStderr: (chunk: string) => {
+        saida += chunk;
+      },
+    });
+    codigo = await proc.exited;
+  } catch (err: any) {
+    // Comando ausente / nao executavel: nao finge sucesso.
+    return {
+      ok: false,
+      code: "COMANDO_NAO_DISPONIVEL",
+      message: `Nao foi possivel executar 'python3 -m ferramentas.kanban.card criar': ${err?.message || String(err)}`,
+    };
+  }
+  if (codigo !== 0) {
+    // O card.py imprime o erro do lint / campo a campo e retorna != 0 sem gravar.
+    return {
+      ok: false,
+      code: "LINT_FALHOU",
+      message: saida.trim() || `Comando saiu com exit ${codigo} e nada foi criado.`,
+    };
+  }
+  const m = saida.match(/Card criado:\s*#(\d+)\s*-\s*(.+)/);
+  return {
+    ok: true,
+    code: "OK",
+    message: saida.trim() || "Card criado no Forgejo.",
+    criado: m ? { numero: Number(m[1]), titulo: m[2].trim() } : undefined,
+  };
+}
