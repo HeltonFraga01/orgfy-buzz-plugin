@@ -35,7 +35,7 @@ describe("Fábrica, Mirante e Torre contam a mesma história", () => {
     for (const modo of [1, 2, 3]) assert.deepEqual(cartoes(andar, modo, null, null).map((c) => c.v), ["—", "—", "—"], `modo ${modo}`);
     assert.deepEqual(cartoes({ ...andar, isBoard: true }, 0, undefined, null).map((c) => c.v), ["0", "—", "—"]);
     const vivo = { ...andar, slug: "orgfy", linha: linhaDaEmpresa(V, CARDS, "orgfy", AGORA) };
-    assert.deepEqual(cartoes(vivo, 1).map((c) => c.v), ["1/2", "1", "0"]);
+    assert.deepEqual(cartoes(vivo, 1).map((c) => c.v), ["1/3", "1", "0"]);
     assert.deepEqual(cartoes(vivo, 2).map((c) => c.v), ["1", "RODANDO", "0"]);
     assert.deepEqual(cartoes(vivo, 0).map((c) => c.v), ["0", "2", "1"], "a rodada da main não conta como PR");
   });

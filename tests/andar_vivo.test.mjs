@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CABEM, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
+import { CABEM, FAIXAS_CI, maquinas, TIPOS, contarTipos, nomeDoTipo, pecaDoTipo, Linha, adaptStatusFor3D, aplicarForgejo, buildEmptyFactoryStatus, caixasNoLugar, giroflex, placas, sceneOf, sceneSummary, statusEmTodasAsAbas, workshopLayout } from "../plugin.js";
 
 const AGORA = new Date(2026, 11, 22, 12, 0, 0).getTime(), S = AGORA / 1000;
 const ci = (estado, fase) => ({ estado, fase, checks: [{ nome: "orgfy/ci", estado, texto: "", duracao_s: null, url: "", em: S }] });
@@ -45,7 +45,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
 
   it("caixas não se sobrepõem, ficam dentro do galpão e o excesso só conta na placa", () => {
     const { layout } = cena(status());
-    const muitas = Object.keys(CABEM).flatMap((lugar) => Array.from({ length: CABEM[lugar] + 3 }, (_, i) => ({ id: `${lugar}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "" })));
+    const muitas = Object.keys(CABEM).flatMap((lugar) => Array.from({ length: CABEM[lugar] + 3 }, (_, i) => ({ id: `${lugar}${i}`, numero: i, titulo: "", lugar, cor: "verde", motivo: "", faixa: i < FAIXAS_CI.main ? "main" : "prs" })));
     const postas = caixasNoLugar(layout, muitas), b = layout.bounds;
     assert.equal(postas.length, Object.values(CABEM).reduce((a, n) => a + n, 0));
     for (const [i, p] of postas.entries()) {
@@ -90,7 +90,7 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual(Array.from({ length: 10 }, (_, i) => lugar(i + 1)), ["ideia", "pronto", undefined, "fila", "rodando", "conserto", "rodando", "revisao", "aprovado", "main"]);
     assert.equal(adaptStatusFor3D(status([]), [], undefined, null).esteira.naMainHoje, 1);
     const cheio = status([pr(1, { ci: ci("pending", "rodando") }), pr(2, { ci: ci("pending", "rodando") })]), noCi = adaptStatusFor3D(cheio, [], undefined, 5).esteira.caixas.filter((c) => c.lugar === "rodando");
-    assert.deepEqual([noCi.length, noCi.at(-1).titulo], [CABEM.rodando, "Demonstração"], "com o CI cheio, a demonstração ainda aparece na máquina");
+    assert.deepEqual([noCi.length, noCi.at(-1).titulo], [FAIXAS_CI.prs, "Demonstração"], "com o CI cheio, a demonstração ainda aparece na máquina");
   });
 
   const caixa = (id, lugar) => ({ id, numero: 1, titulo: "", lugar, cor: "verde", motivo: "" });
@@ -147,15 +147,22 @@ describe("Andar 3D com a linha do Forgejo", () => {
     }
   });
 
-  it("o CI da main ocupa uma máquina, e a fila diz que as duas estão cheias", () => {
-    assert.equal(CABEM.rodando, 2);
-    const principal = (fase) => status([ABERTOS[0], ABERTOS[1]], { repos: [{ repo: "orgfy/orgfy", main: { sha: "a", ci: ci("pending", fase), historico: [{ sha: "a", titulo: "t", em: S, url: "u", ci: ci("pending", fase) }] }, abertos: [ABERTOS[0], ABERTOS[1]], mesclados: [] }] }).andar.caixas;
-    const cheia = principal("rodando"), daMain = cheia.find((c) => c.rotulo === "main");
-    assert.equal(daMain.lugar, "rodando");
-    assert.equal(cheia.find((c) => c.numero === 1).motivo, "na fila: as 2 máquinas estão ocupadas");
-    assert.equal(principal("fila").find((c) => c.rotulo === "main").lugar, "fila");
-    assert.equal(principal(undefined).find((c) => c.rotulo === "main").lugar, "fila", "fase desconhecida não vira rodando");
-    assert.equal(principal("fila").find((c) => c.numero === 1).motivo, "na fila do CI");
+  it("a main tem máquina própria, e os PRs dividem as outras duas", () => {
+    const layout = workshopLayout(4, {}, null), nomes = maquinas(layout).map((m) => m.nome);
+    assert.deepEqual([nomes, CABEM.rodando], [["MAIN", "PR 1", "PR 2"], 3]);
+    const andar = (repo, fase, prs) => status(prs, { repos: [{ repo, main: { sha: "a", ci: ci("pending", fase), historico: [{ sha: "a", titulo: "t", em: S, url: "u", ci: ci("pending", fase) }] }, abertos: prs, mesclados: [] }] }).andar.caixas;
+    const rodando = (n) => pr(n, { ci: ci("pending", "rodando") }), espera = pr(9, { ci: ci("pending", "fila") });
+    const motivo = (cs, n) => cs.find((c) => (n ? c.numero === n : c.rotulo === "main")).motivo;
+    const maquinaDe = (cs) => Object.fromEntries(caixasNoLugar(layout, cs).filter((c) => c.caixa.lugar === "rodando").map((c) => [c.caixa.rotulo || c.caixa.numero, maquinas(layout).find((m) => m.x === c.x && m.z === c.z).nome]));
+
+    const tudo = andar("orgfy/orgfy", "rodando", [rodando(1), rodando(2), espera]);
+    assert.deepEqual(maquinaDe(tudo), { main: "MAIN", 1: "PR 1", 2: "PR 2" });
+    assert.equal(motivo(tudo, 9), "na fila: as 2 máquinas dos PRs estão ocupadas");
+
+    assert.deepEqual(maquinaDe(andar("orgfy/orgfy", "fila", [rodando(1), rodando(2), rodando(3)])), { 1: "PR 1", 2: "PR 2" }, "PR não entra na máquina da main");
+    assert.equal(motivo(andar("orgfy/orgfy", "rodando", [rodando(1), espera]), 9), "na fila do CI", "a main não enche a faixa dos PRs");
+    assert.equal(andar("orgfy/orgfy", undefined, []).find((c) => c.rotulo === "main").lugar, "fila", "fase desconhecida não vira rodando");
+    assert.deepEqual(maquinaDe(andar("orgfy/lumen-iptv", "rodando", [])), { main: "PR 1" }, "a main dos outros repositórios usa o runner dos PRs");
   });
 
   it("giroflex: vermelho com PR reprovado ou main quebrada, verde com aprovado", () => {
