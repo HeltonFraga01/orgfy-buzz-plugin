@@ -1,4 +1,5 @@
 // A tela da holding: o mapa da cidade. Cada empresa é um prédio, e entrar nele abre a fábrica dela. A sede abre a Torre, com os andares.
+import { botaoDaCena, colunaDeBotoes } from "./BotaoDaCena";
 import { createBotaoDeTema } from "./BotaoDeTema";
 import { aoMudarTema } from "./tema";
 import type { Context } from "@buzz/author";
@@ -58,10 +59,10 @@ export function createHoldingViewComponent(ctx: Context, Torre: any) {
           style: { ...VIDRO, ...(apontado === v.slug ? { background: "rgba(40,47,63,0.94)", borderColor: "rgba(255,255,255,0.38)" } : {}), position: "absolute", top: 0, left: 0, opacity: 0, pointerEvents: "auto", borderRadius: 999, padding: "4px 10px", font: "inherit", fontSize: 11.5, cursor: "pointer", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", zIndex: apontado === v.slug ? 2 : 1 },
           "aria-label": `${v.torre ? "Holding" : v.nome}: ${situacaoDoPredio(v)}`,
         }, apontado === v.slug && h("strong", { style: { fontWeight: 650, marginRight: 6 } }, v.torre ? "Abrir a Torre" : `Entrar em ${v.nome}`), situacaoDoPredio(v)))),
-      h("div", { style: { position: "absolute", right: 12, bottom: 12, zIndex: 6, display: "flex", gap: 6 } },
-        h("button", { type: "button", className: "of-btn", "aria-pressed": animado, "data-mapa-animar": "true", style: { background: "rgba(18,20,26,0.88)" }, title: animado ? "Parar o balão, para poupar bateria" : "Pôr o balão para voar", onClick: trocar }, animado ? "Pausar" : "Animar"),
+      colunaDeBotoes(h,
+        botaoDaCena(h, { icone: animado ? "parar" : "simular", nome: animado ? "Parar o balão, para poupar bateria" : "Pôr o balão para voar", ligado: animado, "data-mapa-animar": "true", clique: trocar }),
         h(BotaoDeTema, { naCena: true }),
-        h("button", { type: "button", className: "of-btn", style: { background: "rgba(18,20,26,0.88)" }, title: "Enquadrar a cidade inteira", onClick: () => palco.current?.enquadrar() }, "⤢ Fit")));
+        botaoDaCena(h, { icone: "enquadrar", nome: "Enquadrar a cidade inteira", clique: () => palco.current?.enquadrar() })));
   }
 
   return function HoldingView(props: any) {

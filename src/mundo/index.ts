@@ -7,8 +7,6 @@ export { readPalette, type FloorPalette } from "../factory/codeden-floor/floor/p
 export { Acabamento } from "../factory/codeden-floor/floor/acabamento";
 export { ritmoDe } from "../factory/codeden-floor/floor/stage";
 export { Lights } from "../factory/codeden-floor/floor/lights";
-export { Luminarias, luminariasDe, pontosDeLuz } from "../factory/codeden-floor/floor/luminarias";
-export { Folego, NITIDEZ } from "../factory/codeden-floor/floor/folego";
 /** Peças: a oficina de formas chanfradas, os materiais e as máquinas. */
 export { Lote, caixaRedonda, chapa, cilindro, extrudar, osso, tubo } from "../factory/codeden-floor/floor/lote";
 export { tintas, trecho, tunel, Transporte, type Tintas } from "../factory/codeden-floor/floor/transporte";
@@ -33,3 +31,7 @@ export { MARGEM, Mundo, RUA } from "../factory/codeden-floor/floor/mundo";
 export { REGRA, vagasPara, type Vagas } from "../factory/codeden-floor/scene/vagas";
 /** Painel por cima da cena. */
 export { cartoesVivos, painelVivo } from "../factory/codeden-floor/PainelVivo";
+export { type Pessoa, colunaDaEquipe, emOrdem, equipeAoVivo, fraseDoPasso, haQuanto, prenderNaCena, rostosNaCena, semCobrir } from "./EquipeAoVivo";
+export { botaoDaCena, colunaDeBotoes } from "./BotaoDaCena";
+export { Luminarias, luminariasDe, pontosDeLuz } from "../factory/codeden-floor/floor/luminarias";
+export { Folego, NITIDEZ } from "../factory/codeden-floor/floor/folego";
