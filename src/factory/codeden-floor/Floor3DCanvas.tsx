@@ -92,7 +92,7 @@ export function adaptStatusFor3D(
           provider: a.provider,
           running: a.running,
           papel: a.papel,
-          aparencia: a.aparencia ?? null,
+          aparencia: a.aparencia ?? aparenciaSorteada(a.name),
         }))
       : liveCrew.map((a) => ({ ...a, pubkey: a.pubkey || "", papel: "", aparencia: aparenciaSorteada(a.name) }));
 
@@ -130,7 +130,7 @@ export function adaptStatusFor3D(
       providerId: agent.provider || "claude",
       model: agent.model || null,
       workKey: null,
-      aparencia: agent.aparencia,
+      aparencia: agent.aparencia ?? aparenciaSorteada(agent.name),
     });
   }
 
@@ -163,11 +163,10 @@ export function adaptStatusFor3D(
   const comAgente: Caixa[] = [];
   for (const item of inProgress) {
     if (item.stage !== "building") continue;
-    const dono = pool.find((a) => item.note && item.note.toLowerCase().includes(a.name.toLowerCase()));
-    if (!dono) continue;
-    stages.building.push(cartao(item, "building", dono.key));
-    const caixa = real.comAgente?.find((c) => c.id === String(item.id));
-    if (caixa) comAgente.push({ ...caixa, motivo: `com ${dono.name}` });
+    const dono = pool.find((a)=>a.key===item.sessionId||item.note&&item.note.toLowerCase().includes(a.name.toLowerCase()));
+    if (dono) stages.building.push(cartao(item, "building", dono.key));
+    const caixa = real.comAgente?.find((c)=>c.id===item.id);
+    if (caixa) comAgente.push({ ...caixa, motivo: dono ? dono.name : "livre" });
   }
 
   const passo = demoPhase ? DEMO_PASSOS[demoPhase - 1] : undefined;
