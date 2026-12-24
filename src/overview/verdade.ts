@@ -50,7 +50,10 @@ export function kpisVivos(v: ForgejoVivo, cards: ForgejoCard[], agoraMs: number)
   const ruim = (e?: string) => e === "failure" || e === "error";
   return {
     merges_hoje: v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).length,
-    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0])).length,
+    // Somente cards bloqueados sem dono (sem a ponte) seguem esperando o Fundador.
+    // Card bloqueado com executor (trabalho na ponte) ou com `SÓ COMEÇAR com` sai da conta;
+    // o bloqueado sem dono nem motivo fica em alerta ("sem dono").
+    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && !c.executor && repos.has(String(c.id).split("#")[0])).length,
     prs_parados_2h: abertos.filter((p) => agoraMs / 1000 - (p.revisao?.em || p.criado || agoraMs / 1000) > 7200).length,
     falhas: abertos.filter((p) => ruim(p.ci?.estado) || p.conflito).length + v.repos.filter((r) => ruim(r.main.ci.estado)).length,
   };
