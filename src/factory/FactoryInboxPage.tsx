@@ -5,6 +5,7 @@ import { normalizarListaRevisores, type FactoryStatusPayload, type FactoryWorkIt
 import type { OrgfyAutomation } from "./AutomationEditor";
 import type { CrdtBackendInfo, OrgfyQuestionCard, QuestionCardAnswer } from "../services/orgfy-crdt-store";
 import { idCurto } from "../overview/verdade";
+import { montarInbox, type PerguntaAberta } from "../services/inbox";
 
 export type InboxFilter = "all" | "asks" | "reviews" | "problems";
 
@@ -31,6 +32,10 @@ export interface FactoryInboxPageProps {
   onOpenSession?: (target: { name?: string; pubkey?: string; key?: string }) => void;
   QuestionCardsPanel?: any;
   questionCards?: OrgfyQuestionCard[];
+  /** Perguntas vindas de comentários (fonte "comentario"). */
+  comentarioQuestions?: PerguntaAberta[];
+  /** Perguntas vindas de PENDENCIAS_FUNDADOR.md (fonte "pendencias_fundador"). */
+  pendenciasFundadorQuestions?: PerguntaAberta[];
   crdtBackendInfo?: CrdtBackendInfo;
   onAnswerQuestionCard?: (card: OrgfyQuestionCard, answer: QuestionCardAnswer) => Promise<void> | void;
   onDismissQuestionCard?: (card: OrgfyQuestionCard) => Promise<void> | void;
@@ -366,15 +371,56 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
 
   const dismissedSet = new Set(dismissedIds);
   const allEntries = buildEntries(props);
-  const openEntries = allEntries.filter((e) => !dismissedSet.has(e.id));
-  const resolvedEntries = allEntries.filter((e) => dismissedSet.has(e.id)).slice(0, 5);
 
+  // Perguntas de agentes unificadas por montarInbox (canal, comentario,
+  // PENDENCIAS_FUNDADOR.md). Dinheiro/senha/plano/prazo vencido vão ao Fundador;
+  // as demais vão ao PO da empresa; a resposta volta a quem perguntou. Dedup por
+  // texto/autor: a mesma pergunta em mais de uma fonte aparece uma vez.
+  // Fonte "canal": question cards com status "pending" (via props).
+  // Fonte "comentario": comentarioQuestions (via props, opcional).
+  // Fonte "pendencias_fundador": pendenciasFundadorQuestions (via props, opcional).
   const qCards = props.questionCards || [];
   const pendingQ = qCards.filter((c) => c.status === "pending");
+  const fontes: PerguntaAberta[] = [
+    ...pendingQ.map((q) => ({
+      id: q.id,
+      fonte: "canal" as const,
+      empresa: q.tenant,
+      autor: q.requestedBy,
+      texto: q.title + (q.question ? "\n" + q.question : ""),
+      categoria: "outra" as const,
+      criadoEm: typeof q.createdAt === "number" ? q.createdAt : (q.createdAt ? Date.parse(q.createdAt) : Date.now()),
+    })),
+    ...(props.comentarioQuestions || []).map((q) => ({ ...q, fonte: "comentario" as const })),
+    ...(props.pendenciasFundadorQuestions || []).map((q) => ({ ...q, fonte: "pendencias_fundador" as const })),
+  ];
+  const entradasPergunta = montarInbox(fontes).map((item): NormalizedInboxEntry => ({
+    id: item.id,
+    kind: "escalated",
+    filter: "asks",
+    projectSlug: item.empresa,
+    projectLabel: item.empresa,
+    title: item.titulo,
+    body: `Pergunta de agente → ${
+      item.destino === "Fundador" ? "Fundador" : "PO do " + item.empresa
+    } · resposta volta a ${item.respostaPara}`,
+    priority: item.prioridade === "alta" ? "high" : "normal",
+    createdAt: item.criadoEm,
+    attempts: 1,
+    sessionTarget: { name: item.destino },
+    waitsOnYou: true,
+  }));
+
+  // As entradas de pergunta entram em todasEntries/openEntries para participar
+  // do filtro inboxFilter, dos counts e do bulk dismiss. Não há seção separada
+  // renderizada fora dos groups (evita pergunta em dobro).
+  const todasEntries = [...allEntries, ...entradasPergunta];
+  const openEntries = todasEntries.filter((e) => !dismissedSet.has(e.id));
+  const resolvedEntries = todasEntries.filter((e) => dismissedSet.has(e.id)).slice(0, 5);
 
   const counts: Record<InboxFilter, number> = {
-    all: openEntries.length + pendingQ.length,
-    asks: openEntries.filter((e) => e.filter === "asks").length + pendingQ.length,
+    all: openEntries.length,
+    asks: openEntries.filter((e) => e.filter === "asks").length,
     reviews: openEntries.filter((e) => e.filter === "reviews").length,
     problems: openEntries.filter((e) => e.filter === "problems").length,
   };
@@ -398,7 +444,21 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
   const viewItems = groups.flatMap((g) => g.items);
   const dismissableInView = viewItems.filter((i) => !i.waitsOnYou);
   const stayingInView = viewItems.filter((i) => i.waitsOnYou);
-  const showQuestionCards = Boolean(props.QuestionCardsPanel && qCards.length > 0 && (inboxFilter === "all" || inboxFilter === "asks"));
+  // FM9-11-INBOX-UNICO: as perguntas das TRÊS fontes (canal, comentario,
+  // PENDENCIAS_FUNDADOR.md) são unificadas por montarInbox (dedup por
+  // texto/autor) e entram em todasEntries/viewItems para respeitar inboxFilter,
+  // counts e bulk dismiss. O QuestionCardsPanel continua a renderizar as
+  // perguntas do canal com os botoes de responder/dispensar, mas a lista do
+  // Inbox vem de montarInbox.
+  const painelCanal =
+    props.QuestionCardsPanel && pendingQ.length > 0
+      ? h(props.QuestionCardsPanel, {
+          cards: qCards,
+          backendInfo: props.crdtBackendInfo,
+          onAnswer: props.onAnswerQuestionCard,
+          onDismiss: props.onDismissQuestionCard,
+        })
+      : null;
 
   const FILTERS: Array<{ id: InboxFilter; label: string }> = [
     { id: "all", label: "Todos" },
@@ -1014,14 +1074,8 @@ export function renderFactoryInboxPage(props: FactoryInboxPageProps) {
           );
         })
       ),
-      showQuestionCards &&
-        h(props.QuestionCardsPanel, {
-          cards: qCards,
-          backendInfo: props.crdtBackendInfo,
-          onAnswer: props.onAnswerQuestionCard || (() => {}),
-          onDismiss: props.onDismissQuestionCard || (() => {}),
-        }),
-      groups.length === 0 && !showQuestionCards
+      painelCanal,
+      groups.length === 0 && openEntries.length === 0
         ? h(
             "div",
             {

@@ -80,13 +80,14 @@ import {
   type BuzzWorkspaceDetails,
   type BuzzWorkspacesCatalog,
 } from "../services/buzz-workspace-live";
-import { openIssueInBuzz, openSystemUri } from "../services/orgfy-bridge";
+import { openIssueInBuzz, openSystemUri, readOrgfyText } from "../services/orgfy-bridge";
 import { fetchHoldingControlPlane, type HoldingControlPlaneSnapshot } from "../services/holding-service";
 import { executeCardProgress } from "../services/card-progress";
 import { buildLiveCrewPonte, getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
 import { renderCommandPalette, renderFactorySidebar, type FactorySidebarProps } from "./FactorySidebar";
 import { buildAutomationFromSession, buildDefaultAutomations, DEFAULT_GUARDS, exportAutomationToBuzzWorkflowYaml, exportAutomationToMarkdown, ORGFY_AUTOMATION_TEMPLATES, type OrgfyAutomation } from "./AutomationEditor";
 import { createQuestionCardsPanel } from "./QuestionCardsPanel";
+import { parsePendenciasFundador, comentarioOuSemDado, type PerguntaAberta } from "../services/inbox";
 import {
   getOrgfyCrdtStore,
   type OrgfyCouncilDeliberation,
@@ -226,6 +227,9 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const [cooUpdatesExpanded, setCooUpdatesExpanded] = React.useState<boolean>(false);
     const [sendingCooUpdates, setSendingCooUpdates] = React.useState<boolean>(false);
     const [questionCards, setQuestionCards] = React.useState<OrgfyQuestionCard[]>([]);
+    const [pendenciasFundadorQuestions, setPendenciasFundadorQuestions] = React.useState<PerguntaAberta[]>([]);
+    /** Comentários (fonte "comentario" do inbox unificado). */
+    const [comentarioQuestions, setComentarioQuestions] = React.useState<PerguntaAberta[]>([]);
     const [councilDeliberations, setCouncilDeliberations] = React.useState<OrgfyCouncilDeliberation[]>([]);
     const [distributedLocks, setDistributedLocks] = React.useState<OrgfyDistributedLock[]>([]);
     const [nativeUsage, setNativeUsage] = React.useState<BuzzNativeUsageSnapshot | null>(null);
@@ -2298,6 +2302,63 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       });
     }, [refreshQuestionCards]);
 
+    // FM9-11-INBOX-UNICO: le PENDENCIAS_FUNDADOR.md (fonte "pendencias_fundador")
+    // pelo leitor do plugin (readOrgfyText, mesmo leitor de OUTBOX usado em outros
+    // pontos). O arquivo vive em BUZZ_ROOT/OUTBOX, fora do checkout do plugin.
+    // Sessoes nao resolvidas viram perguntas; arquivo vazio => lista vazia; leitura
+    // falhada => entrada "sem dado" (risco principal: pergunta sumir sem aviso).
+    React.useEffect(() => {
+      let montado = true;
+      void (async () => {
+        try {
+          const texto = await readOrgfyText(ctx, "../OUTBOX/PENDENCIAS_FUNDADOR.md");
+          if (montado) {
+            if (texto === null || texto === undefined) {
+              setPendenciasFundadorQuestions([
+                { id: "sem-dado-pendencias", fonte: "pendencias_fundador", empresa: "orgfy", autor: "Fundador", texto: "[sem dado — falha ao ler PENDENCIAS_FUNDADOR.md]", criadoEm: Date.now() },
+              ]);
+            } else if (texto.trim() === "") {
+              setPendenciasFundadorQuestions([]);
+            } else {
+              setPendenciasFundadorQuestions(parsePendenciasFundador(texto));
+            }
+          }
+        } catch (err) {
+          if (montado) {
+            setPendenciasFundadorQuestions([
+              { id: "sem-dado-pendencias", fonte: "pendencias_fundador", empresa: "orgfy", autor: "Fundador", texto: `[sem dado — erro ao ler PENDENCIAS_FUNDADOR.md: ${String(err)}]`, criadoEm: Date.now() },
+            ]);
+          }
+        }
+      })();
+      return () => {
+        montado = false;
+      };
+    }, []);
+
+    // FM9-11-INBOX-UNICO: le COMENTARIOS.md (fonte "comentario") pelo mesmo leitor
+    // do plugin. Cada linha nao vazia vira uma PerguntaAberta; a categorizacao e o
+    // dedup sao feitos por montarInbox na tela. Se a leitura falhar, a fonte aparece
+    // como "sem dado" para o Fundador não perder a pergunta silenciosamente.
+    React.useEffect(() => {
+      let montado = true;
+      void (async () => {
+        try {
+          const texto = await readOrgfyText(ctx, "../OUTBOX/COMENTARIOS.md");
+          if (montado) {
+            setComentarioQuestions(comentarioOuSemDado(texto, tenant));
+          }
+        } catch (err) {
+          if (montado) {
+            setComentarioQuestions([{ id: "sem-dado-comentarios", fonte: "comentario", empresa: tenant, autor: "Comentário", texto: `[sem dado — erro ao ler COMENTARIOS.md: ${String(err)}]`, criadoEm: Date.now() }]);
+          }
+        }
+      })();
+      return () => {
+        montado = false;
+      };
+    }, [tenant]);
+
     // Assina modo Focus nativo do Buzz (buzz-focus.v1)
     React.useEffect(() => subscribeBuzzFocus(setFocusState), []);
 
@@ -3404,6 +3465,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                     runningAutomationId,
                     QuestionCardsPanel,
                     questionCards,
+                    comentarioQuestions,
+                    pendenciasFundadorQuestions,
                     crdtBackendInfo: crdtStore.getBackendInfo(),
                     onAnswerQuestionCard: handleAnswerQuestionCard,
                     onDismissQuestionCard: handleDismissQuestionCard,
