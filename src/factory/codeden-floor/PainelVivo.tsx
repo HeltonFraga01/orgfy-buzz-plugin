@@ -23,7 +23,7 @@ export const VIDRO = { border: "1px solid rgba(255, 255, 255, 0.11)", background
 export function painelVivo(h: any, p: { esteira: Esteira; trabalhando: number; comAgente: number; equipe: number; estreito: boolean; recuo: number; irPara: (z: ZoneId) => void }): any {
   const linha = numerosDaLinha(p.esteira, p.comAgente);
   return [
-    h("div", { key: "cartoes", "data-painel-vivo": "cartoes", style: { position: "absolute", top: 12, left: 12 + p.recuo, zIndex: 16, display: "flex", flexWrap: "wrap", gap: 8, maxWidth: `calc(100% - ${334 + p.recuo}px)`, pointerEvents: "none" } },
+    h("div", { key: "cartoes", "data-painel-vivo": "cartoes", style: { position: "absolute", top: 12, left: 12 + p.recuo, zIndex: 16, display: "flex", flexWrap: "wrap", gap: 8, maxWidth: `calc(100% - ${(p.estreito ? 24 : 334) + p.recuo}px)`, pointerEvents: "none" } },
       cartoesVivos(p.esteira, p.trabalhando, p.equipe).map((c) => h("div", { key: c.chave, "data-cartao-vivo": c.chave, style: { ...VIDRO, borderRadius: 12, padding: "9px 13px 10px", minWidth: 128 } },
         h("div", { style: { fontSize: 11.5, fontWeight: 500, color: "rgba(244,245,247,0.68)" } }, c.rotulo),
         h("div", { style: { fontSize: 25, fontWeight: 700, lineHeight: 1.15, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" } }, c.valor),

@@ -94,7 +94,9 @@ export class Mundo {
     chao.caixa(passeio, x1 - x0 + 1.7, 0.05, ruaZ - meia - z1 - 0.2, (x0 + x1) / 2 + 0.05, -0.05, (z1 + 0.12 + ruaZ - meia - 0.08) / 2, 0.012);
     chao.caixa(guia, ruaX - meia - X0 - 0.3, 0.075, 0.08, (X0 + 0.3 + ruaX - meia) / 2, -0.05, ruaZ - meia - 0.04, 0.02).caixa(guia, ruaX + meia - X0 - 0.3, 0.075, 0.08, (X0 + 0.3 + ruaX + meia) / 2, -0.05, ruaZ + meia + 0.04, 0.02).caixa(guia, 0.08, 0.075, ruaZ + meia - Z0 - 0.3, ruaX + meia + 0.04, -0.05, (Z0 + 0.3 + ruaZ + meia) / 2, 0.02);
     const portao = l.shipDoor.z, larguraDoca = 2.5;
-    chao.caixa(passeio, ruaX - meia - x1 - 0.12, 0.04, larguraDoca, (x1 + 0.12 + ruaX - meia) / 2, -0.045, portao, 0.012);
+    const canteiroZInicial = portao + larguraDoca / 2, canteiroZFim = ruaZ - meia;
+    // Doca e canteiro: mesmo piso de concreto do portão até a borda da rua.
+    chao.caixa(passeio, ruaX - meia - x1 - 0.12, 0.04, canteiroZFim - portao + larguraDoca / 2, (x1 + 0.12 + ruaX - meia) / 2, -0.045, (portao - larguraDoca / 2 + canteiroZFim) / 2, 0.012);
     for (const [de, ate] of [[Z0 + 0.3, portao - larguraDoca / 2], [portao + larguraDoca / 2, ruaZ - meia]] as const) if (ate > de) chao.caixa(guia, 0.08, 0.075, ate - de, ruaX - meia - 0.04, -0.05, (de + ate) / 2, 0.02);
     // Vaga da doca: faixas de parada no acento da casa.
     for (const s2 of [-1, 1]) chao.caixa(this.tinta.acento, ruaX - meia - x1 - 0.7, 0.012, 0.07, (x1 + 0.3 + ruaX - meia - 0.3) / 2, -0.012, portao + s2 * 0.78, 0.004);
