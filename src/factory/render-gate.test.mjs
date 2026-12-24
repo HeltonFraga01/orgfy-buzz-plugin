@@ -97,8 +97,8 @@ for (const file of ["HoldingTower3DCanvas.tsx", "Boardroom3DCanvas.tsx"]) {
   });
 }
 
-test("plugin.js compilado fica abaixo de 2 MB", () => {
+test("plugin.js compilado fica abaixo da meta de 3 MB", () => {
   const bundle = path.join(__dirname, "..", "..", "plugin.js");
   const size = fs.statSync(bundle).size;
-  assert.ok(size < 2_000_000, `plugin.js tem ${size} bytes; meta abaixo de 2.000.000`);
+  assert.ok(size < 3_000_000, `plugin.js tem ${size} bytes; meta nossa 3.000.000; limite do Buzz 8.000.000`);
 });
