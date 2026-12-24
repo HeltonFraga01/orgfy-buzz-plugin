@@ -8,6 +8,7 @@ import type { Context } from "@buzz/author";
 import type { FactoryStatusPayload, FactoryWorkItem as OrgfyWorkItem } from "../factory-adapter";
 import type { BuzzLiveTelemetrySnapshot, LiveAgentTurn } from "../buzz-live-telemetry";
 import type { LiveCrewAgent } from "../FactoryBoardAndFloor";
+import type { RevisaoEmCurso } from "../../services/kanban-forgejo";
 import {
   AREA_LABEL,
   DISCOVERY_AREAS,
@@ -41,7 +42,6 @@ function podLabelForAgent(papel: string, name: string): string {
 }
 
 const DEMO_CARD_ID = "demo-cycle-card-01";
-const ROBO_REVISOR = "robo-revisor";
 const DEMO_PASSO_MS = 4500;
 const caixasEm = (e: Esteira): Caixa[] => [...e.caixas, ...(e.comAgente ?? [])];
 type Nomes = { po: string; dev: string; qa: string };
@@ -54,7 +54,7 @@ const DEMO_PASSOS: Array<{ texto: (n: Nomes) => string; caixa?: Pick<Caixa, "lug
   { texto: () => "O CI roda os testes", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
   { texto: (n) => `CI vermelho: vai para o conserto e ${n.dev} corrige`, caixa: { lugar: "conserto", cor: "vermelho", motivo: "CI vermelho" }, agente: true },
   { texto: () => "O CI roda de novo", caixa: { lugar: "rodando", cor: "rodando", motivo: "CI rodando" } },
-  { texto: () => "CI verde: o robô revisor lê o PR", caixa: { lugar: "revisao", cor: "verde", motivo: "espera revisão" } },
+  { texto: () => "CI verde: espera revisor na bancada", caixa: { lugar: "revisao", cor: "verde", motivo: "espera revisor" } },
   { texto: () => "Aprovado, espera a vez de entrar", caixa: { lugar: "aprovado", cor: "verde", motivo: "aprovado, vai entrar" } },
   { texto: () => "Entrou na main e vai para a pilha do dia", caixa: { lugar: "main", cor: "verde", motivo: "demonstração" } },
 ];
@@ -187,11 +187,21 @@ export function adaptStatusFor3D(
     naMainHoje: real.naMainHoje + (naMain ? 1 : 0),
     caixas: passo?.caixa ? [...real.caixas, { id: DEMO_CARD_ID, numero: 0, titulo: "Demonstração", tipo: "execucao", ...passo.caixa }] : real.caixas,
   };
-  // O robô revisor só aparece quando há PR para ler.
-  const paraLer = esteira.caixas.filter((c) => c.lugar === "revisao").length;
-  if (paraLer > 0) {
-    sessions.set(ROBO_REVISOR, { status: "running", progress: null, progressAt: null, provider: "nexusmind", providerId: "nexusmind", model: null, workKey: `factory:review:${ROBO_REVISOR}` });
-    stages.reviewing.push(cartao({ ...demoItem, id: ROBO_REVISOR, title: `Robô revisor · ${paraLer} PR${paraLer > 1 ? "s" : ""} para ler`, workKey: ROBO_REVISOR, stage: "verifying", step: "review", note: null }, "reviewing", ROBO_REVISOR));
+  // Quem está revisando cada PR: lido de revisoes-em-curso.json do estado do orgfy.
+  // Sem arquivo, sem item ou sem agente conhecido da equipe: ninguém na bancada.
+  const revisoesEmCurso: RevisaoEmCurso[] = status.revisoesEmCurso || [];
+  const caixasRevisao = new Map(esteira.caixas.filter((c) => c.lugar === "revisao").map((c) => [c.numero, c]));
+  for (const rc of revisoesEmCurso) {
+    const caixa = caixasRevisao.get(rc.pr);
+    if (!caixa) continue;
+    const agente = pool.find((a) => a.name === rc.agente);
+    if (!agente) continue;
+    const id = `${rc.repo}#${rc.pr}`;
+    if (stages.reviewing.some((c) => c.item.id === id)) continue;
+    const sessId = agente.key;
+    sessions.set(sessId, { status: "idle", progress: null, progressAt: null, provider: agente.provider, providerId: agente.provider, model: agente.model, workKey: `review:${id}`, aparencia: agente.aparencia });
+    stages.reviewing.push(cartao({ ...demoItem, id, title: `${caixa.titulo} · ${rc.agente}`, workKey: `review:${id}`, stage: "verifying", step: "review", note: `Revisando com ${rc.agente}`, updatedAt: Number(rc.desde) || Date.now() }, "reviewing", sessId));
+    caixa.motivo = `Revisão com ${rc.agente}`;
   }
 
   // Executores reais da empresa que ficam permanentemente visíveis na Oficina (BUILD), mesmo quando não há card em building

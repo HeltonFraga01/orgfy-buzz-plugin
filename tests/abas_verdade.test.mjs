@@ -11,13 +11,13 @@ const item = (n) => ({ id: `orgfy/orgfy#${n}`, title: `Card ${n}`, stage: "candi
 
 test("29 ideias não viram 29 pessoas esperando nem 29 PRs parados", () => {
   const cards = Array.from({ length: 29 }, (_, i) => card(i + 1, "triagem"));
-  assert.deepEqual(kpisVivos(vivo([pr(50)]), cards, AGORA), { merges_hoje: 0, precisam_de_voce: 0, prs_parados_2h: 1, falhas: 0 });
+  assert.deepEqual(kpisVivos(vivo([pr(50)]), cards, AGORA), { merges_hoje: 0, precisam_de_voce: 0, naPonte: 0, prs_parados_2h: 1, falhas: 0 });
 });
 
 test("só card bloqueado, PR vermelho e main vermelha contam como problema", () => {
   const v = vivo([pr(50, { criado: s(1), ci: { estado: "failure", checks: [] } })], [pr(40, { mesclado: s(2) }), pr(41, { mesclado: s(20) })]);
   v.repos[0].main = { ...verde, ci: { estado: "failure", checks: [] } };
-  assert.deepEqual(kpisVivos(v, [card(1, "bloqueado"), { ...card(2, "bloqueado"), id: "orgfy/lumen-iptv#2" }], AGORA), { merges_hoje: 1, precisam_de_voce: 1, prs_parados_2h: 0, falhas: 2 });
+  assert.deepEqual(kpisVivos(v, [card(1, "bloqueado"), { ...card(2, "bloqueado"), id: "orgfy/lumen-iptv#2" }], AGORA), { merges_hoje: 1, precisam_de_voce: 1, naPonte: 0, prs_parados_2h: 0, falhas: 2 });
 });
 
 test("card com PR aberto sai de Com agente e aparece uma vez, em Revisando ou na fila", () => {

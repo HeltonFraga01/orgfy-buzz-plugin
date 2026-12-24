@@ -3,7 +3,7 @@
 import type { FactoryStatusPayload, FactoryWorkItem } from "../factory/factory-adapter";
 import type { BuzzLiveTelemetrySnapshot } from "../factory/buzz-live-telemetry";
 import type { PlacarSnapshotV1 } from "../factory/FactoryLiquidPlacar";
-import type { ForgejoCard, ForgejoSnapshot } from "../services/kanban-forgejo";
+import type { ForgejoCard, ForgejoSnapshot, RevisaoEmCurso } from "../services/kanban-forgejo";
 
 export interface CheckVivo { nome: string; estado: string; texto: string; duracao_s: number | null; url: string; em: number | null }
 /** `fase` só existe com o CI pendente: na fila do runner ou rodando. Sem ela, o Forgejo não informou. */
@@ -19,7 +19,7 @@ export interface RepoVivo { repo: string; main: { sha: string; ci: CiVivo; titul
 export interface ServicoVivo { nome: string; faz: string; estado: "rodando" | "em_espera" | "falhou" | "ausente"; saida: string | null }
 export interface RetroViva { arquivo: string; dia: string; achados: number | null }
 export interface AcaoFalhou { acao: string; repo: string; numero: number; em: number; erro: string }
-export interface ForgejoVivo { lido_em: number; erro_leitura?: string | null; coletando?: boolean; acao_falhou?: AcaoFalhou | null; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[]; filaLease?: Record<string, string> }
+export interface ForgejoVivo { lido_em: number; erro_leitura?: string | null; coletando?: boolean; acao_falhou?: AcaoFalhou | null; despachante: boolean; servicos?: ServicoVivo[]; retros?: RetroViva[]; repos: RepoVivo[]; filaLease?: Record<string, string>; revisoesEmCurso?: RevisaoEmCurso[] }
 export type AcaoForgejo = { acao: "liberar" | "guardar" | "refazer_ci"; repo: string; numero: number } | { acao: "corrigir"; repo: string; numero: number; agente: string };
 
 export async function pedirAoForgejo(ctx: any, pedido: AcaoForgejo | { acao: "ler" } | { acao: "ficha"; repo: string; numero: number }): Promise<any> {
@@ -82,7 +82,7 @@ export function estadoPr(pr: PrVivo): { rotulo: string; tom: "failed" | "waiting
   if (pr.revisao?.estado === "REQUEST_CHANGES" && pr.revisao.vale) return { rotulo: "mudança pedida", tom: "waiting", corrigir: true };
   if (pr.ci?.estado === "pending") return { rotulo: ciPendente(pr.ci), tom: pr.ci.fase === "rodando" ? "running" : "waiting", corrigir: false };
   if (pr.revisao?.estado === "APPROVED" && pr.revisao.vale) return { rotulo: "aprovado, vai entrar", tom: "done", corrigir: false };
-  return { rotulo: pr.ci?.estado === "success" ? "espera revisão" : "sem CI", tom: "running", corrigir: false };
+  return { rotulo: pr.ci?.estado === "success" ? "espera revisor" : "sem CI", tom: "running", corrigir: false };
 }
 
 export interface Alerta { id: string; tom: "failed" | "waiting"; area: string; texto: string; desde: number | null; url?: string; pr?: PrVivo }
@@ -142,6 +142,7 @@ export function aplicarForgejo(status: FactoryStatusPayload, v: ForgejoVivo | nu
   const seguidas = Math.max(0, ...v.repos.map((r) => { const i = r.main.historico.findIndex((h) => !falhou(h.ci.estado)); return i < 0 ? r.main.historico.length : i; }));
   return {
     ...base,
+    revisoesEmCurso: v.revisoesEmCurso ?? base.revisoesEmCurso,
     pullRequests: abertos,
     wip: { ...base.wip, openPrs: abertos.length },
     mergeChecks: abertos.map((pr) => ({

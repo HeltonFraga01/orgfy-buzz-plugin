@@ -7,10 +7,11 @@ export interface CartaoVivo { chave: string; rotulo: string; valor: string; deta
 
 export function cartoesVivos(e: Esteira, trabalhando: number, equipe: number): CartaoVivo[] {
   const rodando = quantas(e, "rodando"), fila = quantas(e, "fila"), vagas = Math.max(FAIXAS_CI.main + FAIXAS_CI.prs, rodando), conserto = quantas(e, "conserto");
+  const naPonte = e.naPonte ?? 0;
   const lista: CartaoVivo[] = [
     { chave: "main", rotulo: "Na main hoje", valor: String(e.naMainHoje), detalhe: e.main ? { verde: "main verde", vermelha: "main vermelha: nada entra", rodando: "CI da main rodando" }[e.main] : "main ainda não lida", tom: e.main === "vermelha" ? "ruim" : e.main === "verde" ? "bom" : "neutro" },
     { chave: "linha", rotulo: "PRs na linha", valor: String(prsNaLinha(e)), detalhe: `CI ${rodando} de ${vagas}${fila ? ` · ${fila} na fila` : ""}${conserto ? ` · ${conserto} no conserto` : ""}`, tom: conserto ? "atencao" : "neutro" },
-    { chave: "equipe", rotulo: "Equipe", valor: String(trabalhando), detalhe: `trabalhando agora, de ${equipe}`, tom: trabalhando ? "bom" : "neutro" },
+    { chave: "equipe", rotulo: "Equipe", valor: String(trabalhando), detalhe: `trabalhando agora, de ${equipe}${naPonte ? ` · ${naPonte} na ponte` : ""}`, tom: trabalhando || naPonte ? "bom" : "neutro" },
   ];
   if (e.esperandoVoce) lista.push({ chave: "voce", rotulo: "Esperam você", valor: String(e.esperandoVoce), detalhe: "cards bloqueados", tom: "ruim" });
   return lista;

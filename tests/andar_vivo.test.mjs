@@ -39,9 +39,9 @@ describe("Andar 3D com a linha do Forgejo", () => {
     assert.deepEqual(de({ activeTurns: [turno], byPubkey: { [AGENTES[1].pubkey]: turno } })[1], ["a1", "working"]);
   });
 
-  it("revisor só está na mesa quando há PR para ler", () => {
+  it("revisor só está na mesa quando há revisão em curso em revisoes-em-curso.json", () => {
     const tem = (st) => cena(st).scene.agents.some((a) => a.role === "reviewer");
-    assert.deepEqual([tem(status()), tem(status([ABERTOS[0]]))], [true, false]);
+    assert.deepEqual([tem(status()), tem(status(ABERTOS, { revisoesEmCurso: [{ repo: "orgfy/orgfy", pr: 6, commit: "s", agente: "OrgFy Otto", desde: S - 60 }] }))], [false, true]);
   });
 
   const LUGARES = ["ideia", "pronto", "conserto", "fila", "rodando", "revisao", "aprovado", "main"];

@@ -8,7 +8,7 @@ export type LugarCaixa = "ideia" | "pronto" | "agente" | "conserto" | "fila" | "
 export type FaixaCi = "main" | "prs";
 export type CorCaixa = "papel" | "espera" | "rodando" | "verde" | "vermelho";
 /** `id` é o do item no quadro (`dono/repo#n`), para o clique abrir a ficha. `rotulo` troca o número na etiqueta. `tipo` é o do card, também quando a caixa é o PR dele. */
-export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; faixa?: FaixaCi; tipo?: TipoCard | null; urgente?: boolean }
+export interface Caixa { id: string; numero: number; titulo: string; lugar: LugarCaixa; cor: CorCaixa; motivo: string; rotulo?: string; faixa?: FaixaCi; tipo?: TipoCard | null; urgente?: boolean; etiquetas?: string[] | null; }
 export interface Esteira {
   caixas: Caixa[];
   /** Cards na mão ou na mesa de um agente. Ficam à parte: contam no quadro "Com agente", e não na linha das máquinas. */
@@ -17,6 +17,7 @@ export interface Esteira {
   naMainHoje: number;
   /** Cards que só andam com decisão de uma pessoa. */
   esperandoVoce: number;
+  naPonte?: number;
   main: "verde" | "vermelha" | "rodando" | null;
   /** O despachante, que chama os agentes, está fora do ar. */
   parada: boolean;

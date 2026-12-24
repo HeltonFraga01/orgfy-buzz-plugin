@@ -50,7 +50,8 @@ export function kpisVivos(v: ForgejoVivo, cards: ForgejoCard[], agoraMs: number)
   const ruim = (e?: string) => e === "failure" || e === "error";
   return {
     merges_hoje: v.repos.flatMap((r) => r.mesclados).filter((p) => (p.mesclado || 0) >= inicio).length,
-    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0])).length,
+    precisam_de_voce: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0]) && !(Array.isArray(c.etiquetas) && c.etiquetas.includes("ponte"))).length,
+    naPonte: cards.filter((c) => c.etapa === "bloqueado" && repos.has(String(c.id).split("#")[0]) && Array.isArray(c.etiquetas) && c.etiquetas.includes("ponte")).length,
     prs_parados_2h: abertos.filter((p) => agoraMs / 1000 - (p.revisao?.em || p.criado || agoraMs / 1000) > 7200).length,
     falhas: abertos.filter((p) => ruim(p.ci?.estado) || p.conflito).length + v.repos.filter((r) => ruim(r.main.ci.estado)).length,
   };
@@ -81,7 +82,7 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
   const cheia = { main: "na fila: a máquina da main está ocupada", prs: `na fila: as ${FAIXAS_CI.prs} máquinas dos PRs estão ocupadas` };
   for (const c of noCi) if (c.lugar === "fila") c.motivo = noCiAgora({ caixas: noCi }, c.faixa!) >= FAIXAS_CI[c.faixa!] ? cheia[c.faixa!] : "na fila do CI";
   return {
-    caixas: [...prontos, ...noCi, ...naMain], comAgente: quadro.building.map(deCard("agente", "com um agente")), ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
+    caixas: [...prontos, ...noCi, ...naMain], comAgente: quadro.building.map(deCard("agente", "com um agente")), ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, naPonte: k.naPonte, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
   };
 }

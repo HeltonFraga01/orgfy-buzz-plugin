@@ -91,6 +91,9 @@ export interface ForgejoCard {
   titulo: string;
   tipo?: string | null;
   etapa?: string | null;
+  etiquetas?: string[] | null;
+  labels?: Array<string | { name?: string | null }> | null;
+  rotulos?: string[] | null;
   prioridade?: string | null;
   url?: string | null;
   executor?: string | null;
@@ -99,6 +102,14 @@ export interface ForgejoCard {
   motivo_bloqueio?: string | null;
   ultimo_efeito_em?: number | string | null;
   sessoes?: unknown[];
+}
+
+export interface RevisaoEmCurso {
+  repo: string;
+  pr: number;
+  commit?: string | null;
+  agente: string;
+  desde?: number | string | null;
 }
 
 export interface ForgejoAgent {
@@ -131,6 +142,18 @@ export interface ForgejoKanbanView {
 /** Caminho do snapshot ao vivo (resolvido na chamada para respeitar ORGFY_HOME do momento). */
 export function getKanbanForgejoPath(): string {
   return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/kanban-forgejo.json`;
+}
+
+export function getRevisoesEmCursoPath(): string {
+  return `${joinHome(".local", "state", "orgfy", "estado", "orgfy")}/revisoes-em-curso.json`;
+}
+
+export function parseRevisoesEmCurso(raw: unknown): RevisaoEmCurso[] {
+  const lista = Array.isArray(raw) ? raw : raw && typeof raw === "object" && Array.isArray((raw as any).revisoes) ? (raw as any).revisoes : [];
+  return lista.filter(
+    (r: any): r is RevisaoEmCurso =>
+      Boolean(r && typeof r === "object" && typeof r.repo === "string" && r.repo && Number.isFinite(Number(r.pr)) && typeof r.agente === "string" && r.agente.trim()),
+  ).map((r: any) => ({ repo: r.repo.trim(), pr: Number(r.pr), commit: r.commit ?? null, agente: r.agente.trim(), desde: r.desde ?? null }));
 }
 
 function paraMs(valor: number | string | null | undefined): number | null {

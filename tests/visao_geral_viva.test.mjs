@@ -36,7 +36,7 @@ describe("Visão geral viva", () => {
     assert.deepEqual([pr(1, { conflito: true }), pr(1, { ci: ci("failure") }), pr(1, { revisao: revisao("REQUEST_CHANGES") }), pr(1, { revisao: revisao("APPROVED") }), pr(1, { ci: ci("pending") }), pr(1)].map((p) => [estadoPr(p).tom, estadoPr(p).corrigir]), [["failed", true], ["failed", true], ["waiting", true], ["done", false], ["waiting", false], ["running", false]]);
     const rodando = (fase) => estadoPr(pr(1, { ci: { ...ci("pending"), fase } })).rotulo;
     assert.deepEqual([rodando("fila"), rodando("rodando"), rodando(null)], ["na fila do CI", "CI rodando", "CI sem terminar"]);
-    assert.equal(estadoPr(pr(1, { revisao: { ...revisao("APPROVED"), vale: false } })).rotulo, "espera revisão");
+    assert.equal(estadoPr(pr(1, { revisao: { ...revisao("APPROVED"), vale: false } })).rotulo, "espera revisor");
   });
 
   it("cada empresa vê só o que é dela", () => {

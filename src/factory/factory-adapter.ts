@@ -5,7 +5,7 @@ import { FABRICA_STATUS_SCRIPT_PATH, getControlePath, joinHome } from "../config
 import { fetchKpisEsteira } from "../services/kpi-service";
 import { fetchLiveKanbanCards, readOrgfyJson, readOrgfyText } from "../services/orgfy-bridge";
 import { findBuzzChannelIdByName } from "../services/buzz-channel-live";
-import { getKanbanForgejoPath, type ForgejoSnapshot } from "../services/kanban-forgejo";
+import { getKanbanForgejoPath, type ForgejoSnapshot, type RevisaoEmCurso } from "../services/kanban-forgejo";
 
 export type AutonomyMode = "manual" | "assisted" | "software_factory" | "dark_factory";
 export type FactoryLoopState = "idle" | "discovering" | "building" | "verifying" | "paused" | "stopped" | "draining";
@@ -480,6 +480,8 @@ export interface FactoryStatusPayload {
   quadro?: Record<string, FactoryWorkItem[]>;
   /** O que o Andar 3D mostra na linha, vindo do Forgejo. Ausente = sem leitura. */
   andar?: import("./codeden-floor/scene/esteira").Esteira;
+  /** Revisões em curso lidas de revisoes-em-curso.json (opcional). */
+  revisoesEmCurso?: RevisaoEmCurso[];
   ignored: FactoryWorkItem[];
   held: unknown[];
   visionExists: boolean;
