@@ -370,6 +370,17 @@ export {
 } from "./factory/FactoryLiquidPlacar";
 export { fetchLiveKanbanSnapshot, buildOrgfyStatus, formatRelativeTime, formatFullDateTime } from "./services/orgfy-bridge";
 export { montarInbox, ehAreaProtegida, parsePendenciasFundador, parseComentarios, comentarioOuSemDado, parseCanal, type PerguntaAberta, type ItemInbox, type FontePergunta } from "./services/inbox";
+import { iniciarBadgeDecisoes } from "./services/decisao";
+export {
+  registrarDecisaoNoApp,
+  registrarBadgeDecisoes,
+  contarDecisoesFundador,
+  type DecisaoFundador,
+  type OpcaoDecisao,
+  type ItemBadgeDecisao,
+  type ResultadoDecisaoNoApp,
+  type GravadorResposta,
+} from "./services/decisao";
 export { renderFactoryInboxPage, type FactoryInboxPageProps } from "./factory/FactoryInboxPage";
 export { criarCardNoForgejo } from "./services/card-creator";
 
@@ -2392,9 +2403,9 @@ export function apply(ctx: Context) {
         channelLauncher: { label: "Pulso OrgFy" },
         component: ChannelPulseComponent,
       });
-      console.log("[ORGFY] Sidebar panel orgfy-channel-pulse registrado com sucesso.");
+      console.log("[ORGFY] sidebar");
     } catch (err) {
-      console.warn("[ORGFY] Falha ao registrar sidebar panel:", err);
+      console.warn("[ORGFY] sidebar:", err);
     }
   }
 
@@ -2411,9 +2422,9 @@ export function apply(ctx: Context) {
         id: "orgfy-governance-v13-lean",
         text: INSTRUCAO_DO_TURNO,
       });
-      console.log("[ORGFY] ctx.agents.addInstructions registrado com sucesso.");
+      console.log("[ORGFY] instructions");
     } catch (err) {
-      console.warn("[ORGFY] Falha ao registrar addInstructions:", err);
+      console.warn("[ORGFY] instructions:", err);
     }
   }
 
@@ -2422,6 +2433,9 @@ export function apply(ctx: Context) {
 
   // ── WAKE OUTBOX: ponte do outbox do host (wake_outbox/) para ctx.agents.wake (FM6-PLUGIN-WIRING) ──
   const stopWakeOutboxBridge = startWakeOutboxBridge(ctx);
+
+  // FM12-10: contador no Dock com decisões pendentes do Fundador.
+  const stopBadge = iniciarBadgeDecisoes(ctx);
 
   // ── TIPO DE AGENTE HOSPEDADO: Claude Code (externo), chave no Keychain + NIP-OA do dono ──
   registerClaudeExternoAgentType(ctx);
@@ -2441,9 +2455,9 @@ export function apply(ctx: Context) {
           },
         });
       }
-      console.log(`[ORGFY v13] ${unifiedTools.length} agentTools registradas via Unified Tool Registry (OTel GenAI + Attention + Decisions API).`);
+      console.log(`[ORGFY] ${unifiedTools.length} tools`);
     } catch (err) {
-      console.warn("[ORGFY] Falha ao registrar agentTools:", err);
+      console.warn("[ORGFY] tools:", err);
     }
   }
 
@@ -2454,18 +2468,15 @@ export function apply(ctx: Context) {
       mcpServerInstance = server;
     })
     .catch((err) => {
-      console.warn("[ORGFY] MCP Server failed to start:", err);
+      console.warn("[ORGFY] MCP:", err);
     });
 
   if ((ctx as any).on) {
     (ctx as any).on("dispose", () => {
-      try { stopAutoReconciler(); } catch (_e) {}
-      try { stopWakeOutboxBridge.stop(); } catch (_e) {}
-      if (mcpServerInstance?.close) {
-        try {
-          mcpServerInstance.close();
-        } catch (_e) {}
-      }
+      try { stopAutoReconciler(); } catch {}
+      try { stopWakeOutboxBridge.stop(); } catch {}
+      try { stopBadge(); } catch {}
+      try { mcpServerInstance?.close?.(); } catch {}
     });
   }
 }
