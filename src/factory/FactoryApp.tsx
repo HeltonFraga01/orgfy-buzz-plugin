@@ -2777,8 +2777,8 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
     const tenantPubkeySet = React.useMemo(() => new Set(tenantAgents.map((a) => (a.pubkey || "").toLowerCase()).filter(Boolean)), [tenantAgents]);
     const tenantNameSet = React.useMemo(() => new Set(tenantAgents.map((a) => (a.name || "").trim().toLowerCase()).filter(Boolean)), [tenantAgents]);
 
-    // Contagem REAL de agentes respondendo agora SOMENTE nesta empresa (excluindo turnos em erro e canais de outras empresas)
-    const tenantWorkingNowCount = telemetry.activeTurns.filter((t) => {
+    // Contagem REAL de turnos respondendo agora SOMENTE nesta empresa (excluindo turnos em erro e canais de outras empresas)
+    const tenantWorkingTurns = telemetry.activeTurns.filter((t) => {
       if (t.state === "error") return false;
       const turnCh = (t.channelId || "").trim().toLowerCase();
       if (turnCh && otherTenantChannelSet.has(turnCh)) return false;
@@ -2786,7 +2786,12 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
       const pk = (t.agentPubkey || "").toLowerCase();
       const nm = (t.agentName || "").trim().toLowerCase();
       return (pk && tenantPubkeySet.has(pk)) || (nm && tenantNameSet.has(nm));
-    }).length;
+    });
+    // "N respondendo" conta PESSOAS (dedup por agente), não turnos; o detalhe informa N sessões.
+    const tenantWorkingNowPeople = new Set(
+      tenantWorkingTurns.map((t) => (t.agentPubkey || t.agentName || "").toLowerCase()).filter(Boolean),
+    ).size;
+    const tenantWorkingNowCount = tenantWorkingTurns.length;
     const tenantTotalAgentsCount = tenantAgents.length;
     const boardCount = status.backlog.length + status.inProgress.length;
 
@@ -3110,8 +3115,12 @@ export function createFactoryAppComponent(ctx: Context, opts: CreateFactoryAppOp
                   tenantWorkingNowCount > 0 &&
                     h(
                       "span",
-                      { className: "of-pill", "data-tone": "running", title: `Turnos ativos em tempo real de ${empresaNome} via session.agentActivity` },
-                      `⚡ ${tenantWorkingNowCount} respondendo`
+                      {
+                        className: "of-pill",
+                        "data-tone": "running",
+                        title: `${tenantWorkingNowCount} sessões ativas de ${tenantWorkingNowPeople} pessoa(s) em ${empresaNome} via session.agentActivity`,
+                      },
+                      `⚡ ${tenantWorkingNowPeople} respondendo`
                     ),
                   focusState.active &&
                     h(

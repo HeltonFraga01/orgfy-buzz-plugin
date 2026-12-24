@@ -88,7 +88,7 @@ export const PINNED_PLUGIN_COMMANDS: readonly PinnedPluginCommandSpec[] = Object
   {
     id: "orgfy-loop-radar",
     pluginScriptPath: "scripts/goose_loop_radar.py",
-    sha256: "7166e36fb7aae4065dae11642c7359c554c054db0a679bac2bb92db627cd9bba",
+    sha256: "0faa9cfd0d91f9ffafe5f15a465d4f4e58bc271068d2d0bdf18c9cd12c942239",
   },
   {
     id: "orgfy-claude-identidade",

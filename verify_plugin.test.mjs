@@ -740,7 +740,9 @@ console.log("[MODEL FAILOVER NEXUSMIND + FALLBACK OK]", JSON.stringify({ selecte
   assert.equal(relaunchRes.next_required_action, null);
   assert.ok(relaunchRes.relaunchMessage.includes("@OrgFy Teo"));
   assert.ok(relaunchRes.relaunchMessage.includes("ferramentas/esteira/auto_fix_ci.py"));
-  assert.ok(relaunchRes.relaunchMessage.includes("máximo 8 comandos shell"));
+  assert.ok(relaunchRes.relaunchMessage.includes("Continue o card inteiro de onde parou: Validar apenas o diff da PR e emitir GATE."));
+  assert.ok(relaunchRes.relaunchMessage.includes("sem trocar o objetivo"));
+  assert.ok(relaunchRes.relaunchMessage.includes("Sem limite de comandos neste relaunch"));
   assert.ok(h1.wakes.length >= 1, "deve ter disparado wake para o agente relançado");
 
   // Sem relaunch -> deve devolver next_required_action obrigatório para o COO

@@ -8,7 +8,7 @@ Heurística forense calibrada com evidências reais do sessions.db:
 3. Detecta sinais concretos de burnout/zumbi:
    - ITEM_JA_FECHADO (critical): sessão ativa trabalhando em issue/PR/branch já merged na main ou resolvida
    - CONTEXTO_COMPACTADO (critical): sessão ativa que já estourou a janela e sofreu compactação (>= 1)
-   - TURNO_EXCESSIVO (critical): turno contínuo >= 35 min OU >= 35 shells desde o último <mention>
+   - TURNO_EXCESSIVO (aviso, nunca crítico): turno contínuo >= 90 min OU >= 150 shells desde o último <mention>
    - COLISAO_WORKTREE (critical): mesmo agente em >= 2 sessões ativas operando na mesma .worktrees/<card>
    - COMANDO_REPETIDO (critical): mesmo comando normalizado >= 3x nos últimos 12 shells ou unicidade < 50% (>= 8 shells)
    - ERRO_REPETIDO (critical): >= 3 erros consecutivos no fim do turno
@@ -208,6 +208,29 @@ def _match_session_max_shells(item: dict, limits: list[dict]) -> int | None:
     return best
 
 
+def _card_folder_avancou_15min(item: dict) -> bool:
+    """Sessão com commit novo ou arquivo mudado na pasta do card nos últimos 15 min."""
+    if not item.get("ativa") or not item.get("active_worktree"):
+        return False
+    wt_path = ORGFY_REPO / ".worktrees" / str(item["active_worktree"])
+    if not wt_path.is_dir():
+        return False
+    try:
+        log = subprocess.check_output(
+            ["git", "-C", str(wt_path), "log", "-1", "--since=15.minutes.ago", "--format=%H"],
+            stderr=subprocess.DEVNULL, timeout=4, text=True,
+        )
+        if log.strip():
+            return True
+        status = subprocess.check_output(
+            ["git", "-C", str(wt_path), "status", "--porcelain"],
+            stderr=subprocess.DEVNULL, timeout=4, text=True,
+        )
+        return bool(status.strip())
+    except Exception:
+        return False
+
+
 def sugerir_acao(flags: list[str], ativa: bool, closed_ev: str | None = None, compactions: int = 0, max_shells_limit: int | None = None) -> str:
     if not flags:
         return ""
@@ -242,8 +265,9 @@ def sugerir_acao(flags: list[str], ativa: bool, closed_ev: str | None = None, co
         )
     if "TURNO_EXCESSIVO" in flags:
         return (
-            "PARAR AGORA via orgfy_session_stop(action='interrupt'): turno contínuo >=35m ou >=35 shells sem encerrar; "
-            "checar gatilho e ultimo_shell antes de relançar."
+            "AVISO (não corta sozinho): turno contínuo >=90m ou >=150 shells. Sessão que avança — commit novo ou "
+            "arquivo mudado na pasta do card nos últimos 15 min — não é interrompida por TURNO_EXCESSIVO; "
+            "checar gatilho e ultimo_shell antes de decidir."
         )
     if "TEMPESTADE_5XX" in flags:
         return (
@@ -624,35 +648,40 @@ def main() -> int:
                 severidade = "critical"
 
             is_persistent_channel_room = bool(re.search(r"·\s*#[^·]+$", str(item["name"] or "").strip()))
+            # 3 (antecipada): sessão com commit novo ou arquivo mudado na pasta do card <= 15 min nunca é crítica por
+            # COMANDO_REPETIDO nem por CONTEXTO_COMPACTADO (descida de severidade só; o flag continua registrado).
+            avancou_card = _card_folder_avancou_15min(item)
 
             # 2. Estouro de contexto (compactação) em sessão ativa (só crítico se houver trabalho/erro real, evitando auto-loop de telemetria)
             if item["compactions"] >= 1 and (
                 shell_count >= 8 or item["consecutive_errors"] >= 2 or item["last_msg_is_provider_error"]
             ):
                 flags.append("CONTEXTO_COMPACTADO")
-                if is_persistent_channel_room:
+                if is_persistent_channel_room or avancou_card:
                     if severidade == "ok":
                         severidade = "warn"
                 else:
                     severidade = "critical"
             elif item["compactions"] >= 3:
                 flags.append("CONTEXTO_COMPACTADO")
-                if severidade == "ok":
-                    severidade = "warn"
-
-            # 3. Turno contínuo excessivo (>= 35m OU >= 35 shells desde último <mention> real)
-            if item["turno_min"] >= 35.0 or shell_count >= 35:
-                flags.append("TURNO_EXCESSIVO")
-                if is_persistent_channel_room:
+                if is_persistent_channel_room or avancou_card:
                     if severidade == "ok":
                         severidade = "warn"
-                else:
-                    severidade = "critical"
+
+            # 3. Turno contínuo excessivo (>= 90m OU >= 150 shells desde último <mention> real) — aviso, nunca crítico
+            if item["turno_min"] >= 90.0 or shell_count >= 150:
+                flags.append("TURNO_EXCESSIVO")
+                if severidade == "ok":
+                    severidade = "warn"
 
             # 4. Loop por repetição de comando ou baixa unicidade
             if rep_recent_max >= 3 or (shell_count >= 8 and uniq_ratio < 0.50):
                 flags.append("COMANDO_REPETIDO")
-                severidade = "critical"
+                if avancou_card:
+                    if severidade == "ok":
+                        severidade = "warn"
+                else:
+                    severidade = "critical"
 
             # 5. Erros consecutivos no fim do turno
             if item["consecutive_errors"] >= 3:

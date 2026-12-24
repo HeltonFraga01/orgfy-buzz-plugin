@@ -1911,10 +1911,12 @@ export async function stopAgentSession(
       const parts = [
         `@${resolvedName} [ORGFY AUTO-CURA · RELANÇAMENTO ESCOPO FECHADO]`,
         `Sua sessão anterior foi interrompida (${String(input.reason || "loop/travamento").trim()}).`,
-        relaunchInstr ? `Objetivo único agora: ${relaunchInstr}` : "Retome a tarefa atual com foco estrito no escopo fechado.",
+        relaunchInstr
+          ? `Continue o card inteiro de onde parou: ${relaunchInstr} — sem trocar o objetivo.`
+          : "Continue o card inteiro de onde parou, sem trocar o objetivo.",
         files.length > 0 ? `Arquivos-alvo exclusivos: ${files.join(", ")}.` : null,
         accCmd ? `Comando de aceite L-22 obrigatório: ${accCmd}` : null,
-        `Limite estrito (enforced): máximo ${maxShells} comandos shell (sem --help, sem explorar fora do escopo). Ao passar o aceite, entregue imediatamente; se bater 2 falhas consecutivas, publique BLOQUEADO.`,
+        `Sem limite de comandos neste relaunch. O objetivo do card não muda. Ao passar o aceite L-22, entregue imediatamente; se bater 2 falhas consecutivas, publique BLOQUEADO.`,
       ].filter(Boolean);
       relaunchMessage = parts.join(" ");
       await agentsApi.wake(matched.key, {
