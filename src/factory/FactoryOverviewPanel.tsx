@@ -341,7 +341,8 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 className: "of-now-cards",
                 "data-now-two-rows": "true",
               },
-              ativosDaEmpresa.map((t) => {
+              // Quem revisa ou coordena não tem card no nome: aparece todo turno da empresa, o mesmo número do título.
+              activeTurns.map((t) => {
                 const membro = (props.liveCrew || []).find((c) => c.pubkey?.toLowerCase() === t.agentPubkey.toLowerCase());
                 return renderTurno(h, {
                   turno: t,
@@ -359,7 +360,7 @@ export function renderFactoryOverviewPanel(props: FactoryOverviewProps) {
                 const isErr = item.stage === "failed" || item.stage === "reverted";
                 const isLive = isWorkItemRunningLive(item);
                 const isStalled = !isErr && !isLive && (Boolean(item.stalled) || (item.stage === "building" && workingNow === 0 && Date.now() - item.updatedAt >= 20 * 60_000));
-                const stageBadge = isErr ? "quarentena" : isStalled ? "parado" : item.stage === "verifying" ? "revisão L-01" : item.stage === "building" ? (isLive ? "execução" : "aguardando agente") : item.stage;
+                const stageBadge = isErr ? "quarentena" : isStalled ? "parado" : item.stage === "verifying" ? "revisão L-01" : item.stage === "building" ? (isLive ? "execução" : "aguardando agente") : item.stage === "escalated" ? "bloqueado" : item.stage;
                 const notaLegivel = item.note ? lerNota(item.note) : null;
                 const subtitle = isStalled ? "⚠ Sem agente ativo e sem PR" : !isLive && item.stage === "building" ? "Atribuída · sem turno ativo agora" : (notaLegivel?.falta || item.note || stageBadge);
                 return h(
