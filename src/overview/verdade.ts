@@ -62,7 +62,7 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
   const k = kpisVivos(v, cards, agoraMs), estados = v.repos.map((r) => r.main.ci.estado);
   const porId = new Map(cards.map((c) => [String(c.id), c]));
   const doCard = (c: ForgejoCard | undefined): Pick<Caixa, "tipo" | "urgente"> => ({ tipo: tipoDoCard(c?.tipo), urgente: c?.prioridade === "p0" });
-  const deCard = (lugar: "ideia" | "pronto", motivo: string) => (i: FactoryWorkItem): Caixa => ({ id: String(i.id), numero: Number(String(i.id).split("#")[1]), titulo: i.title, lugar, cor: "papel", motivo, ...doCard(porId.get(String(i.id))) });
+  const deCard = (lugar: "ideia" | "pronto" | "agente", motivo: string) => (i: FactoryWorkItem): Caixa => ({ id: String(i.id), numero: Number(String(i.id).split("#")[1]), titulo: i.title, lugar, cor: "papel", motivo, ...doCard(porId.get(String(i.id))) });
   const ordem = (i: FactoryWorkItem) => porId.get(String(i.id))?.prioridade || "p9";
   const porUrgencia = (a: FactoryWorkItem, b: FactoryWorkItem) => ordem(a).localeCompare(ordem(b)) || Number(String(a.id).split("#")[1]) - Number(String(b.id).split("#")[1]);
   const prontos = [...quadro.intake.slice().sort(porUrgencia).map(deCard("ideia", "ainda não liberada")), ...quadro.classify.slice().sort(porUrgencia).map(deCard("pronto", "Espera um agente livre"))];
@@ -81,7 +81,7 @@ export function andarVivo(v: ForgejoVivo, quadro: Record<RaiaQuadro, FactoryWork
   const cheia = { main: "na fila: a máquina da main está ocupada", prs: `na fila: as ${FAIXAS_CI.prs} máquinas dos PRs estão ocupadas` };
   for (const c of noCi) if (c.lugar === "fila") c.motivo = noCiAgora({ caixas: noCi }, c.faixa!) >= FAIXAS_CI[c.faixa!] ? cheia[c.faixa!] : "na fila do CI";
   return {
-    caixas: [...prontos, ...noCi, ...naMain], ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
+    caixas: [...prontos, ...noCi, ...naMain], comAgente: quadro.building.map(deCard("agente", "com um agente")), ideias: quadro.intake.length, naMainHoje: k.merges_hoje, esperandoVoce: k.precisam_de_voce, parada: !v.despachante,
     main: estados.some((e) => e === "failure" || e === "error") ? "vermelha" : estados.includes("pending") ? "rodando" : estados.includes("success") ? "verde" : null,
   };
 }

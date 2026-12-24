@@ -1,6 +1,6 @@
 # Manual do mundo OrgFy
 
-Versão 5. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
+Versão 6. É o padrão visual de toda empresa, fábrica e cidade da holding. O código que ele descreve entra por `src/mundo/index.ts`, e `tests/mundo_padrao.test.mjs` reprova o PR em que manual e código se separam.
 
 ## Como uma empresa nova entra
 
@@ -88,6 +88,7 @@ O botão de tema fica entre os botões de cada cena e passa pelos três modos. S
 8. **A baia tem o tamanho do trabalho.** Mesa, esteira, máquina e estante nascem de `vagasPara` (`scene/vagas.ts`), que conta os cards de cada etapa. Cresce na hora e encolhe deixando uma fileira de folga. Quantidade fixa no desenho esconde trabalho e não volta.
 9. **Veículo só com motivo.** A rua fica vazia: o caminhão sai quando um PR entra na main, e carro de enfeite não volta. Outro veículo só entra quando levar um pedido de verdade de um setor a outro.
 10. **O caminho fica livre.** Estante, placa e máquina não ficam na frente nem atrás da escada do Mirante.
+11. **A cena conta uma coisa de cada vez.** Luz, caminhão e passo seguinte esperam a caixa chegar, e não o dado mudar (`Linha.noLugar`). Card pronto quem leva é o agente: ele busca na bancada e volta para a mesa (`floor/encenar.ts`). `tests/cena_em_ordem.test.mjs` segue um card do começo ao fim.
 
 ## Catálogo de prédios
 

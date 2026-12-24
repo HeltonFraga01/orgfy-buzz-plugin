@@ -256,6 +256,9 @@ export class FloorStage {
     this.invalidate();
   }
 
+  /** A cena ainda conta a última mudança. */
+  contando(): boolean { return this.world.contando(this.clock()); }
+
   /** Frames everything the focus shows again. */
   fit(animate: boolean): void {
     this.rig.fit(animate);

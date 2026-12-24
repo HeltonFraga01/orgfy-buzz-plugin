@@ -24,6 +24,8 @@ describe("Cena leve", () => {
     const boa = new Folego(), fraca = new Folego();
     for (let i = 0; i < 500; i++) boa.quadro(i % 10 ? 16 : 45);
     assert.equal(boa.nitidez, NITIDEZ[0], "um engasgo solto não conta");
+    for (let i = 0; i < 40; i++) { for (let j = 0; j < 15; j++) boa.quadro(48); boa.descansa(); }
+    assert.equal(boa.nitidez, NITIDEZ[0], "vários engasgos curtos, com a câmera parando entre eles, não somam");
     let trocas = 0;
     for (let i = 0; i < 500; i++) if (fraca.quadro(48)) trocas++;
     assert.deepEqual([trocas, fraca.nitidez], [NITIDEZ.length - 1, NITIDEZ.at(-1)]);

@@ -23,6 +23,7 @@ import { clear, colour, Kit, Pool } from "./kit";
 import { dimTree, Lights } from "./lights";
 import { pendurar } from "./luminarias";
 import { buildChute, buildLookout, lookoutKey } from "./lookout";
+import { encenar, mesasDosCards } from "./encenar";
 import { FloorMotion } from "./motion";
 import type { FloorPalette } from "./palette";
 import { MARGEM, Mundo } from "./mundo";
@@ -78,7 +79,6 @@ export class FloorWorld {
   private mundo: Mundo | null = null;
   private transporte: Transporte | null = null;
 
-  private naMain = -1;
   private readonly unit = this.shared.own(new BoxGeometry(1, 1, 1));
   private readonly windowGeo = this.shared.own(new PlaneGeometry(0.2, 0.15));
   private readonly windowMat = this.shared.own(new MeshBasicMaterial());
@@ -153,8 +153,6 @@ export class FloorWorld {
     }
     const b = layout.bounds;
     this.lights.set([...this.boxes("both"), { x0: b.x0 - MARGEM.esq, x1: b.x1 + MARGEM.dir, y0: 0, y1: 5, z0: b.z0 - MARGEM.fundo, z1: b.z1 + MARGEM.frente }], palette, scene.stopped, this.boxes("both"));
-    if (this.naMain >= 0 && scene.esteira.naMainHoje > this.naMain) this.mundo?.parte(t);
-    this.naMain = scene.esteira.naMainHoje;
     this.windowMat.color.set(0xffffff);
 
     // The Lookout: its pods lit for the areas whose reviewer works this round.
@@ -195,7 +193,7 @@ export class FloorWorld {
       const added = scene.tickets.ids.filter((id) => !had.has(id)).length;
       for (let i = 0; i < Math.min(4, added); i++) this.capsules.push(t + i * CAPSULE_S);
     }
-    this.caixas.atualizar(layout, scene.esteira, reduced || scene.stopped);
+    this.caixas.atualizar(layout, scene.esteira, reduced || scene.stopped, mesasDosCards(scene, layout));
     this.prevScene = scene;
     this.rebuildProps(t);
   }
@@ -237,6 +235,9 @@ export class FloorWorld {
     );
   }
 
+  /** A cena ainda conta uma mudança: caixa no caminho, agente andando ou caminhão na rua. */
+  contando(t: number): boolean { return this.caixas.linha.ocupada() || this.motion.busy(t) || Boolean(this.mundo?.andando); }
+
   /** Places everything for the frame at `t`. */
   draw(t: number, reduced: boolean, selected: string | null): void {
     const c = this.content;
@@ -246,9 +247,11 @@ export class FloorWorld {
     const still = reduced || c.scene.stopped;
     const all = still
       ? seatFrames(c.scene, c.layout, c.lookout)
-      : this.motion.frames(c.scene, c.layout, t, c.lookout);
+      : encenar(this.caixas.linha, this.motion, c.scene, c.layout, t, c.lookout);
     // A storey aside shows its crew as lit windows instead of figures.
     this.caixas.passo(t, still);
+    // O caminhão só sai com a caixa já guardada no estoque.
+    if (this.caixas.linha.entrouNaMain()) this.mundo?.parte(t);
     this.frames = all
       .filter((f) => poses[storeyOf(f.agent)].crew)
       .map((f) => {
@@ -265,7 +268,7 @@ export class FloorWorld {
     this.caixas.desenhar(c.palette, t, poses.workshop.light, still);
     const e = c.scene.esteira;
     this.transporte?.andar(t, !still && this.caixas.ligada());
-    this.mundo?.desenhar(t, poses.workshop.light, still, { ci: e.caixas.some((k) => k.lugar === "rodando"), quebrada: e.main === "vermelha", focos: this.caixas.focos(c.palette) });
+    this.mundo?.desenhar(t, poses.workshop.light, still, { ci: this.caixas.rodando() > 0, quebrada: e.main === "vermelha", focos: this.caixas.focos(c.palette) });
     this.drawWindows(c, poses);
     this.drawCapsules(c, t, poses, reduced);
     if (this.motion.shipsInFlight(t) !== this.shipping) this.rebuildProps(t);
