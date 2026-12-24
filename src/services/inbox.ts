@@ -97,6 +97,31 @@ export function parseComentarios(texto: string, empresa = "orgfy"): PerguntaAber
 }
 
 /**
+ * Leitor da fonte "canal": transforma mensagens de canal (já filtradas como
+ * perguntas abertas por quem chama) em PerguntaAberta[]. O id e o criadoEm
+ * vêm da mensagem; o dedup entre fontes e o destino (Fundador/PO) são feitos
+ * por montarInbox.
+ */
+export interface MensagemCanal {
+  id: string;
+  autor: string;
+  texto: string;
+  empresa?: string;
+  criadoEm?: number;
+}
+
+export function parseCanal(mensagens: MensagemCanal[], empresa = "orgfy"): PerguntaAberta[] {
+  return mensagens.map((m, idx) => ({
+    id: `canal-${idx + 1}`,
+    fonte: "canal",
+    empresa: m.empresa ?? empresa,
+    autor: m.autor,
+    texto: m.texto,
+    criadoEm: m.criadoEm ?? Date.now(),
+  }));
+}
+
+/**
  * Converte o texto bruto lido de COMENTARIOS.md em PerguntaAberta[] da fonte
  * "comentario". Quando a leitura falhar (texto null/undefined, i.e. arquivo não
  * lido), retorna uma entrada "[sem dado]" para o Fundador não perder a pergunta
@@ -113,13 +138,22 @@ export function comentarioOuSemDado(texto: string | null | undefined, empresa = 
   return parseComentarios(texto, empresa);
 }
 
-/** Une as fontes (comentario e pendencias_fundador) numa lista unica de inbox, sem repetir ids. */
+function normalizarTexto(texto: string): string {
+  return texto.toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+/** Chave de dedup: mesma pergunta (mesmo texto e autor) aparece uma vez, qualquer que seja a fonte ou o id gerado pelo parser. */
+function chavePergunta(p: PerguntaAberta): string {
+  return `${normalizarTexto(p.texto)}||${normalizarTexto(p.autor)}`;
+}
+
+/** Une as fontes (canal, comentario e pendencias_fundador) numa lista unica de inbox, sem repetir. */
 export function montarInbox(perguntas: PerguntaAberta[]): ItemInbox[] {
-  const porId = new Map<string, ItemInbox>();
+  const porChave = new Map<string, ItemInbox>();
   for (const p of perguntas) {
-    if (porId.has(p.id)) continue;
+    if (porChave.has(chavePergunta(p))) continue;
     const protegido = ehAreaProtegida(p);
-    porId.set(p.id, {
+    porChave.set(chavePergunta(p), {
       id: p.id,
       titulo: p.texto.trim().slice(0, 70) || "Sem título",
       origem: ORIGEM[p.fonte],
@@ -132,5 +166,5 @@ export function montarInbox(perguntas: PerguntaAberta[]): ItemInbox[] {
       criadoEm: p.criadoEm ?? Date.now(),
     });
   }
-  return [...porId.values()].sort((a, b) => b.criadoEm - a.criadoEm);
+  return [...porChave.values()].sort((a, b) => b.criadoEm - a.criadoEm);
 }
